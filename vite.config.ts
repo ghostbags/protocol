@@ -11,7 +11,7 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   fmt: {
-    ignorePatterns: ["contracts/**"],
+    ignorePatterns: ["contracts/**", "vectors/**"],
   },
   lint: {
     extends: [cloudflare],

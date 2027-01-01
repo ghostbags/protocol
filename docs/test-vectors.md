@@ -1,0 +1,108 @@
+# Test vectors
+
+The contracts, the crypto core and every SDK must agree on each digest and encoding. To make sure of this, they all read the same JSON test vectors in [`vectors/`](../vectors/).
+
+## Rules
+
+- The crypto core (`packages/crypto`) makes every vector file. Do not edit a vector file by hand.
+- A test reads a vector file and checks its own code against it. It does not make vectors.
+- One file holds one **suite**: a set of vectors with the same fields. The file name is the suite name, for example `vectors/precompile-signatures.json`.
+
+To make the files again after a change to the generator:
+
+```sh
+vp run @ghostbags/crypto#vectors
+```
+
+A test in `packages/crypto` fails if a committed file is different from the generator output. `vp check` does not format `vectors/`, so the files stay the same as the generator output.
+
+## File format
+
+```json
+{
+  "format": "ghostbags-test-vectors",
+  "version": 1,
+  "suite": "precompile-signatures",
+  "description": "What the vectors are and how to use them.",
+  "vectors": [{ "name": "a unique sentence that names the case" }]
+}
+```
+
+| Field         | Value                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `format`      | Always `ghostbags-test-vectors`                                                                      |
+| `version`     | The format version, a JSON number. It is `1`. A change that old readers cannot read adds 1.          |
+| `suite`       | The suite name. It is the same as the file name without `.json`.                                     |
+| `description` | A short text for people                                                                              |
+| `vectors`     | An array of objects. Each object has a unique `name`. The suite sets the other fields, in its table. |
+
+Values in a vector:
+
+- **Bytes** are a string: `0x` and then lowercase hex, 2 digits for each byte. Empty bytes are `0x`.
+- **Addresses** are bytes (20 bytes), in lowercase. Solidity reads them with `vm.parseJsonAddress`.
+- **Integers** larger than `2^53 - 1` are decimal strings, because JavaScript numbers lose precision above that value. Smaller integers can be JSON numbers.
+- **Names and enum values** are strings.
+
+A reader rejects a file with a different `format`, `version` or `suite`.
+
+## Suite `precompile-signatures`
+
+Signatures that the X Layer post-quantum precompiles accept. Each vector is one precompile call that returns 1.
+
+| Field        | Bytes                            | Value                                                                                                              |
+| ------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `name`       |                                  | A unique sentence                                                                                                  |
+| `scheme`     |                                  | `ml-dsa-65` or `slh-dsa-sha2-128s`                                                                                 |
+| `precompile` | 20                               | `0x786c617965720000000000000000000000000100` (ML-DSA-65) or `0x786c617965720000000000000000000000000101` (SLH-DSA) |
+| `seed`       | 32 (ML-DSA-65), 48 (SLH-DSA)     | The key generation seed. It is a public test seed. Never use it for real funds.                                    |
+| `publicKey`  | 1952 (ML-DSA-65), 32 (SLH-DSA)   | The public key                                                                                                     |
+| `message`    | 32                               | The signed message                                                                                                 |
+| `signature`  | 3309 (ML-DSA-65), 7856 (SLH-DSA) | A deterministic signature (FIPS 204 and FIPS 205 with an empty context)                                            |
+| `input`      | 5293 (ML-DSA-65), 7920 (SLH-DSA) | The precompile input. ML-DSA-65: `publicKey ‖ signature ‖ message`. SLH-DSA: `publicKey ‖ message ‖ signature`.    |
+| `output`     | 32                               | The precompile result: `0x00…01`                                                                                   |
+
+The TypeScript test checks each vector against the X Layer PQ SDK (`xlayer-pqc`): the key from the seed, the input encoding and the signature.
+
+## Precompile stub for local chains
+
+Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:
+
+- returns the 32-byte word 1 only for an `input` that is in the vectors, and the word 0 for all other input,
+- never reverts, also for empty input, input of the wrong length and calls with value, like the real precompiles.
+
+The stub does not copy the gas cost of the real precompiles (9,006 gas for ML-DSA-65 with a 32-byte message, 30,000 gas for SLH-DSA). Do not test exact gas against it. When a real precompile gets less gas than its cost, the call fails with empty return data. The stub does not copy this, so test that path on testnet.
+
+Install it in the `setUp` of a Foundry test:
+
+```solidity
+import {PrecompileStubs} from "./utils/PrecompileStub.sol";
+import {PrecompileVectors} from "./utils/PrecompileVectors.sol";
+
+function setUp() public {
+    PrecompileStubs.install(PrecompileVectors.read());
+}
+```
+
+Foundry can read `vectors/` because `contracts/foundry.toml` gives read access to `../vectors`.
+
+## Read vectors in TypeScript
+
+`@ghostbags/crypto` exports a parser for each suite. It returns a `Result`:
+
+```ts
+import { readFileSync } from "node:fs";
+import { parsePrecompileSignatureVectors } from "@ghostbags/crypto";
+
+const vectors = parsePrecompileSignatureVectors(
+  readFileSync("vectors/precompile-signatures.json", "utf8"),
+);
+```
+
+An error is a `VectorFileJsonError` (the text is not JSON) or a `VectorFileShapeError`. The `path` of a `VectorFileShapeError` names the bad field, for example `suite`, `vectors[0]` or `vectors[2].name` (a name that is not unique). The path `$` means that the file is not a JSON object.
+
+## Add a suite
+
+1. In `packages/crypto/src/vectors/`, add a vector type, a type guard, the cases and a generator function. Use `parseVectorFile` from `file.ts` to export a parser for the suite.
+2. Add the file to `packages/crypto/scripts/write-vectors.ts` and run `vp run @ghostbags/crypto#vectors`.
+3. Add a table for the suite to this page.
+4. Read the file in the contract tests and in the SDK tests.
