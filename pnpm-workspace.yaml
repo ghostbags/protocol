@@ -8,6 +8,7 @@ saveExact: true
 catalogMode: prefer
 
 catalog:
+  "@cloudflare/oxlint-config": 0.4.0
   "@types/node": 26.6.12
   better-result: 3.0.1
   typescript: 7.1.2

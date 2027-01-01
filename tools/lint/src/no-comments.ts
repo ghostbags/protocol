@@ -9,7 +9,9 @@ const isBaseline = (value: unknown): value is Baseline =>
   Object.values(value).every((count) => Number.isInteger(count));
 
 const baselineFrom = (options: unknown): Baseline => {
-  if (typeof options !== "object" || options === null || !("baseline" in options)) return {};
+  if (typeof options !== "object" || options === null || !("baseline" in options)) {
+    return {};
+  }
   return isBaseline(options.baseline) ? options.baseline : {};
 };
 
@@ -42,7 +44,9 @@ export const noComments = defineRule({
       Program() {
         const comments = context.sourceCode.getAllComments();
         const data = { count: String(comments.length), allowed: String(allowed) };
-        if (comments.length === allowed) return;
+        if (comments.length === allowed) {
+          return;
+        }
         if (comments.length < allowed) {
           context.report({ loc: { line: 1, column: 0 }, messageId: "staleBaseline", data });
           return;
