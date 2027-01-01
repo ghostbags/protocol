@@ -15,6 +15,10 @@
     "build": "vp pack",
     "test": "vp test run"
   },
+  "dependencies": {
+    "better-result": "catalog:",
+    "viem": "catalog:"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",

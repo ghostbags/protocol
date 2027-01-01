@@ -13,7 +13,7 @@ This repository holds the contracts, the crypto core, the network services, the 
 | `packages/network/`  | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                             |
 | `packages/examples/` | Integration examples with no UI                                                                                                      |
 | `sdks/ts/`           | The TypeScript SDK (`@ghostbags/sdk`). `sdks/` has one folder for each language                                                      |
-| `tools/lint/`        | The repository lint rules (`ghostbags/no-comments`)                                                                                  |
+| `tools/lint/`        | The repository lint rules (`ghostbags/no-comments`, `no-class`, `no-throw` and `no-try`)                                             |
 | `docs/`              | Interface docs and docs for contributors                                                                                             |
 | `lib/`               | License and notice files of the libraries that need them                                                                             |
 
@@ -51,6 +51,53 @@ The `ghostbags/no-comments` lint rule (`tools/lint`) enforces this in `vp check`
 
 Two kinds of comment are not covered: the `SPDX-License-Identifier` line that the Solidity compiler reads, and the version tag after each pinned action SHA in `.github/workflows/`.
 
+### Functional TypeScript
+
+TypeScript code is a functional core inside an imperative shell. [`better-result`](https://github.com/dmmulroy/better-result) is the only functional library. Do not add fp-ts, Effect or ramda.
+
+1. **Immutable data.** Use `readonly` fields and `ReadonlyArray<T>`. Return new values with spread, `.map`, `.filter` and `.toSorted`. A local `let` or loop is fine if its state stays inside the function.
+2. **Errors are values.** A function that can fail returns `Result<T, E>` or `Promise<Result<T, E>>`. `E` is a union of `TaggedError` classes. Wrap a throwing API in `Result.try` or `Result.tryPromise` where you call it. A broken invariant calls `panic`.
+3. **Functional core, imperative shell.** Core code has no I/O and does not read the clock, randomness or `process.env`. It gets effects as one `deps` record. The shell reads the world, calls the core and writes the result.
+4. **Impossible states are unrepresentable.** Model exclusive states as a discriminated union, and check that each `switch` is exhaustive.
+5. **Flat composition.** Chain small named functions with `.map`, `.mapError`, `.andThen` and `.match`. Use `Result.gen` for 3 or more fallible steps. Return early instead of nesting.
+6. **Narrow types by evidence.** Use type guards and parsers that return `Result`. Do not use `as` casts or `!`.
+7. **Plain functions and records.** A `class` only declares a `TaggedError`.
+
+`vp check` enforces rules 1, 2, 4, 6 and 7 with the `ghostbags/*` rules in `tools/lint` and the oxlint rules in `vite.config.ts`. It also keeps the clock, randomness and `process` out of `packages/crypto/src` and `sdks/ts/src`, except in `sdks/ts/src/shell`. Review checks rule 5 and the rest of rule 3. Turn a rule off for a folder in a `vite.config.ts` override, never with a disable comment.
+
+The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. Integrators need no framework and no functional library. They use plain `await` and `try`/`catch`.
+
+```ts
+import { createGhostClient, custom, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import { prepareSend, submitSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  appId: 7,
+  transport: custom(window.okxwallet),
+  verifiers: fallback([http(node1), http(node2), http(node3)]),
+});
+
+try {
+  const plan = await prepareSend(client, { bag, state, to, token, amount });
+  const { txHash } = await submitSend(client, plan);
+} catch (error) {
+  if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
+    showNeed(error.required, error.available);
+  }
+}
+```
+
+- **Client:** `createGhostClient` returns a plain record with the chain, the app ID and the transports. `transport` is any EIP-1193 wallet (`custom`) or an RPC URL (`http`). `verifiers` and `indexer` are transports for the network services. `fallback` tries the next one if one fails.
+- **Actions:** plain functions from `@ghostbags/sdk/actions`, called as `action(client, parameters)`. Bundlers remove the actions that an app does not import. `client.extend(ghostActions)` adds them as methods, so `client.prepareSend(parameters)` also works.
+- **Chains:** `@ghostbags/sdk/chains` exports `xLayer` and `xLayerTestnet` with the Ghost Bags contract addresses.
+- **Data:** a **Bag** and its state are readonly data with no methods. `scanBag` returns a new bag state, and the caller passes it to the next call. The SDK keeps no hidden state.
+- **Prepare, then submit:** an action that spends funds has 2 steps. `prepare*` returns a plan with every fee and **Merge**. `submit*` takes the plan and returns when the action is in a block. The app shows the plan to the user between the 2 steps.
+- **Errors:** an action that fails rejects with a `TaggedError`, which is an `Error` subclass. `isGhostBagsError(error)` narrows it, so `switch (error._tag)` needs no cast. Each action also exports its error union, for example `PrepareSendErrorType`. The SDK wraps wallet and RPC failures in its own errors, so every rejection is a Ghost Bags error.
+- **Inside the SDK:** code follows the rules above and returns `Result` values. Only `sdks/ts/src/shell/throw-on-error.ts` turns an error `Result` into a rejection, and it is the only file where `ghostbags/no-throw` is off. viem does the RPC calls, the ABI encoding and the wallet connection.
+- **Examples:** `packages/examples` is written like integrator code. It can use `try`/`catch`, and a lint rule stops it from importing `better-result`.
+
 ### Version pins
 
 Every dependency has an exact version. The prover and the verifier must use the same version of `@orbinum/crypto`, so do not change its version without a change to every package that uses it.
@@ -64,6 +111,8 @@ Never put a seed, a private key or a token in code, in logs or in CI output. Dep
 | [`@orbinum/crypto`](https://github.com/orbinum/crypto)                                                                  | 0.3.1             | STARK prover and verifier, notes, memos and addresses                                          | Apache-2.0. Its `LICENSE` and `NOTICE` are in [`lib/orbinum-crypto/`](lib/orbinum-crypto/) |
 | [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum)                                                | 0.7.1             | ML-DSA-65 keys and signatures                                                                  | MIT                                                                                        |
 | [`xlayer-pqc`](https://github.com/okx/xlayer-sdk/tree/31161954c8c279276aecb7c260dc286ca70750cb/pqc/js) (X Layer PQ SDK) | commit `31161954` | Tests only: a reference for ML-DSA-65 keys, signatures and precompile input. It is not on npm. | MIT OR Apache-2.0                                                                          |
+| [`better-result`](https://github.com/dmmulroy/better-result)                                                            | 3.0.1             | `Result` values and tagged errors in the TypeScript packages                                   | MIT                                                                                        |
+| [`viem`](https://viem.sh/)                                                                                              | 2.58.19           | RPC calls, ABI encoding, wallet connection and chain definitions in the SDK                    | MIT                                                                                        |
 | [`forge-std`](https://github.com/foundry-rs/forge-std)                                                                  | 1.18.0 (Soldeer)  | Contract tests                                                                                 | MIT OR Apache-2.0                                                                          |
 
 "Orbinum" and the Orbinum logo are trademarks of Orbinum Technologies SpA.

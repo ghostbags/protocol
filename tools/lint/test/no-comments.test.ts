@@ -1,14 +1,13 @@
 import { RuleTester } from "vite-plus/lint/plugins-dev";
 import { describe, it } from "vite-plus/test";
-import plugin from "../src/index.ts";
+import { noComments } from "../src/no-comments.ts";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
 
-const rule = plugin.rules["no-comments"]!;
 const tester = new RuleTester({ cwd: "/repo" });
 
-tester.run("no-comments", rule, {
+tester.run("no-comments", noComments, {
   valid: [
     { code: "export const a = 1;", filename: "/repo/src/a.ts" },
     {
