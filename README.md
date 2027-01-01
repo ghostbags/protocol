@@ -65,14 +65,38 @@ TypeScript code is a functional core inside an imperative shell. [`better-result
 
 `vp check` enforces rules 1, 2, 4, 6 and 7 with the `ghostbags/*` rules in `tools/lint` and the oxlint rules in `vite.config.ts`. It also keeps the clock, randomness and `process` out of `packages/crypto/src` and `sdks/ts/src`, except in `sdks/ts/src/shell`. Review checks rule 5 and the rest of rule 3. Turn a rule off for a folder in a `vite.config.ts` override, never with a disable comment.
 
-The SDK follows the same rules, so integrators can compose it with plain functions:
+The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. Integrators need no framework and no functional library. They use plain `await` and `try`/`catch`.
 
-- It exports plain functions and readonly data. A **Bag** is data, not an object with methods.
-- Each function that does I/O takes its effects as the first argument, a `Network` record, and its input as one readonly record. `connect` builds a `Network`. A caller can replace any effect with a spread, for example `{ ...network, fetchNotes }`.
-- An action that spends funds has 2 steps. `prepare*` reads the chain and returns a plan with every fee and **Merge**. `submit*` takes that plan and returns when the action is in a block. The app shows the plan to the user between the 2 steps.
-- The SDK keeps no hidden state. `scanBag` returns a new bag state, and the caller passes it to the next call.
-- Each public function returns a `Result` with exported `TaggedError` classes, and no public function throws.
-- Integrators need no `yield`, no generator and no import from `better-result`. They use plain `await`, then `if (result.isErr()) return`, `.map`, `.match` or a `switch` on `error._tag`. Every public function takes plain values, not `Result` values. The examples in `packages/examples` show only this style, and a lint rule stops them from importing `better-result`.
+```ts
+import { createGhostClient, custom, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import { prepareSend, submitSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  appId: 7,
+  transport: custom(window.okxwallet),
+  verifiers: fallback([http(node1), http(node2), http(node3)]),
+});
+
+try {
+  const plan = await prepareSend(client, { bag, state, to, token, amount });
+  const { txHash } = await submitSend(client, plan);
+} catch (error) {
+  if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
+    showNeed(error.required, error.available);
+  }
+}
+```
+
+- **Client:** `createGhostClient` returns a plain record with the chain, the app ID and the transports. `transport` is any EIP-1193 wallet (`custom`) or an RPC URL (`http`). `verifiers` and `indexer` are transports for the network services. `fallback` tries the next one if one fails.
+- **Actions:** plain functions from `@ghostbags/sdk/actions`, called as `action(client, parameters)`. Bundlers remove the actions that an app does not import. `client.extend(ghostActions)` adds them as methods, so `client.prepareSend(parameters)` also works.
+- **Chains:** `@ghostbags/sdk/chains` exports `xLayer` and `xLayerTestnet` with the Ghost Bags contract addresses.
+- **Data:** a **Bag** and its state are readonly data with no methods. `scanBag` returns a new bag state, and the caller passes it to the next call. The SDK keeps no hidden state.
+- **Prepare, then submit:** an action that spends funds has 2 steps. `prepare*` returns a plan with every fee and **Merge**. `submit*` takes the plan and returns when the action is in a block. The app shows the plan to the user between the 2 steps.
+- **Errors:** an action that fails rejects with a `TaggedError`, which is an `Error` subclass. `isGhostBagsError(error)` narrows it, so `switch (error._tag)` needs no cast. Each action also exports its error union, for example `PrepareSendErrorType`. The SDK wraps wallet and RPC failures in its own errors, so every rejection is a Ghost Bags error.
+- **Inside the SDK:** code follows the rules above and returns `Result` values. Only `sdks/ts/src/shell/throw-on-error.ts` turns an error `Result` into a rejection, and it is the only file where `ghostbags/no-throw` is off. viem does the RPC calls, the ABI encoding and the wallet connection.
+- **Examples:** `packages/examples` is written like integrator code. It can use `try`/`catch`, and a lint rule stops it from importing `better-result`.
 
 ### Version pins
 
@@ -88,6 +112,7 @@ Never put a seed, a private key or a token in code, in logs or in CI output. Dep
 | [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum)                                                | 0.7.1             | ML-DSA-65 keys and signatures                                                                  | MIT                                                                                        |
 | [`xlayer-pqc`](https://github.com/okx/xlayer-sdk/tree/31161954c8c279276aecb7c260dc286ca70750cb/pqc/js) (X Layer PQ SDK) | commit `31161954` | Tests only: a reference for ML-DSA-65 keys, signatures and precompile input. It is not on npm. | MIT OR Apache-2.0                                                                          |
 | [`better-result`](https://github.com/dmmulroy/better-result)                                                            | 3.0.1             | `Result` values and tagged errors in the TypeScript packages                                   | MIT                                                                                        |
+| [`viem`](https://viem.sh/)                                                                                              | 2.58.19           | RPC calls, ABI encoding, wallet connection and chain definitions in the SDK                    | MIT                                                                                        |
 | [`forge-std`](https://github.com/foundry-rs/forge-std)                                                                  | 1.18.0 (Soldeer)  | Contract tests                                                                                 | MIT OR Apache-2.0                                                                          |
 
 "Orbinum" and the Orbinum logo are trademarks of Orbinum Technologies SpA.

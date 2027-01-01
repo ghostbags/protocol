@@ -3,6 +3,7 @@ import baseline from "./comments-baseline.json" with { type: "json" };
 
 const CORE = ["packages/crypto/src/**", "sdks/ts/src/**"];
 const SHELL = ["sdks/ts/src/shell/**"];
+const PUBLIC_BOUNDARY = ["sdks/ts/src/shell/throw-on-error.ts"];
 
 export default defineConfig({
   staged: {
@@ -53,8 +54,13 @@ export default defineConfig({
         },
       },
       {
+        files: PUBLIC_BOUNDARY,
+        rules: { "ghostbags/no-throw": "off" },
+      },
+      {
         files: ["packages/examples/**"],
         rules: {
+          "ghostbags/no-try": "off",
           "no-restricted-imports": [
             "error",
             {
@@ -62,7 +68,7 @@ export default defineConfig({
                 {
                   name: "better-result",
                   message:
-                    "Integrators use the SDK with plain await, isErr() and match(). Import only @ghostbags/sdk.",
+                    "Integrators use the SDK with plain await and try/catch. Import only @ghostbags/sdk.",
                 },
               ],
             },
