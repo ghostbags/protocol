@@ -14,6 +14,7 @@ This repository holds the contracts, the crypto core, the network services, the 
 | `packages/examples/` | Integration examples with no UI                                                                                                      |
 | `sdks/ts/`           | The TypeScript SDK (`@ghostbags/sdk`). `sdks/` has one folder for each language                                                      |
 | `tools/lint/`        | The repository lint rules (`ghostbags/no-comments`, `no-class`, `no-throw` and `no-try`)                                             |
+| `vectors/`           | Shared JSON test vectors that the contracts, the crypto core and the SDKs read. See [`docs/test-vectors.md`](docs/test-vectors.md)   |
 | `docs/`              | Interface docs and docs for contributors                                                                                             |
 | `lib/`               | License and notice files of the libraries that need them                                                                             |
 
