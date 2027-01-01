@@ -1,0 +1,7 @@
+packages:
+  - crypto
+  - network
+  - sdks/typescript
+  - examples
+
+saveExact: true
