@@ -26,8 +26,8 @@ library PrecompileStubs {
     bytes32 internal constant VALID = bytes32(uint256(1));
 
     function install(PrecompileVector[] memory vectors) internal {
-        place(ML_DSA_65, acceptedInputHashes(vectors, ML_DSA_65));
-        place(SLH_DSA_SHA2_128S, acceptedInputHashes(vectors, SLH_DSA_SHA2_128S));
+        etchStub(ML_DSA_65, acceptedInputHashes(vectors, ML_DSA_65));
+        etchStub(SLH_DSA_SHA2_128S, acceptedInputHashes(vectors, SLH_DSA_SHA2_128S));
     }
 
     function acceptedInputHashes(PrecompileVector[] memory vectors, address precompile)
@@ -56,7 +56,7 @@ library PrecompileStubs {
         return vector.precompile == precompile && vector.output == VALID;
     }
 
-    function place(address precompile, bytes32[] memory hashes) private {
+    function etchStub(address precompile, bytes32[] memory hashes) private {
         VM.etch(precompile, bytes.concat(type(PrecompileStub).creationCode, abi.encode(hashes)));
         (bool success, bytes memory runtimeCode) = precompile.call("");
         require(success, "PrecompileStubs: constructor failed");

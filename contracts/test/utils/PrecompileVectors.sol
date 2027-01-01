@@ -5,7 +5,6 @@ import {Vm} from "forge-std/Vm.sol";
 
 struct PrecompileVector {
     string name;
-    string scheme;
     address precompile;
     bytes publicKey;
     bytes message;
@@ -39,7 +38,6 @@ library PrecompileVectors {
 
     function readVector(string memory json, string memory path) private pure returns (PrecompileVector memory vector) {
         vector.name = VM.parseJsonString(json, string.concat(path, ".name"));
-        vector.scheme = VM.parseJsonString(json, string.concat(path, ".scheme"));
         vector.precompile = VM.parseJsonAddress(json, string.concat(path, ".precompile"));
         vector.publicKey = VM.parseJsonBytes(json, string.concat(path, ".publicKey"));
         vector.message = VM.parseJsonBytes(json, string.concat(path, ".message"));

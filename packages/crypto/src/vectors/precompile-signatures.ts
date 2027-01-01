@@ -1,6 +1,6 @@
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
-import type { Result } from "better-result";
+import { panic, Result } from "better-result";
 import { isHex, parseVectorFile, VECTOR_FILE_FORMAT, VECTOR_FILE_VERSION } from "./file.ts";
 import type { Hex, VectorFile, VectorFileError } from "./file.ts";
 
@@ -71,52 +71,73 @@ const toHex = (bytes: Uint8Array): Hex =>
 const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array =>
   new Uint8Array(parts.flatMap((part) => [...part]));
 
-const signatureFields = (
+type KeyPair = { readonly publicKey: Uint8Array; readonly secretKey: Uint8Array };
+
+type Signer = {
+  readonly keygen: (seed: Uint8Array) => KeyPair;
+  readonly sign: (message: Uint8Array, secretKey: Uint8Array) => Uint8Array;
+  readonly encodeInput: (
+    publicKey: Uint8Array,
+    signature: Uint8Array,
+    message: Uint8Array,
+  ) => Uint8Array;
+};
+
+const ML_DSA_65_SIGNER: Signer = {
+  keygen: (seed) => ml_dsa65.keygen(seed),
+  sign: (message, secretKey) => ml_dsa65.sign(message, secretKey, { extraEntropy: false }),
+  encodeInput: (publicKey, signature, message) => concat(publicKey, signature, message),
+};
+
+const SLH_DSA_SIGNER: Signer = {
+  keygen: (seed) => slh_dsa_sha2_128s.keygen(seed),
+  sign: (message, secretKey) => slh_dsa_sha2_128s.sign(message, secretKey, { extraEntropy: false }),
+  encodeInput: (publicKey, signature, message) => concat(publicKey, message, signature),
+};
+
+const signedFields = (
   testCase: PrecompileSignatureCase,
-  publicKey: Uint8Array,
-  signature: Uint8Array,
-  input: Uint8Array,
-): Omit<SignatureFields, "name"> => ({
-  seed: toHex(testCase.seed),
-  publicKey: toHex(publicKey),
-  message: toHex(testCase.message),
-  signature: toHex(signature),
-  input: toHex(input),
-  output: PRECOMPILE_VALID,
-});
-
-const mlDsa65Vector = (testCase: PrecompileSignatureCase): PrecompileSignatureVector => {
-  const { publicKey, secretKey } = ml_dsa65.keygen(testCase.seed);
-  const signature = ml_dsa65.sign(testCase.message, secretKey, { extraEntropy: false });
-  const input = concat(publicKey, signature, testCase.message);
-  return {
-    name: testCase.name,
-    scheme: "ml-dsa-65",
-    precompile: ML_DSA_65_PRECOMPILE,
-    ...signatureFields(testCase, publicKey, signature, input),
-  };
-};
-
-const slhDsaVector = (testCase: PrecompileSignatureCase): PrecompileSignatureVector => {
-  const { publicKey, secretKey } = slh_dsa_sha2_128s.keygen(testCase.seed);
-  const signature = slh_dsa_sha2_128s.sign(testCase.message, secretKey, { extraEntropy: false });
-  const input = concat(publicKey, testCase.message, signature);
-  return {
-    name: testCase.name,
-    scheme: "slh-dsa-sha2-128s",
-    precompile: SLH_DSA_PRECOMPILE,
-    ...signatureFields(testCase, publicKey, signature, input),
-  };
-};
+  signer: Signer,
+): Omit<SignatureFields, "name"> =>
+  Result.try(() => {
+    const { publicKey, secretKey } = signer.keygen(testCase.seed);
+    const signature = signer.sign(testCase.message, secretKey);
+    const input = signer.encodeInput(publicKey, signature, testCase.message);
+    return {
+      seed: toHex(testCase.seed),
+      publicKey: toHex(publicKey),
+      message: toHex(testCase.message),
+      signature: toHex(signature),
+      input: toHex(input),
+      output: PRECOMPILE_VALID,
+    } as const;
+  }).match({
+    ok: (fields) => fields,
+    err: (error) =>
+      panic(
+        `The "${testCase.name}" test vector case cannot be signed. Its seed or message has the wrong length for ${testCase.scheme}.`,
+        error.cause,
+      ),
+  });
 
 export const precompileSignatureVector = (
   testCase: PrecompileSignatureCase,
 ): PrecompileSignatureVector => {
   switch (testCase.scheme) {
     case "ml-dsa-65":
-      return mlDsa65Vector(testCase);
+      return {
+        name: testCase.name,
+        scheme: "ml-dsa-65",
+        precompile: ML_DSA_65_PRECOMPILE,
+        ...signedFields(testCase, ML_DSA_65_SIGNER),
+      };
     case "slh-dsa-sha2-128s":
-      return slhDsaVector(testCase);
+      return {
+        name: testCase.name,
+        scheme: "slh-dsa-sha2-128s",
+        precompile: SLH_DSA_PRECOMPILE,
+        ...signedFields(testCase, SLH_DSA_SIGNER),
+      };
     default: {
       const unreachable: never = testCase.scheme;
       return unreachable;

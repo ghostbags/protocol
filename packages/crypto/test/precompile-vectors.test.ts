@@ -33,31 +33,33 @@ const readVectors = (): ReadonlyArray<PrecompileSignatureVector> => {
   return result.value;
 };
 
-const bytes = (hex: string): Uint8Array => fromHex(hex);
-
-const reference = (vector: PrecompileSignatureVector) => {
+const expectedFromSdk = (vector: PrecompileSignatureVector) => {
   switch (vector.scheme) {
     case "ml-dsa-65":
       return {
         address: ML_DSA_PRECOMPILE_ADDRESS_HEX,
-        publicKey: toHex(mlDsaKeygen(bytes(vector.seed)).publicKey),
+        publicKey: toHex(mlDsaKeygen(fromHex(vector.seed)).publicKey),
         input: toHex(
-          encodeMlDsaInput(bytes(vector.publicKey), bytes(vector.signature), bytes(vector.message)),
+          encodeMlDsaInput(
+            fromHex(vector.publicKey),
+            fromHex(vector.signature),
+            fromHex(vector.message),
+          ),
         ),
-        verifies: (input: Uint8Array) => verifyMlDsaInput(input),
+        verifies: verifyMlDsaInput,
       };
     case "slh-dsa-sha2-128s":
       return {
         address: SLH_DSA_PRECOMPILE_ADDRESS_HEX,
-        publicKey: toHex(slhDsaKeygen(bytes(vector.seed)).publicKey),
+        publicKey: toHex(slhDsaKeygen(fromHex(vector.seed)).publicKey),
         input: toHex(
           encodeSlhDsaInput(
-            bytes(vector.publicKey),
-            bytes(vector.message),
-            bytes(vector.signature),
+            fromHex(vector.publicKey),
+            fromHex(vector.message),
+            fromHex(vector.signature),
           ),
         ),
-        verifies: (input: Uint8Array) => verifySlhDsaInput(input),
+        verifies: verifySlhDsaInput,
       };
     default: {
       const unreachable: never = vector;
@@ -87,7 +89,7 @@ describe("precompile signature vectors", () => {
   it.each(vectors.map((vector) => [vector.name, vector] as const))(
     "%s matches the X Layer PQ SDK",
     (_name, vector) => {
-      const expected = reference(vector);
+      const expected = expectedFromSdk(vector);
 
       expect(vector.precompile).toBe(expected.address);
       expect(vector.publicKey).toBe(expected.publicKey);
@@ -100,7 +102,7 @@ describe("precompile signature vectors", () => {
   it.each(vectors.map((vector) => [vector.name, vector] as const))(
     "%s fails with a changed byte",
     (_name, vector) => {
-      const { verifies } = reference(vector);
+      const { verifies } = expectedFromSdk(vector);
       const length = fromHex(vector.input).length;
 
       expect(verifies(withFlippedByte(vector.input, 0))).toBe(false);
@@ -139,6 +141,27 @@ describe("parsePrecompileSignatureVectors", () => {
     expect(result.isErr() && result.error).toMatchObject({
       _tag: "VectorFileShapeError",
       path: "vectors[0]",
+    });
+  });
+
+  it("names the second vector that has the same name", () => {
+    const vectors = readVectors();
+    const json = formatVectorFile({
+      ...precompileSignatureVectorFile([]),
+      vectors: [...vectors, vectors[0]],
+    });
+    const result = parsePrecompileSignatureVectors(json);
+    expect(result.isErr() && result.error).toMatchObject({
+      _tag: "VectorFileShapeError",
+      path: "vectors[2].name",
+    });
+  });
+
+  it("rejects a file that is not an object", () => {
+    const result = parsePrecompileSignatureVectors("[]");
+    expect(result.isErr() && result.error).toMatchObject({
+      _tag: "VectorFileShapeError",
+      path: "$",
     });
   });
 });

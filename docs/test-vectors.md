@@ -70,7 +70,7 @@ Local chains do not have the X Layer precompiles. Contract tests put a stub at t
 - returns the 32-byte word 1 only for an `input` that is in the vectors, and the word 0 for all other input,
 - never reverts, also for empty input, input of the wrong length and calls with value, like the real precompiles.
 
-The stub does not copy the gas cost of the real precompiles (9,006 gas for ML-DSA-65 with a 32-byte message, 30,000 gas for SLH-DSA). Do not test exact gas against it.
+The stub does not copy the gas cost of the real precompiles (9,006 gas for ML-DSA-65 with a 32-byte message, 30,000 gas for SLH-DSA). Do not test exact gas against it. When a real precompile gets less gas than its cost, the call fails with empty return data. The stub does not copy this, so test that path on testnet.
 
 Install it in the `setUp` of a Foundry test:
 
@@ -98,7 +98,7 @@ const vectors = parsePrecompileSignatureVectors(
 );
 ```
 
-An error is a `VectorFileJsonError` (the text is not JSON) or a `VectorFileShapeError`. The `path` of a `VectorFileShapeError` names the bad field, for example `suite` or `vectors[0]`.
+An error is a `VectorFileJsonError` (the text is not JSON) or a `VectorFileShapeError`. The `path` of a `VectorFileShapeError` names the bad field, for example `suite`, `vectors[0]` or `vectors[2].name` (a name that is not unique). The path `$` means that the file is not a JSON object.
 
 ## Add a suite
 
