@@ -11,8 +11,8 @@ This repository holds the contracts, the crypto core, the network services, the 
 | `contracts/`         | Solidity contracts, their tests and deploy scripts (Foundry, Soldeer and Slither)                                                    |
 | `packages/crypto/`   | The crypto core (`@ghostbags/crypto`): a wrapper around `@orbinum/crypto` for X Layer, keys, memos, ghost addresses and test vectors |
 | `packages/network/`  | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                             |
-| `packages/sdk/`      | The TypeScript SDK (`@ghostbags/sdk`)                                                                                                |
 | `packages/examples/` | Integration examples with no UI                                                                                                      |
+| `sdks/ts/`           | The TypeScript SDK (`@ghostbags/sdk`). `sdks/` has one folder for each language                                                      |
 | `docs/`              | Interface docs and docs for contributors                                                                                             |
 | `lib/`               | License and notice files of the libraries that need them                                                                             |
 
