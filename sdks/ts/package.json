@@ -1,0 +1,23 @@
+{
+  "name": "@ghostbags/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ghost Bags TypeScript SDK",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
