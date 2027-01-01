@@ -69,9 +69,10 @@ The SDK follows the same rules, so integrators can compose it with plain functio
 
 - It exports plain functions and readonly data. A **Bag** is data, not an object with methods.
 - Each function that does I/O takes its effects as the first argument, a `Network` record, and its input as one readonly record. `connect` builds a `Network`. A caller can replace any effect with a spread, for example `{ ...network, fetchNotes }`.
-- An action that spends funds has 2 steps. `prepare*` reads the chain and returns a plan with every fee and **Merge**. `submit*` takes that plan. The app shows the plan to the user between the 2 steps.
+- An action that spends funds has 2 steps. `prepare*` reads the chain and returns a plan with every fee and **Merge**. `submit*` takes that plan and returns when the action is in a block. The app shows the plan to the user between the 2 steps.
 - The SDK keeps no hidden state. `scanBag` returns a new bag state, and the caller passes it to the next call.
 - Each public function returns a `Result` with exported `TaggedError` classes, and no public function throws.
+- Integrators need no `yield`, no generator and no import from `better-result`. They use plain `await`, then `if (result.isErr()) return`, `.map`, `.match` or a `switch` on `error._tag`. Every public function takes plain values, not `Result` values. The examples in `packages/examples` show only this style, and a lint rule stops them from importing `better-result`.
 
 ### Version pins
 

@@ -53,6 +53,23 @@ export default defineConfig({
         },
       },
       {
+        files: ["packages/examples/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              paths: [
+                {
+                  name: "better-result",
+                  message:
+                    "Integrators use the SDK with plain await, isErr() and match(). Import only @ghostbags/sdk.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
         files: ["tools/lint/**"],
         rules: { "typescript/prefer-readonly-parameter-types": "off" },
       },
