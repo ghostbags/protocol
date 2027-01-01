@@ -6,15 +6,15 @@ This repository holds the contracts, the crypto core, the network services, the 
 
 ## Layout
 
-| Folder             | Contents                                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `contracts/`       | Solidity contracts, their tests and deploy scripts (Foundry)                                                                         |
-| `crypto/`          | The crypto core (`@ghostbags/crypto`): a wrapper around `@orbinum/crypto` for X Layer, keys, memos, ghost addresses and test vectors |
-| `network/`         | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                             |
-| `sdks/typescript/` | The TypeScript SDK (`@ghostbags/sdk`)                                                                                                |
-| `examples/`        | Integration examples with no UI                                                                                                      |
-| `docs/`            | Interface docs and docs for contributors                                                                                             |
-| `third-party/`     | License and notice files of the libraries that need them                                                                             |
+| Folder               | Contents                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `contracts/`         | Solidity contracts, their tests and deploy scripts (Foundry, Soldeer and Slither)                                                    |
+| `packages/crypto/`   | The crypto core (`@ghostbags/crypto`): a wrapper around `@orbinum/crypto` for X Layer, keys, memos, ghost addresses and test vectors |
+| `packages/network/`  | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                             |
+| `packages/sdk/`      | The TypeScript SDK (`@ghostbags/sdk`)                                                                                                |
+| `packages/examples/` | Integration examples with no UI                                                                                                      |
+| `docs/`              | Interface docs and docs for contributors                                                                                             |
+| `lib/`               | License and notice files of the libraries that need them                                                                             |
 
 ## Development
 
@@ -50,11 +50,11 @@ Never put a seed, a private key or a token in code, in logs or in CI output. Dep
 
 ## Libraries
 
-| Library                                                                                                                 | Version           | Use                                                                                            | License                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [`@orbinum/crypto`](https://github.com/orbinum/crypto)                                                                  | 0.3.1             | STARK prover and verifier, notes, memos and addresses                                          | Apache-2.0. Its `LICENSE` and `NOTICE` are in [`third-party/orbinum-crypto/`](third-party/orbinum-crypto/) |
-| [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum)                                                | 0.7.1             | ML-DSA-65 keys and signatures                                                                  | MIT                                                                                                        |
-| [`xlayer-pqc`](https://github.com/okx/xlayer-sdk/tree/31161954c8c279276aecb7c260dc286ca70750cb/pqc/js) (X Layer PQ SDK) | commit `31161954` | Tests only: a reference for ML-DSA-65 keys, signatures and precompile input. It is not on npm. | MIT OR Apache-2.0                                                                                          |
-| [`forge-std`](https://github.com/foundry-rs/forge-std)                                                                  | 1.18.0 (Soldeer)  | Contract tests                                                                                 | MIT OR Apache-2.0                                                                                          |
+| Library                                                                                                                 | Version           | Use                                                                                            | License                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`@orbinum/crypto`](https://github.com/orbinum/crypto)                                                                  | 0.3.1             | STARK prover and verifier, notes, memos and addresses                                          | Apache-2.0. Its `LICENSE` and `NOTICE` are in [`lib/orbinum-crypto/`](lib/orbinum-crypto/) |
+| [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum)                                                | 0.7.1             | ML-DSA-65 keys and signatures                                                                  | MIT                                                                                        |
+| [`xlayer-pqc`](https://github.com/okx/xlayer-sdk/tree/31161954c8c279276aecb7c260dc286ca70750cb/pqc/js) (X Layer PQ SDK) | commit `31161954` | Tests only: a reference for ML-DSA-65 keys, signatures and precompile input. It is not on npm. | MIT OR Apache-2.0                                                                          |
+| [`forge-std`](https://github.com/foundry-rs/forge-std)                                                                  | 1.18.0 (Soldeer)  | Contract tests                                                                                 | MIT OR Apache-2.0                                                                          |
 
 "Orbinum" and the Orbinum logo are trademarks of Orbinum Technologies SpA.
