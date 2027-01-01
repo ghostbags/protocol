@@ -13,6 +13,7 @@ This repository holds the contracts, the crypto core, the network services, the 
 | `packages/network/`  | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                             |
 | `packages/examples/` | Integration examples with no UI                                                                                                      |
 | `sdks/ts/`           | The TypeScript SDK (`@ghostbags/sdk`). `sdks/` has one folder for each language                                                      |
+| `tools/lint/`        | The repository lint rules (`ghostbags/no-comments`)                                                                                  |
 | `docs/`              | Interface docs and docs for contributors                                                                                             |
 | `lib/`               | License and notice files of the libraries that need them                                                                             |
 
@@ -41,6 +42,14 @@ uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
 ```
 
 CI runs all of these steps on each push and pull request. A pre-commit hook runs `vp staged`.
+
+### Comments
+
+Code has no comments. Make the code say it: use clear names, small functions and tests. Record a decision in the docs, not next to the code.
+
+The `ghostbags/no-comments` lint rule (`tools/lint`) enforces this in `vp check`. The rule is a ratchet: `comments-baseline.json` can allow a number of old comments in a file, but the number can only go down. When you delete comments from a file, lower its entry or remove it. Do not add entries.
+
+Two kinds of comment are not covered: the `SPDX-License-Identifier` line that the Solidity compiler reads, and the version tag after each pinned action SHA in `.github/workflows/`.
 
 ### Version pins
 
