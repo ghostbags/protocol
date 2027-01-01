@@ -3,24 +3,26 @@
   "version": "0.0.0",
   "private": true,
   "description": "Ghost Bags crypto core: a wrapper around @orbinum/crypto for X Layer",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
   },
-  "files": ["dist"],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "build": "vp pack",
+    "test": "vp test run"
   },
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
     "@orbinum/crypto": "0.3.1"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
     "xlayer-pqc": "github:okx/xlayer-sdk#31161954c8c279276aecb7c260dc286ca70750cb&path:pqc/js"
   }
 }
