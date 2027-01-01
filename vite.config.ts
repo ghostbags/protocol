@@ -1,3 +1,4 @@
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 import baseline from "./comments-baseline.json" with { type: "json" };
 
@@ -13,7 +14,9 @@ export default defineConfig({
     ignorePatterns: ["contracts/**"],
   },
   lint: {
-    ignorePatterns: ["contracts/**"],
+    extends: [cloudflare],
+    env: cloudflare.env,
+    ignorePatterns: [...cloudflare.ignorePatterns, "contracts/**"],
     jsPlugins: [
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
       { name: "ghostbags", specifier: "./tools/lint/src/index.ts" },
@@ -30,7 +33,13 @@ export default defineConfig({
       "typescript/no-unsafe-type-assertion": "error",
       "typescript/prefer-readonly-parameter-types": [
         "error",
-        { ignoreInferredTypes: true, allow: [{ from: "lib", name: "Uint8Array" }] },
+        {
+          ignoreInferredTypes: true,
+          allow: [
+            { from: "lib", name: "Uint8Array" },
+            { from: "package", package: "better-result", name: ["Ok", "Err", "Result"] },
+          ],
+        },
       ],
       "typescript/switch-exhaustiveness-check": "error",
     },

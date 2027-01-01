@@ -65,6 +65,12 @@ TypeScript code is a functional core inside an imperative shell. [`better-result
 
 `vp check` enforces rules 1, 2, 4, 6 and 7 with the `ghostbags/*` rules in `tools/lint` and the oxlint rules in `vite.config.ts`. It also keeps the clock, randomness and `process` out of `packages/crypto/src` and `sdks/ts/src`, except in `sdks/ts/src/shell`. Review checks rule 5 and the rest of rule 3. Turn a rule off for a folder in a `vite.config.ts` override, never with a disable comment.
 
+`vp check` uses [`@cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config) (Apache-2.0) as its base rule set. It checks promise handling, type-only imports and unsafe `any` values. The `ghostbags/*` rules and the rules above are added on top of it. The preset is a development tool only:
+
+- Only the repository root has it, as a dev dependency. No published package depends on it. `@ghostbags/sdk` depends only on `better-result` and `viem`.
+- It adds no runtime code, platform or service. Its globals are the browser, Node.js and ES2024 globals, so code can run anywhere that JavaScript runs.
+- A fork can remove it or use a different preset, and the packages still build and work.
+
 The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. Integrators need no framework and no functional library. They use plain `await` and `try`/`catch`.
 
 ```ts
