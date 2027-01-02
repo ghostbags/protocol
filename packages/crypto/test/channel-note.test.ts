@@ -8,6 +8,7 @@ import {
   openChannelNote,
   parseShieldNoteVectors,
   parseTransferProofVectors,
+  sealChannelNote,
 } from "../src/index.ts";
 import type { ShieldNoteVector, TransferProofVector } from "../src/index.ts";
 
@@ -101,6 +102,40 @@ describe("openChannelNote", () => {
         commitment: vector.commitment,
       }).unwrap(),
     ).toStrictEqual({ status: "not-opened" });
+  });
+});
+
+describe("sealChannelNote", () => {
+  it("seals the note of each vector to the memo of the vector", () => {
+    shieldNotes().forEach((vector) => {
+      const memo = sealChannelNote({
+        channel: vector.selfChannel,
+        messageNumber: vector.messageNumber,
+        note: { value: BigInt(vector.value), asset: vector.asset, blinding: vector.blinding },
+      }).unwrap();
+
+      expect(`0x${Buffer.from(memo).toString("hex")}`).toBe(vector.memo);
+    });
+  });
+
+  it("seals a note of value 0 that openChannelNote opens", () => {
+    const vector = shieldNote(0);
+    const note = { value: 0n, asset: vector.asset, blinding: vector.blinding };
+    const memo = sealChannelNote({
+      channel: vector.selfChannel,
+      messageNumber: 9,
+      note,
+    }).unwrap();
+
+    const opened = openChannelNote({
+      owner: vector.owner,
+      channel: vector.selfChannel,
+      messageNumber: 9,
+      memo,
+      commitment: noteCommitment("0", vector.asset, vector.owner, vector.blinding),
+    }).unwrap();
+
+    expect(opened).toStrictEqual({ status: "opened", note });
   });
 });
 

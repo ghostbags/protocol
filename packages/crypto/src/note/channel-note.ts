@@ -1,4 +1,4 @@
-import { channelTags, noteCommitment, nullifier, openTagged } from "@orbinum/crypto";
+import { channelTags, noteCommitment, nullifier, openTagged, sealTagged } from "@orbinum/crypto";
 import { panic, Result } from "better-result";
 import { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import { FIELD_MODULUS, isDigest } from "../field/digest.ts";
@@ -100,3 +100,19 @@ export const noteNullifier = (
   commitment: string,
   spendingKey: string,
 ): Result<string, CryptoNotLoadedError> => withLibrary(() => nullifier(commitment, spendingKey));
+
+export type SealChannelNoteParameters = {
+  readonly channel: string;
+  readonly messageNumber: number;
+  readonly note: ChannelNote;
+};
+
+const noteJson = (note: ChannelNote): string =>
+  JSON.stringify({ value: note.value.toString(), asset: note.asset, blinding: note.blinding });
+
+export const sealChannelNote = (
+  parameters: SealChannelNoteParameters,
+): Result<Uint8Array, CryptoNotLoadedError> =>
+  withLibrary(() =>
+    sealTagged(parameters.channel, parameters.messageNumber, noteJson(parameters.note)),
+  );
