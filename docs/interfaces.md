@@ -353,13 +353,13 @@ struct ShieldQuote {
 }
 ```
 
-| Function                                       | Value                                                                                                                                                                                                               |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quoteShield(token, amount, appId)`            | The `ShieldQuote` that `shield` would record now. It makes checks 1 to 6 with the same errors.                                                                                                                      |
-| `getShield(shieldId)`                          | `Shield { depositor, queuedAt, status, protocolFeeBps, appFeeBps, token, amount, asset, appId }`. `status` is 1 queued, 2 approved, 3 rejected or 4 refunded. An unknown ID reverts with `UnknownShield(shieldId)`. |
-| `shieldCount()`                                | The number of shields                                                                                                                                                                                               |
-| `totalValue()`                                 | The sum of the amounts that the **Pool** holds, in base units                                                                                                                                                       |
-| `settings()`, `ghostPass()`, `proofVerifier()` | The addresses of the pool settings, `GhostPass` and the `IProofVerifier`                                                                                                                                            |
+| Function                                       | Value                                                                                                                                                                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quoteShield(token, amount, appId)`            | The `ShieldQuote` that `shield` would record now. It makes checks 1 to 6 with the same errors.                                                                                                                                   |
+| `getShield(shieldId)`                          | `Shield { depositor, queuedAt, status, protocolFeeBps, appFeeBps, token, amount, asset, appId }`. `status` is 1 queued, 2 approved, 3 rejected, 4 refunded or 5 committed. An unknown ID reverts with `UnknownShield(shieldId)`. |
+| `shieldCount()`                                | The number of shields                                                                                                                                                                                                            |
+| `totalValue()`                                 | The sum of the amounts that the **Pool** holds, in base units                                                                                                                                                                    |
+| `settings()`, `ghostPass()`, `proofVerifier()` | The addresses of the pool settings, `GhostPass` and the `IProofVerifier`                                                                                                                                                         |
 
 ### Pool settings
 
@@ -434,7 +434,7 @@ An **Approval** marks each **Shield** approved and pays the fees that the **Shie
 - at once after a **Reject**, or
 - when the **Shield** is still queued and `block.timestamp ≥ queuedAt + refundDelay` (24 hours), else `RefundNotAvailable(shieldId, availableAt)`.
 
-An approved or refunded **Shield** reverts with `ShieldNotRefundable(shieldId, status)`. An unknown ID reverts with `UnknownShield(shieldId)`. `totalValue` goes down by `amount`.
+An approved, refunded or committed **Shield** reverts with `ShieldNotRefundable(shieldId, status)`. An unknown ID reverts with `UnknownShield(shieldId)`. `totalValue` goes down by `amount`.
 
 ### Screening events
 
@@ -447,6 +447,73 @@ event AppFeePaid(uint256 indexed appId, address indexed token, address feeRecipi
 ```
 
 An **Approval** emits `ShieldApproved` for each **Shield**, then one `ProtocolFeePaid` and one `AppFeePaid` for the batch, with the sums. A fee of 0 emits no fee event. The fee events have no user address, so the earnings of an App are the sum of the `amount` of its `AppFeePaid` events for each token.
+
+## Commit shields
+
+The **Committee** turns approved **Shields** into **Notes** with a signed `commitShields` result. Any account can send it. The **Relayer** sends it, and it pays no fee.
+
+```solidity
+struct SignedResult {
+    bytes32 proofHash;
+    bytes publicData;
+    bytes oldRoot;
+    bytes newRoot;
+    uint256 nonce;
+}
+
+function commitShields(SignedResult calldata result, bytes calldata signatures) external;
+```
+
+`signatures` is the committee signature array of [Committee signatures](#committee-signatures). A `transact` result uses the same `SignedResult` struct with its own `publicData`.
+
+### Result fields
+
+| Field        | Value                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`       | `commitShields` (`0x01` in the signed result digest). It is not in the struct: the **Pool** function gives it                     |
+| `proofHash`  | `keccak256(shieldId_1 ‖ … ‖ shieldId_n)`, each shield ID a 32-byte big-endian word, in result order. No proof is behind this kind |
+| `publicData` | `abi.encode(uint256[] shieldIds, bytes[] commitments, bytes[] memos)`                                                             |
+| `oldRoot`    | The current root of the **Pool** before the result                                                                                |
+| `newRoot`    | The root after the commitments are added as leaves, from leaf `noteCount()`                                                       |
+| `nonce`      | The current **Pool** nonce, `nonce()`                                                                                             |
+
+For each `shieldIds[i]`, `commitments[i]` is the note commitment of the **Shield**, and `memos[i]` is its memo. All 3 come from the `ShieldQueued` event of the **Shield** (see [Shield event and reads](#shield-event-and-reads)):
+
+```
+commitment = commitmentFromHidden(quote.netAmount, quote.asset, hiddenOwner)
+```
+
+`commitmentFromHidden` is the function of `@orbinum/crypto` 0.3.1, with the amount as a decimal string and `hiddenOwner` as 96 hex digits. So the **Note** has the net amount after the fees. Anybody can recompute every commitment and every root from the `ShieldQueued` and `ShieldCommitted` events alone, and check them against `NotesCommitted` and `currentRoot()`. The `commit-shields` test vectors have worked examples.
+
+### Checks
+
+`commitShields` checks, in this order:
+
+1. `result.nonce` is `nonce()`, else `WrongNonce(nonce, expected)`. A late copy of a result that landed reverts here, before any signature check, so it costs little gas (less than 10,000 gas in the **Pool**, plus the calldata).
+2. `keccak256(result.oldRoot)` is the hash of the current root, else `WrongOldRoot()`.
+3. `IProofVerifier.verify(digest, signatures)` accepts 2 or 3 signatures over the signed result digest with kind `commitShields`, `block.chainid` and the **Pool** address. Else the `CommitteeVerifier` error, for example `NotEnoughSignatures(1, 2)` for 1 signature.
+4. `publicData` decodes, and `proofHash` is the hash of its shield IDs, else `WrongProofHash(proofHash, expected)`.
+5. There is one commitment for each shield ID, else `ShieldCountMismatch(shields, commitments)`.
+6. Each shield ID is known, else `UnknownShield(shieldId)`, and its **Shield** is approved, else `ShieldNotApproved(shieldId, status)`. So a shield ID that is 2 times in one result reverts.
+7. There is at least 1 commitment (else `NoCommitments()`), one memo for each commitment (else `MemoCountMismatch(commitments, memos)`), and room in the tree (else `NoteTreeFull(noteCount, added)`). Each commitment is a digest (else `InvalidCommitment(index)`) and `newRoot` is a digest (else `InvalidRoot()`), with the rule of `KoalaBearDigest.isCanonical`.
+
+Then the **Pool** adds 1 to the nonce, marks each **Shield** committed, emits `ShieldCommitted(shieldId, leafIndex)` for each one and then one `NotesCommitted` event (see [Committed notes](#committed-notes)), and stores `newRoot`. The funds do not move: the net amounts stayed in the **Pool** at the **Approval**, and `totalValue` does not change. A committed **Shield** cannot get a **Refund** (`ShieldNotRefundable(shieldId, 5)`).
+
+The **Pool** trusts the **Committee** for the commitments and `newRoot`, because Poseidon1 has no EVM version. The nonce and the signed `oldRoot` make sure that only one result lands for each nonce, and that results follow each other with no gap.
+
+### Reads and events
+
+| Item                                                                 | Value                                                                                                                   |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `nonce()`                                                            | The nonce of the next result. It starts at 0, and each `commitShields` or `transact` that lands adds 1                  |
+| `currentRoot()`, `noteCount()`                                       | The current root and the number of leaves (see [Committed notes](#committed-notes))                                     |
+| `isRecentRoot(bytes root)`                                           | True for the last 100 roots, with the current root. The first root `e_20` is one of them until 100 new roots replace it |
+| `resultDigest(ResultKind kind, SignedResult result)`                 | The signed result digest that the **Pool** checks for `result`                                                          |
+| `event ShieldCommitted(uint256 indexed shieldId, uint256 leafIndex)` | The **Shield** is the **Note** at `leafIndex` now                                                                       |
+
+### Leader input
+
+The **Leader** asks the co-signers to sign a `commitShields` result with the request `{ "kind": "commitShields", "input": { "shieldIds": ["1", "2"] } }`: the shield IDs as decimal strings, in ascending order. A co-signer builds the result itself from its own copy of the **Pool** logs and the **Pool** nonce and root at one block, and signs only when it gets the same digest.
 
 ## Admin
 
@@ -503,23 +570,26 @@ A token that is approved the first time gets the next asset number. A removed to
 
 ## Code
 
-| Format               | TypeScript (`@ghostbags/crypto`)                                                                                                                 | Solidity (`contracts/src/`)                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                                                                            | `ResultDigest.domain(chainId, pool)`                                                            |
-| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })`                                                          | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)`      |
-| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                                                                                   |                                                                                                 |
-| Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                                                                                      | `CommitteeVerifier.keyHash(node)`                                                               |
-| Committee signatures |                                                                                                                                                  | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
-| App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
-| App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                             | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`        |
-| Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`                                   |
-| Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
-| Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`       | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`  |
-| Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
-| Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                  | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`        |
-| Screening digest     | `screeningDigest({ chainId, pool, decision, shieldIds })`, `encodeScreeningBatch(batch)`, `screenerPublicKey(seed)`                              | `GhostPool.screeningDigest(decision, batch)`, `GhostPool.approve`, `reject`, `refund`           |
+| Format               | TypeScript (`@ghostbags/crypto`)                                                                                                                                                                                    | Solidity (`contracts/src/`)                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                                                                                                                                               | `ResultDigest.domain(chainId, pool)`                                                                  |
+| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })`                                                                                                                             | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)`            |
+| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                                                                                                                                                      |                                                                                                       |
+| Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                                                                                                                                                         | `CommitteeVerifier.keyHash(node)`                                                                     |
+| Committee signatures |                                                                                                                                                                                                                     | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)`       |
+| App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                                                                                    | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                                 |
+| App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                                                                                                | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`              |
+| Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                                                                                              | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`; `GhostPool.isRecentRoot(root)`         |
+| Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })`                                                                    |                                                                                                       |
+| Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`                                                                          | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`        |
+| Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                                                                                                 | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                          |
+| Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                                                                                     | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`              |
+| Screening digest     | `screeningDigest({ chainId, pool, decision, shieldIds })`, `encodeScreeningBatch(batch)`, `screenerPublicKey(seed)`                                                                                                 | `GhostPool.screeningDigest(decision, batch)`, `GhostPool.approve`, `reject`, `refund`                 |
+| Commit shields       | `commitShieldsResult({ chainId, pool, nonce, tree, shields })`, `shieldCommitment(shield)`, `encodeCommitShieldsPublicData(data)`, `decodeCommitShieldsPublicData(publicData)`, `commitShieldsProofHash(shieldIds)` | `GhostPool.commitShields(result, signatures)`, `GhostPool.resultDigest(kind, result)`, `SignedResult` |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
+
+In `commitShieldsResult`, each shield is `{ shieldId, asset, netAmount, hiddenOwner, memo }` from its `ShieldQueued` event, and `tree` is the note tree before the result. It returns the result fields, the commitments and the new tree. An empty list or a bad shield gives an `InvalidCommittableShieldError` with a `field` of `shields`, `shieldId`, `asset`, `netAmount`, `hiddenOwner` or `memo`.
 
 In `screeningDigest`, `decision` is the string `"approve"` or `"reject"`, and `shieldIds` is a non-empty list of `bigint` values from 1 to 2^256 - 1, else a `DigestFieldError` with `field` `shieldIds`. `screenerPublicKey(seed)` gives `{ publicKey, keyHash }` for a 32-byte seed, else an `InvalidScreenerSeedError`.
 
@@ -720,11 +790,11 @@ The **Screener** reads the **Shield queue** of one **Pool**, checks each deposit
 
 | Route                           | Response                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /screen/status/{shieldId}` | `{ "shieldId": "3", "status": "rejected", "transactionHash": "0x…" }`. `status` is the status of the **Shield** on the chain: `waiting`, `approved`, `rejected` or `refunded`. `transactionHash` is the `approve` or `reject` transaction that this **Screener** sent for the **Shield**, or `null`                                                             |
+| `GET /screen/status/{shieldId}` | `{ "shieldId": "3", "status": "rejected", "transactionHash": "0x…" }`. `status` is the status of the **Shield** on the chain: `waiting`, `approved`, `rejected`, `refunded` or `committed`. `transactionHash` is the `approve` or `reject` transaction that this **Screener** sent for the **Shield**, or `null`                                                |
 | `GET /health`                   | `{ "service": "screener", "status": "ok", "address": "0x…", "sanctionsList": { "addresses": 127, "updatedAt": "2027-01-02T08:53:05.334Z" }, "shieldCount": "4" }`. `address` is the account that sends the batches. `status` is `degraded` when no sanctions list is loaded or the last read of the chain failed. `shieldCount` is `null` before the first read |
 
 - `shieldId` is a whole number from 1 to 2^256 - 1 with no leading zero, else status 400 with the code `InvalidShieldId`. A shield ID that the **Pool** does not have gives status 404 with the code `UnknownShield`. When the **Screener** cannot read the chain, the route gives status 503 with the code `ChainUnavailable`.
-- The status comes from the chain, so it is also correct after a restart of the **Screener**. A client that can read the chain can get the same status from `getShield(shieldId)` on the **Pool** (`status` 1 = waiting, 2 = approved, 3 = rejected, 4 = refunded).
+- The status comes from the chain, so it is also correct after a restart of the **Screener**. A client that can read the chain can get the same status from `getShield(shieldId)` on the **Pool** (`status` 1 = waiting, 2 = approved, 3 = rejected, 4 = refunded, 5 = committed).
 
 ### Sanctions list
 

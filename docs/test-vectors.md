@@ -349,6 +349,29 @@ The first vector is a **Shield** of 0.1 with a **Protocol fee** of 0.10% and an 
 
 The TypeScript test opens each memo and computes each hidden owner and commitment with `@orbinum/crypto`. The Foundry test `contracts/test/pool/GhostPoolShield.t.sol` shields with the `hiddenOwner` and `memo` of the first vector. Read the file in Solidity with `contracts/test/utils/ShieldNoteVectors.sol`.
 
+## Suite `commit-shields`
+
+`commitShields` results of the **Committee**, in order, for chain 31337 and a **Pool** at `0x5eed0000000000000000000000000000000000b1`. The first result commits shields 1 and 2 to the empty tree with nonce 0. The second commits shield 3 after them with nonce 1. The shields use the hidden owners, memos, assets and net amounts of the `shield-notes` vectors. [`interfaces.md`](interfaces.md#commit-shields) gives the formats.
+
+| Field            | Bytes | Value                                                                    |
+| ---------------- | ----- | ------------------------------------------------------------------------ |
+| `name`           |       | A unique sentence                                                        |
+| `chainId`        |       | The chain ID, a decimal string                                           |
+| `pool`           | 20    | The **Pool** address                                                     |
+| `nonce`          |       | The **Pool** nonce of the result, a decimal string                       |
+| `firstLeafIndex` |       | The leaf index of the first commitment, a JSON number                    |
+| `shields`        |       | The public data of each **Shield** from its `ShieldQueued` event (below) |
+| `commitments`    | 48    | One note commitment for each shield, in order                            |
+| `proofHash`      | 32    | `keccak256` of the shield IDs as 32-byte words                           |
+| `publicData`     | any   | `abi.encode(uint256[] shieldIds, bytes[] commitments, bytes[] memos)`    |
+| `oldRoot`        | 48    | The root before the result                                               |
+| `newRoot`        | 48    | The root after the result                                                |
+| `digest`         | 32    | The signed result digest with kind `commitShields`                       |
+
+Each item of `shields` has `shieldId` (a decimal string), `asset` (a JSON number), `netAmount` (`quote.netAmount`, a decimal string), `hiddenOwner` (48 bytes) and `memo` (101 bytes).
+
+The TypeScript test recomputes every commitment with `commitmentFromHidden` and every root with `hiddenOwner` compression of `@orbinum/crypto`, from the shields alone, and checks `proofHash`, `publicData` and `digest` with viem. The Foundry test `contracts/test/pool/GhostPoolCommitShields.t.sol` shields, approves and commits with these results, and checks the events and the digest of the **Pool**. Read the file in Solidity with `contracts/test/utils/CommitShieldsVectors.sol`.
+
 ## Suite `admin-actions`
 
 `GhostAdmin` actions, signed with a test SLH-DSA-SHA2-128s **Admin** key. All vectors are for chain 31337 and a `GhostAdmin` at `0x5eed0000000000000000000000000000000000ad`. [`interfaces.md`](interfaces.md#admin) gives the digest.

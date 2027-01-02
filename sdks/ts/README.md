@@ -275,7 +275,7 @@ const { status } = await getShieldStatus(client, { shieldId });
 ```
 
 - `getShieldStatus` reads the **Shield** from the **Pool** on the chain, so it needs no **Screener** URL and it does not trust a service. It needs no `loadCrypto`.
-- `status` is `waiting` (in the **Shield queue**), `approved`, `rejected` or `refunded`. After a **Reject**, the depositor can take a **Refund** at once. A **Shield** that waits 24 hours can also get a **Refund**.
+- `status` is `waiting` (in the **Shield queue**), `approved`, `rejected`, `refunded` or `committed`. A `committed` **Shield** is a **Note** in the note tree now. After a **Reject**, the depositor can take a **Refund** at once. A **Shield** that waits 24 hours can also get a **Refund**.
 
 | Error                      | When                                                                                                        |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------- |

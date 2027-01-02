@@ -1,6 +1,8 @@
 import type { ResultKind } from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
 import type { Address, Hex } from "viem";
+import { encodeFunctionData, parseAbi } from "viem";
+import { encodeCommitteeSignatures } from "../shared/committee-signatures.ts";
 import type { PendingResult } from "../shared/pending-result.ts";
 
 export type ChainCall = {
