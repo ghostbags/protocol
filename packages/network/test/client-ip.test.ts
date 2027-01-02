@@ -36,15 +36,15 @@ const ipOf = async (
 describe("readClientIpSource", () => {
   it("uses the socket address when CLIENT_IP_HEADER is not set", () => {
     const unset = readClientIpSource({});
-    expect(unset.isOk() && unset.value).toStrictEqual({ from: "socket" });
+    expect(unset.isOk() && unset.value).toStrictEqual({ status: "socket" });
     const empty = readClientIpSource({ CLIENT_IP_HEADER: "" });
-    expect(empty.isOk() && empty.value).toStrictEqual({ from: "socket" });
+    expect(empty.isOk() && empty.value).toStrictEqual({ status: "socket" });
   });
 
   it("reads the header name in lower case", () => {
     const source = readClientIpSource({ CLIENT_IP_HEADER: "CF-Connecting-IP" });
     expect(source.isOk() && source.value).toStrictEqual({
-      from: "header",
+      status: "header",
       header: "cf-connecting-ip",
     });
   });
@@ -60,19 +60,19 @@ describe("readClientIpSource", () => {
 
 describe("clientIp", () => {
   it("gives the socket address without a header setting, and ignores client headers", async () => {
-    const port = await echoClientIp({ from: "socket" });
+    const port = await echoClientIp({ status: "socket" });
 
     expect(await ipOf(port, { "x-forwarded-for": "203.0.113.9" })).toBe("127.0.0.1");
   });
 
   it("gives the address in the header that the operator names", async () => {
-    const port = await echoClientIp({ from: "header", header: "cf-connecting-ip" });
+    const port = await echoClientIp({ status: "header", header: "cf-connecting-ip" });
 
     expect(await ipOf(port, { "CF-Connecting-IP": "198.51.100.7" })).toBe("198.51.100.7");
   });
 
   it("takes the last address of a list, which the nearest proxy added", async () => {
-    const port = await echoClientIp({ from: "header", header: "x-forwarded-for" });
+    const port = await echoClientIp({ status: "header", header: "x-forwarded-for" });
 
     expect(await ipOf(port, { "x-forwarded-for": "10.0.0.1, 203.0.113.5 ,198.51.100.8" })).toBe(
       "198.51.100.8",
@@ -80,7 +80,7 @@ describe("clientIp", () => {
   });
 
   it("falls back to the socket address when the request has no such header", async () => {
-    const port = await echoClientIp({ from: "header", header: "cf-connecting-ip" });
+    const port = await echoClientIp({ status: "header", header: "cf-connecting-ip" });
 
     expect(await ipOf(port)).toBe("127.0.0.1");
     expect(await ipOf(port, { "cf-connecting-ip": " , " })).toBe("127.0.0.1");
@@ -88,7 +88,7 @@ describe("clientIp", () => {
 
   it("gives undefined when there is no socket, as in app.request", async () => {
     const app = createServiceApp().get("/ip", (c) =>
-      c.text(clientIp({ from: "socket" }, c) ?? "none"),
+      c.text(clientIp({ status: "socket" }, c) ?? "none"),
     );
 
     expect(await (await app.request("/ip")).text()).toBe("none");
@@ -100,10 +100,10 @@ describe("the verifier config", () => {
     const [node] = TEST_NODES;
     const config = loadVerifierConfig(verifierEnv(node, { CLIENT_IP_HEADER: "X-Real-IP" }));
     expect(config.isOk() && config.value.clientIp).toStrictEqual({
-      from: "header",
+      status: "header",
       header: "x-real-ip",
     });
     const fallback = loadVerifierConfig(verifierEnv(node));
-    expect(fallback.isOk() && fallback.value.clientIp).toStrictEqual({ from: "socket" });
+    expect(fallback.isOk() && fallback.value.clientIp).toStrictEqual({ status: "socket" });
   });
 });

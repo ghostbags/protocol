@@ -6,18 +6,18 @@ import type { Env } from "./env.ts";
 export const CLIENT_IP_ENV = "CLIENT_IP_HEADER";
 
 export type ClientIpSource =
-  | { readonly from: "socket" }
-  | { readonly from: "header"; readonly header: string };
+  | { readonly status: "socket" }
+  | { readonly status: "header"; readonly header: string };
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 export const readClientIpSource = (env: Env): Result<ClientIpSource, EnvVarInvalidError> => {
   const header = readOptionalString(env, CLIENT_IP_ENV, "");
   if (header === "") {
-    return Result.ok({ from: "socket" });
+    return Result.ok({ status: "socket" });
   }
   return HEADER_NAME.test(header)
-    ? Result.ok({ from: "header", header: header.toLowerCase() })
+    ? Result.ok({ status: "header", header: header.toLowerCase() })
     : Result.err(
         new EnvVarInvalidError({
           variable: CLIENT_IP_ENV,
@@ -45,7 +45,7 @@ const socketAddress = (c: ClientRequest): string | undefined =>
   isNodeBindings(c.env) ? c.env.incoming.socket.remoteAddress : undefined;
 
 export const clientIp = (source: ClientIpSource, c: ClientRequest): string | undefined => {
-  switch (source.from) {
+  switch (source.status) {
     case "socket":
       return socketAddress(c);
     case "header":
