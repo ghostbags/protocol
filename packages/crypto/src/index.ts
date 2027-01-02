@@ -313,3 +313,12 @@ export {
   signAdminAction,
   type SignAdminActionError,
 } from "./admin/admin-key.ts";
+export {
+  ADMIN_ACTION_CASES,
+  ADMIN_ACTIONS_SUITE,
+  ADMIN_TEST_SEED,
+  type AdminActionCase,
+  type AdminActionVector,
+  adminActionVectorFile,
+  parseAdminActionVectors,
+} from "./vectors/admin-actions.ts";
