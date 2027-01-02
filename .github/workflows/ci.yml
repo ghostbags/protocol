@@ -122,6 +122,8 @@ jobs:
 
   chain:
     name: Local chain tests and end-to-end tests
+    needs: changes
+    if: needs.changes.outputs.chain == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
