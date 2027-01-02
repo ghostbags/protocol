@@ -575,3 +575,4 @@ export {
   type OnSigned,
   readArchiveUrl,
 } from "./archive/archive-client.ts";
+export { type LogLine, loggedStore } from "./archive/logged-store.ts";

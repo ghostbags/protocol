@@ -335,7 +335,7 @@ The body formats and error codes are in [`docs/interfaces.md`](../../docs/interf
 
 ### Archive start
 
-`startArchive(env)` reads the config, opens the 2 copies and starts the HTTP server. It returns a `Result` with the port and a `close` function, or the error that stopped the start. The archive keeps no state in memory, so several archives can use the same 2 copies.
+`startArchive(env)` reads the config, opens the 2 copies and starts the HTTP server. It returns a `Result` with the port and a `close` function, or the error that stopped the start. The archive keeps no state in memory, so several archives can use the same 2 copies. Each failed read or write of a copy is one line on the standard error, with the copy number and the cause. The archive never writes an S3 secret.
 
 ### Storage tests
 

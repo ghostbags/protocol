@@ -6,6 +6,7 @@ import { createArchiveApp } from "./app.ts";
 import type { ArchiveConfigError, CopyConfig } from "./config.ts";
 import { loadArchiveConfig } from "./config.ts";
 import { directoryStore } from "./directory-store.ts";
+import { loggedStore } from "./logged-store.ts";
 import { s3Store } from "./s3-store.ts";
 import type { ProofStore } from "./store.ts";
 
@@ -25,11 +26,17 @@ const openStore = (copy: CopyConfig, s3TimeoutMs: number): ProofStore => {
   }
 };
 
+const logError = (line: string): void => {
+  console.error(line);
+};
+
 export const startArchive = (env: Env): Promise<Result<RunningService, ArchiveStartError>> =>
   loadArchiveConfig(env).andThenAsync((config) =>
     serveApp(
       createArchiveApp({
-        copies: config.copies.map((copy) => openStore(copy, config.s3TimeoutMs)),
+        copies: config.copies.map((copy, index) =>
+          loggedStore(openStore(copy, config.s3TimeoutMs), index + 1, logError),
+        ),
         publicUrls: config.copies.map((copy) => copy.publicUrl),
         committee: config.committee,
         maxProofBytes: config.maxProofBytes,
