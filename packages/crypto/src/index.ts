@@ -95,3 +95,23 @@ export {
   mnemonicToBagSeed,
 } from "./bag/mnemonic.ts";
 export { createBagSeed, type RandomBytes } from "./bag/bag-seed.ts";
+export {
+  ARGON2_VERSION,
+  DEFAULT_SEED_STORE_KDF,
+  decryptBagSeed,
+  type DecryptBagSeedError,
+  type DecryptBagSeedParameters,
+  ENCRYPTED_BAG_SEED_FORMAT,
+  ENCRYPTED_BAG_SEED_VERSION,
+  type EncryptBagSeedError,
+  type EncryptBagSeedParameters,
+  type EncryptedBagSeed,
+  encryptBagSeed,
+  formatEncryptedBagSeed,
+  InvalidEncryptedBagSeedError,
+  InvalidPasswordError,
+  InvalidSeedStoreKdfError,
+  parseEncryptedBagSeed,
+  type SeedStoreKdfCost,
+  WrongPasswordError,
+} from "./bag/seed-store.ts";
