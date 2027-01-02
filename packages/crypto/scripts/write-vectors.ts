@@ -53,6 +53,9 @@ import {
   UNSHIELD_PROOF_CASES,
   UNSHIELD_PROOFS_SUITE,
   unshieldProofVectorFile,
+  VIEW_KEY_CASES,
+  VIEW_KEYS_SUITE,
+  viewKeyVectorFile,
 } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
@@ -128,6 +131,10 @@ const files = [
   {
     name: `${UNSHIELD_PROOFS_SUITE}.json`,
     text: formatVectorFile(unshieldProofVectorFile(UNSHIELD_PROOF_CASES)),
+  },
+  {
+    name: `${VIEW_KEYS_SUITE}.json`,
+    text: formatVectorFile(viewKeyVectorFile(VIEW_KEY_CASES)),
   },
 ];
 
