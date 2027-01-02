@@ -18,6 +18,7 @@ describe("chains", () => {
   });
 
   it.each([
+    ["GhostDirectory", xLayerTestnet.contracts.ghostDirectory],
     ["GhostPass", xLayerTestnet.contracts.ghostPass],
     ["GhostPool", xLayerTestnet.contracts.ghostPool],
   ] as const)("has the %s of the testnet deployments file", (contract, chainContract) => {
