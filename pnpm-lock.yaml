@@ -227,6 +227,9 @@ importers:
       better-result:
         specifier: 'catalog:'
         version: 3.0.1
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.19(typescript@7.1.2)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

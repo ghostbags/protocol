@@ -19,7 +19,8 @@
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
     "@orbinum/crypto": "0.3.1",
-    "better-result": "catalog:"
+    "better-result": "catalog:",
+    "viem": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

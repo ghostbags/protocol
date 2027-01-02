@@ -13,3 +13,16 @@ export {
   type PrecompileSignatureVector,
   precompileSignatureVectorFile,
 } from "./vectors/precompile-signatures.ts";
+export {
+  DigestFieldError,
+  encodeProofChainDomain,
+  encodeResultDigest,
+  PROOF_CHAIN_TAG,
+  type ProofChain,
+  proofChainDomain,
+  RESULT_KINDS,
+  resultDigest,
+  type ResultKind,
+  ROOT_BYTES,
+  type SignedResultFields,
+} from "./digest/result-digest.ts";
