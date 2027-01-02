@@ -94,11 +94,12 @@ const client = createGhostClient({
   appId: 7,
   transport: custom(window.okxwallet),
   verifiers: fallback([http(node1), http(node2), http(node3)]),
+  indexer: http(indexerUrl),
 });
 
 try {
   const plan = await prepareSend(client, { bag, state, to, token, amount });
-  const { txHash } = await submitSend(client, plan);
+  const { transactionHash } = await submitSend(client, plan);
 } catch (error) {
   if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
     showNeed(error.required, error.available);
