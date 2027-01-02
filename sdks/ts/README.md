@@ -137,6 +137,54 @@ const { appId, transactionHash } = await submitRegisterApp(client, plan);
 | `WalletRejectedError`          | The wallet rejected the transaction                                                                        |
 | `RpcRequestError`              | The chain RPC failed                                                                                       |
 
+## Change an App and read its earnings
+
+The App key changes the **App fee** or the fee recipient. A lower fee takes effect at once. A higher fee takes effect 24 hours later, so users can see it first. The fee is at most 30 basis points. Each change signs the App nonce, so a change works only one time. Any wallet can send the signed change, and the wallet that holds the **GhostPass** cannot change the App without the App key.
+
+```ts
+import { createGhostClient, custom, deriveAppKey } from "@ghostbags/sdk";
+import { getApp, getAppEarnings, prepareAppChange, submitAppChange } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+const client = createGhostClient({ chain: xLayerTestnet, transport: custom(window.okxwallet) });
+
+const plan = await prepareAppChange(client, {
+  appKey: deriveAppKey(bagSeed, 0),
+  appId,
+  feeBps: 20,
+  feeRecipient: treasuryAddress,
+});
+if (plan.feeTiming === "after24Hours") {
+  showMessage("The new fee takes effect in 24 hours.");
+}
+const { feeEffectiveAt, transactionHash } = await submitAppChange(client, plan);
+
+const { feeBps, pendingFeeIncrease } = await getApp(client, { appId });
+const { earnings } = await getAppEarnings(client, { appId });
+for (const { token, amount } of earnings) {
+  showEarnings(token, amount);
+}
+```
+
+- `prepareAppChange` reads the App, signs the change with the App key over the App nonce and sends no transaction. Leave out `feeBps` or `feeRecipient` to keep the current value. When `feeBps` is left out and an increase is pending, the plan keeps the pending increase and its time.
+- `plan.feeTiming` is `"now"` (a lower or equal fee), `"after24Hours"` (a higher fee) or `"atPendingIncrease"` (the same fee as the pending increase, which keeps its time). `plan.current` is the App before the change.
+- `submitAppChange` simulates the call first, then sends it from `account` (or the first wallet account), and returns the change when it is in a block. `feeEffectiveAt` is the Unix time in seconds at which the new fee takes effect.
+- `getApp` returns the fee that takes effect now, the fee recipient, the nonce and `pendingFeeIncrease` (`{ feeBps, effectiveAt }`, or `undefined`).
+- `getAppEarnings` adds up the **App fee** events of the **Pool** for the App, for each token, from the block in which the **Pool** was deployed (or `fromBlock`) to the latest block (or `toBlock`). The events have no user addresses. It reads the logs in ranges of 100 blocks.
+
+| Error                      | When                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `InvalidAppFeeError`       | `feeBps` is not a whole number from 0 to 30. Fields: `feeBps`, `maxFeeBps`                           |
+| `InvalidAppChangeError`    | A field is bad, for example an address. Field: `field`                                               |
+| `UnknownAppError`          | `GhostPass` has no App with this ID. Field: `appId`                                                  |
+| `WrongAppKeyError`         | The App key is not the key of this App. Field: `appId`                                               |
+| `ContractNotDeployedError` | The chain has no `GhostPass` or no `GhostPool`. Fields: `contract`, `chainId`                        |
+| `AppChangeRejectedError`   | `GhostPass` refuses the call, and no transaction was sent. Field: `reason`, for example `WrongNonce` |
+| `AppChangeFailedError`     | The transaction reverted or has no `AppChanged` event. Field: `transactionHash`                      |
+| `NoWalletAccountError`     | The plan has no `account`, and the wallet has no account                                             |
+| `WalletRejectedError`      | The wallet rejected the transaction                                                                  |
+| `RpcRequestError`          | The chain RPC failed                                                                                 |
+
 ## Key bundle
 
 A sender needs the **Key bundle** of a **Bag** to pay it. The **Bag** publishes its bundle one time in `GhostDirectory`, and a sender gets it from an **Indexer** and checks it.

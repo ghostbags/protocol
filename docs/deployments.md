@@ -124,7 +124,7 @@ The **Screener** file for a local chain (31337) uses a public test seed. The rep
 
 `DeployCommitteeVerifier` deploys a `CommitteeVerifier` that reads the **Committee** key hashes from the `GhostAdmin` of the chain. Anyone can check a key with `cast call <CommitteeVerifier> "keyHash(uint8)(bytes32)" <node>`.
 
-`DeployGhostPool` deploys `GhostPool` with the `GhostAdmin` as its settings. It reads the addresses of `GhostAdmin`, `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first.
+`DeployGhostPool` deploys `GhostPool` with the `GhostAdmin` as its settings. It reads the addresses of `GhostAdmin`, `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first. `GhostPool` keeps the `GhostPass` address for ever, so a new `GhostPass` needs a new `GhostPool` too. A new `GhostPass` starts again at App ID 1, so each **App** registers again.
 
 ## GhostDirectory
 
