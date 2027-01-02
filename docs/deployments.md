@@ -48,6 +48,26 @@ The `Deploy to testnet` workflow (`.github/workflows/deploy-testnet.yml`) runs `
 
 A maintainer runs each mainnet deploy on their own machine, with `MAINNET_DEPLOYER_KEY` in the environment: `contracts/deploy.sh mainnet <DeployScript>`. The mainnet key never goes to CI, and `deploy.sh` refuses to deploy to mainnet when the `CI` variable is set.
 
+## Committee keys
+
+`DeployCommitteeVerifier` reads the public keys of the 3 **Verifier nodes** from `contracts/config/committee/<chainId>.json`, checks that each `keyHash` is `keccak256(publicKey)`, and deploys `CommitteeVerifier` with the 3 key hashes. The file has only public keys:
+
+```json
+{
+  "chainId": 1952,
+  "nodes": [{ "node": 1, "publicKey": "0x…", "keyHash": "0x…" }]
+}
+```
+
+The node operators make the file from the 32-byte ML-DSA-65 seeds of the nodes (`TESTNET_VERIFIER_1_MLDSA_KEY`, `TESTNET_VERIFIER_2_MLDSA_KEY`, `TESTNET_VERIFIER_3_MLDSA_KEY`, or the `MAINNET_` variables). The script prints only the key hashes, never a seed:
+
+```sh
+vp run @ghostbags/crypto#committee-keys testnet
+contracts/deploy.sh testnet DeployCommitteeVerifier
+```
+
+Commit the config file with the deployments file. Anyone can check a stored key with `cast call <CommitteeVerifier> "keyHash(uint8)(bytes32)" <node>`.
+
 ## Deployments files
 
 An example of the layout (the real files are in `contracts/deployments/`):
