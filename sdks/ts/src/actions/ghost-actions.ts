@@ -1,6 +1,8 @@
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { getBundle } from "./get-bundle.ts";
 import type { GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
+import { getShieldStatus } from "./get-shield-status.ts";
+import type { GetShieldStatusParameters, GetShieldStatusReturnType } from "./get-shield-status.ts";
 import { prepareRegisterApp } from "./prepare-register-app.ts";
 import type {
   PrepareRegisterAppParameters,
@@ -33,6 +35,9 @@ import type {
 
 export type GhostActions = {
   readonly getBundle: (parameters: GetBundleParameters) => Promise<GetBundleReturnType>;
+  readonly getShieldStatus: (
+    parameters: GetShieldStatusParameters,
+  ) => Promise<GetShieldStatusReturnType>;
   readonly prepareRegisterApp: (
     parameters: PrepareRegisterAppParameters,
   ) => Promise<PrepareRegisterAppReturnType>;
@@ -54,6 +59,7 @@ export type GhostActions = {
 
 export const ghostActions = (client: GhostClientData): GhostActions => ({
   getBundle: (parameters) => getBundle(client, parameters),
+  getShieldStatus: (parameters) => getShieldStatus(client, parameters),
   prepareRegisterApp: (parameters) => prepareRegisterApp(client, parameters),
   prepareRegisterBundle: (parameters) => prepareRegisterBundle(client, parameters),
   prepareShield: (parameters) => prepareShield(client, parameters),

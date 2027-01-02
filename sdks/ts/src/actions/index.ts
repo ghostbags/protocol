@@ -1,5 +1,12 @@
 export { getBundle } from "./get-bundle.ts";
 export type { GetBundleErrorType, GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
+export { getShieldStatus } from "./get-shield-status.ts";
+export type {
+  GetShieldStatusErrorType,
+  GetShieldStatusParameters,
+  GetShieldStatusReturnType,
+  ShieldStatus,
+} from "./get-shield-status.ts";
 export { ghostActions } from "./ghost-actions.ts";
 export type { GhostActions } from "./ghost-actions.ts";
 export { MAX_APP_FEE_BPS, prepareRegisterApp } from "./prepare-register-app.ts";

@@ -17,6 +17,7 @@ import {
 import type { Address, Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
+  getShieldStatus,
   prepareRegisterApp,
   prepareShield,
   submitRegisterApp,
@@ -289,6 +290,17 @@ describe("shield into the queue on a local chain", () => {
     expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(openedNote(bag, plan, 1)).toBeUndefined();
     expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
+  });
+
+  it("shows a queued Shield as waiting and an unknown shield id as not found", async () => {
+    const { client } = setup();
+
+    await expect(getShieldStatus(client, { shieldId: 1n })).resolves.toStrictEqual({
+      shieldId: 1n,
+      status: "waiting",
+    });
+    const error = await rejectionOf(() => getShieldStatus(client, { shieldId: 99n }));
+    expect(error).toMatchObject({ _tag: "ShieldNotFoundError", shieldId: 99n });
   });
 
   it("refuses an amount below the minimum before any transaction", async () => {

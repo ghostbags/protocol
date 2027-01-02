@@ -33,8 +33,10 @@ import { ProverWorkerError } from "./prover-worker-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
 import { ServiceNotConfiguredError } from "./service-not-configured-error.ts";
 import { ShieldFailedError } from "./shield-failed-error.ts";
+import { ShieldNotFoundError } from "./shield-not-found-error.ts";
 import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
+import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
 import { WrongPasswordError } from "./wrong-password-error.ts";
@@ -75,8 +77,10 @@ export const GHOST_BAGS_ERRORS = {
   RpcRequestError,
   ServiceNotConfiguredError,
   ShieldFailedError,
+  ShieldNotFoundError,
   ShieldRejectedError,
   TransferProveError,
+  UnknownShieldStatusError,
   ValueNotConservedError,
   WalletRejectedError,
   WrongPasswordError,
