@@ -87,3 +87,11 @@ export {
   appRegistrationVectorFile,
   parseAppRegistrationVectors,
 } from "./vectors/app-registrations.ts";
+export {
+  bagSeedToMnemonic,
+  InvalidMnemonicError,
+  type InvalidMnemonicReason,
+  MNEMONIC_WORD_COUNT,
+  mnemonicToBagSeed,
+} from "./bag/mnemonic.ts";
+export { createBagSeed, type RandomBytes } from "./bag/bag-seed.ts";
