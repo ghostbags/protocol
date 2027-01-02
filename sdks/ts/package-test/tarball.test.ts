@@ -350,6 +350,29 @@ console.log(openBag(await loadBagSeed({ storage: window.localStorage, password: 
     expect(assets.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
   });
 
+  it("bundles the prover worker for the browser", async () => {
+    writeFiles(CONSUMER_DIR, {
+      "prover.worker.js": `import { serveProver } from "@ghostbags/sdk/prover-worker";
+serveProver(self);
+`,
+    });
+    const { code, assets } = await bundleForBrowser(
+      "worker",
+      `import { createGhostClient, custom, workerProver } from "@ghostbags/sdk";
+import { provePrivateSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+const worker = new Worker(new URL("./prover.worker.js", import.meta.url), { type: "module" });
+const client = createGhostClient({ chain: xLayerTestnet, transport: custom(window.ethereum), prover: workerProver(worker) });
+console.log(provePrivateSend.name, client.prover.type);
+`,
+    );
+
+    expect(code).toContain("ghostbags/prove-transfer/1");
+    expect(assets.filter((file) => /^prover\.worker-.*\.js$/.test(file))).toHaveLength(1);
+    expect(code).not.toMatch(/node:|__vite-browser-external/);
+    expect(assets.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
+  });
+
   it("leaves out what a browser app does not import", async () => {
     const { code } = await bundleForBrowser(
       "chains-only",
