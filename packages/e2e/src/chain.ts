@@ -15,7 +15,7 @@ import {
   createWalletClient,
   http,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { nonceManager, privateKeyToAccount } from "viem/accounts";
 import { POOL_ABI, TOKEN_ABI } from "./abis.ts";
 
 export type ChainWallet = WalletClient<HttpTransport, undefined, PrivateKeyAccount>;
@@ -25,7 +25,7 @@ export const chainReader = (rpcUrl: string): PublicClient =>
 
 export const chainWallet = (rpcUrl: string, key: Hex): ChainWallet =>
   createWalletClient({
-    account: privateKeyToAccount(key),
+    account: privateKeyToAccount(key, { nonceManager }),
     transport: http(rpcUrl, { retryCount: 5 }),
   });
 
