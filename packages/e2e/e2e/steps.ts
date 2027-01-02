@@ -118,7 +118,7 @@ export const againOnRpcFailure = <Value>(
 
 export const newWallet = async (stack: Stack, tokens: bigint): Promise<Wallet> => {
   const made = await stack.newWallet(tokens);
-  return made.isOk() ? made.value : expect.fail(made.error);
+  return made.isOk() ? made.value : expect.fail(made.error.message);
 };
 
 export const newActor = async (

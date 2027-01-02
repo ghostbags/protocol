@@ -14,21 +14,22 @@ import {
   getApp,
   getAppEarnings,
   prepareAppChange,
+  prepareRefund,
   prepareSend,
   prepareShield,
   prepareUnshield,
   scanBag,
   scanViewKey,
   submitAppChange,
+  submitRefund,
   submitSend,
   submitUnshield,
 } from "@ghostbags/sdk/actions";
 import { getAddress } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { chainReader, refundShield, tokenBalance } from "../src/chain.ts";
-import type { RefundAttempt } from "../src/chain.ts";
-import type { Stack, Wallet } from "../src/stack.ts";
+import { chainReader, tokenBalance } from "../src/chain.ts";
+import type { Stack } from "../src/stack.ts";
 import { ghostClient, RUN_FOLDER, startStack } from "../src/start-stack.ts";
 import type { Actor, App } from "./steps.ts";
 import {
@@ -110,24 +111,44 @@ const blockTime = async (blockNumber: bigint): Promise<bigint> =>
     )
   ).timestamp;
 
-const refundWhen = async (
-  depositor: Wallet,
+type RefundAttempt =
+  | { readonly status: "refunded"; readonly transactionHash: `0x${string}` }
+  | { readonly status: "refused"; readonly reason: string };
+
+const REFUSAL_REASONS: Readonly<Record<string, string>> = {
+  RefundNotAvailableError: "RefundNotAvailable",
+  ShieldNotFoundError: "UnknownShield",
+};
+
+const refusalOf = (error: unknown): RefundAttempt | undefined => {
+  if (isGhostBagsError(error) && error._tag === "RefundRejectedError") {
+    return { status: "refused", reason: error.reason };
+  }
+  const reason = isGhostBagsError(error) ? REFUSAL_REASONS[error._tag] : undefined;
+  return reason === undefined ? undefined : { status: "refused", reason };
+};
+
+const tryRefund = (depositor: Actor, shieldId: bigint): Promise<RefundAttempt> =>
+  prepareRefund(depositor.client, { shieldId, account: depositor.wallet.address })
+    .then((plan) => submitRefund(depositor.client, plan))
+    .then(
+      ({ transactionHash }): RefundAttempt => ({ status: "refunded", transactionHash }),
+      (error: unknown) => refusalOf(error) ?? Promise.reject(error),
+    );
+
+const refundWhen = (
+  depositor: Actor,
   shieldId: bigint,
   done: (attempt: RefundAttempt) => boolean,
-): Promise<RefundAttempt> => {
-  const current = stack();
-  const pool = current.chain.contracts["ghostPool"]?.address ?? expect.fail("no pool");
-  return readAgain(current, `refund shield ${shieldId}`, async () => {
-    const attempt = await refundShield(current.rpcUrl, depositor.key, pool, shieldId);
-    return attempt.isOk() && done(attempt.value)
-      ? attempt.value
-      : Promise.reject(new Error(attempt.isErr() ? attempt.error : JSON.stringify(attempt.value)));
+): Promise<RefundAttempt> =>
+  readAgain(stack(), `refund shield ${shieldId}`, async () => {
+    const attempt = await tryRefund(depositor, shieldId);
+    return done(attempt) ? attempt : Promise.reject(new Error(JSON.stringify(attempt)));
   });
-};
 
 beforeAll(async () => {
   const started = await startStack(process.env);
-  run.stack = started.isOk() ? started.value : expect.fail(started.error);
+  run.stack = started.isOk() ? started.value : expect.fail(started.error.message);
 });
 
 afterAll(async () => {
@@ -217,11 +238,11 @@ describe("the whole stack through the public SDK", () => {
     ]);
   });
 
-  it("lands a send with verifier node 2 stopped, through the next node", async () => {
+  it("lands a send with verifier node 2 stopped, through the next node", async ({ skip }) => {
     const current = stack();
     const nodes = current.nodes;
     if (nodes === undefined) {
-      return;
+      return skip("this network has no local verifier nodes to stop");
     }
     const before = [alice(), bob()].map((actor) => bagBalance(stateOf(actor), current.token));
     await nodes.stop(1);
@@ -383,11 +404,11 @@ describe("the whole stack through the public SDK", () => {
     ]);
   });
 
-  it("refunds a Shield at once after a Reject", async () => {
+  it("refunds a Shield at once after a Reject", async ({ skip }) => {
     const current = stack();
     const listed = current.listedWallet;
     if (listed === undefined) {
-      return;
+      return skip("this network has no wallet with a listed address for the Screener");
     }
     const lena = {
       name: "Lena",
@@ -403,7 +424,7 @@ describe("the whole stack through the public SDK", () => {
     const { receipt } = await shieldOnly(current, lena, 200_000n);
     await waitForStatus(current, lena, receipt.shieldId, "rejected");
     const refunded = await refundWhen(
-      listed,
+      lena,
       receipt.shieldId,
       ({ status }) => status === "refunded",
     );
@@ -416,28 +437,24 @@ describe("the whole stack through the public SDK", () => {
     expect(await balanceOf(current, listed.address, before)).toBe(before);
   });
 
-  it("refunds a Shield that waits for the refund delay, and not before", async () => {
+  it("refunds a Shield that waits for the refund delay, and not before", async ({ skip }) => {
     const current = stack();
     const screener = current.screener;
     if (screener === undefined || current.refundDelay > current.maxWaitSeconds) {
-      return;
+      return skip("the Screener cannot be stopped, or the refund delay is too long to wait");
     }
     const rita = await newActor(current, "Rita", 200_000n, undefined);
     await screener.stop();
 
     const { receipt } = await shieldOnly(current, rita, 200_000n);
     const early = await refundWhen(
-      rita.wallet,
+      rita,
       receipt.shieldId,
       (attempt) => attempt.status === "refunded" || attempt.reason !== "UnknownShield",
     );
     const queuedAt = await blockTime(receipt.blockNumber);
     const waited = await current.waitUntil(queuedAt + BigInt(current.refundDelay));
-    const late = await refundWhen(
-      rita.wallet,
-      receipt.shieldId,
-      ({ status }) => status === "refunded",
-    );
+    const late = await refundWhen(rita, receipt.shieldId, ({ status }) => status === "refunded");
     const restarted = await screener.start();
     if (late.status === "refunded") {
       current.record("Rita: refund after the refund delay", late.transactionHash);
@@ -454,11 +471,11 @@ describe("the whole stack through the public SDK", () => {
     expect(await balanceOf(current, rita.wallet.address, 200_000n)).toBe(200_000n);
   });
 
-  it("keeps the old App fee for 24 hours after an increase", async () => {
+  it("keeps the old App fee for 24 hours after an increase", async ({ skip }) => {
     const current = stack();
     const { first } = apps();
     if (first === undefined) {
-      return;
+      return skip("this network registers no App");
     }
     const holder = ghostClient(current, { wallet: first.holder });
     const plan = await againOnRpcFailure(current, () =>

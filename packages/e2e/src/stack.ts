@@ -3,6 +3,7 @@ import type { GhostChain } from "@ghostbags/sdk/chains";
 import type { Address, Hex } from "viem";
 import type { E2eConfig } from "./config.ts";
 import type { SignedMessage } from "./services.ts";
+import type { E2eStepError } from "./errors.ts";
 
 export type Wallet = {
   readonly address: Address;
@@ -11,12 +12,12 @@ export type Wallet = {
 
 export type NodeControl = {
   readonly stop: (index: 0 | 1 | 2) => Promise<void>;
-  readonly start: (index: 0 | 1 | 2) => Promise<Result<void, string>>;
+  readonly start: (index: 0 | 1 | 2) => Promise<Result<void, E2eStepError>>;
 };
 
 export type ScreenerControl = {
   readonly stop: () => Promise<void>;
-  readonly start: () => Promise<Result<void, string>>;
+  readonly start: () => Promise<Result<void, E2eStepError>>;
 };
 
 export type RecordedTransaction = {
@@ -34,10 +35,10 @@ export type Stack = {
   readonly verifierUrls: readonly [string, string, string];
   readonly refundDelay: number;
   readonly maxWaitSeconds: number;
-  readonly newWallet: (tokens: bigint) => Promise<Result<Wallet, string>>;
+  readonly newWallet: (tokens: bigint) => Promise<Result<Wallet, E2eStepError>>;
   readonly listedWallet: Wallet | undefined;
   readonly acceptSignature: (signed: SignedMessage) => Promise<void>;
-  readonly waitUntil: (timestamp: bigint) => Promise<Result<void, string>>;
+  readonly waitUntil: (timestamp: bigint) => Promise<Result<void, E2eStepError>>;
   readonly nodes: NodeControl | undefined;
   readonly screener: ScreenerControl | undefined;
   readonly canRegisterApps: boolean;

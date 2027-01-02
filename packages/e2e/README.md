@@ -1,6 +1,8 @@
 # @ghostbags/e2e
 
-End-to-end tests of the whole Ghost Bags stack. The tests use only the public API of `@ghostbags/sdk` for the user steps, against real contracts, real **Verifier nodes**, a **Relayer**, a **Screener**, an **Indexer** and a proof archive. The test package is private: it is not published.
+End-to-end tests of the whole Ghost Bags stack. The tests use only the public API of `@ghostbags/sdk` for the user steps (shield, send, unshield, **Refund**, View key, App changes), against real contracts, real **Verifier nodes**, a **Relayer**, a **Screener**, an **Indexer** and a proof archive. The test package is private: it is not published.
+
+One check steps outside the public API on purpose: the View key step reads the **Bag** values from the View key with `decodeViewKey` of `@ghostbags/crypto`, to show that a **Bag** made from these values cannot spend. A test setup step that needs the chain directly (deploys, minting, the chain time) uses viem.
 
 ## What the suite checks
 

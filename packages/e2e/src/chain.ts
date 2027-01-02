@@ -16,7 +16,9 @@ import {
   http,
 } from "viem";
 import { nonceManager, privateKeyToAccount } from "viem/accounts";
-import { POOL_ABI, TOKEN_ABI } from "./abis.ts";
+import { TOKEN_ABI } from "./abis.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export type ChainWallet = WalletClient<HttpTransport, undefined, PrivateKeyAccount>;
 
@@ -32,16 +34,16 @@ export const chainWallet = (rpcUrl: string, key: Hex): ChainWallet =>
 export const sendAndWait = async (
   rpcUrl: string,
   send: () => Promise<Hex>,
-): Promise<Result<TransactionReceipt, string>> => {
+): Promise<Result<TransactionReceipt, E2eStepError>> => {
   const sent = await Result.tryPromise(async () =>
     chainReader(rpcUrl).waitForTransactionReceipt({ hash: await send() }),
   );
   if (sent.isErr()) {
-    return Result.err(`A transaction was not sent: ${errorText(sent.error.cause)}`);
+    return Result.err(stepFailed(`A transaction was not sent: ${errorText(sent.error.cause)}`));
   }
   return sent.value.status === "success"
     ? Result.ok(sent.value)
-    : Result.err(`The transaction ${sent.value.transactionHash} reverted.`);
+    : Result.err(stepFailed(`The transaction ${sent.value.transactionHash} reverted.`));
 };
 
 export const errorText = (cause: unknown): string =>
@@ -60,7 +62,7 @@ export const sendOkb = (
   funderKey: Hex,
   to: Address,
   value: bigint,
-): Promise<Result<TransactionReceipt, string>> =>
+): Promise<Result<TransactionReceipt, E2eStepError>> =>
   sendAndWait(rpcUrl, () =>
     chainWallet(rpcUrl, funderKey).sendTransaction({ chain: null, to, value }),
   );
@@ -71,7 +73,7 @@ export const mintTokens = (
   token: Address,
   to: Address,
   amount: bigint,
-): Promise<Result<TransactionReceipt, string>> =>
+): Promise<Result<TransactionReceipt, E2eStepError>> =>
   sendAndWait(rpcUrl, () =>
     chainWallet(rpcUrl, minterKey).writeContract({
       chain: null,
@@ -89,35 +91,3 @@ export const tokenBalance = (rpcUrl: string, token: Address, account: Address): 
     functionName: "balanceOf",
     args: [account],
   });
-
-export type RefundAttempt =
-  | { readonly status: "refunded"; readonly transactionHash: Hex }
-  | { readonly status: "refused"; readonly reason: string };
-
-export const refundShield = async (
-  rpcUrl: string,
-  depositorKey: Hex,
-  pool: Address,
-  shieldId: bigint,
-): Promise<Result<RefundAttempt, string>> => {
-  const wallet = chainWallet(rpcUrl, depositorKey);
-  const simulated = await Result.tryPromise(() =>
-    chainReader(rpcUrl).simulateContract({
-      account: wallet.account,
-      address: pool,
-      abi: POOL_ABI,
-      functionName: "refund",
-      args: [shieldId],
-    }),
-  );
-  if (simulated.isErr()) {
-    const reason = revertName(simulated.error.cause);
-    return reason === undefined
-      ? Result.err(
-          `The refund of shield ${shieldId} was not simulated: ${errorText(simulated.error.cause)}`,
-        )
-      : Result.ok({ status: "refused", reason });
-  }
-  const sent = await sendAndWait(rpcUrl, () => wallet.writeContract(simulated.value.request));
-  return sent.map(({ transactionHash }) => ({ status: "refunded", transactionHash }) as const);
-};

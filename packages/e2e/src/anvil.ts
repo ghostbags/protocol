@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Result } from "better-result";
 import { chainReader } from "./chain.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export type Anvil = {
   readonly rpcUrl: string;
@@ -21,10 +23,12 @@ const waitUntilReady = async (rpcUrl: string, attempts: number): Promise<boolean
   return false;
 };
 
-export const startAnvil = async (port: number): Promise<Result<Anvil, string>> => {
+export const startAnvil = async (port: number): Promise<Result<Anvil, E2eStepError>> => {
   const rpcUrl = `http://127.0.0.1:${port}`;
   if (await isReady(rpcUrl)) {
-    return Result.err(`Port ${port} already has a chain node. Stop it or set another ANVIL_PORT.`);
+    return Result.err(
+      stepFailed(`Port ${port} already has a chain node. Stop it or set another ANVIL_PORT.`),
+    );
   }
   const child = spawn("anvil", ["--host", "127.0.0.1", "--port", String(port), "--silent"], {
     stdio: "ignore",
@@ -48,5 +52,5 @@ export const startAnvil = async (port: number): Promise<Result<Anvil, string>> =
     return Result.ok({ rpcUrl, stop });
   }
   await stop();
-  return Result.err(`anvil did not start on port ${port}. Is Foundry installed?`);
+  return Result.err(stepFailed(`anvil did not start on port ${port}. Is Foundry installed?`));
 };

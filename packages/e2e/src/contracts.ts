@@ -3,6 +3,8 @@ import { Result } from "better-result";
 import type { Address, Hex } from "viem";
 import { concatHex, encodeAbiParameters, isHex, keccak256 } from "viem";
 import { chainWallet, sendAndWait } from "./chain.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 const CONTRACTS = new URL("../../../contracts/", import.meta.url);
 
@@ -37,7 +39,7 @@ const toArtifact = (value: unknown): Artifact | undefined => {
 export const readArtifact = async (
   source: string,
   contract: string,
-): Promise<Result<Artifact, string>> => {
+): Promise<Result<Artifact, E2eStepError>> => {
   const file = new URL(`out/${source}/${contract}.json`, CONTRACTS);
   const read = await Result.tryPromise(async () => {
     const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
@@ -45,7 +47,11 @@ export const readArtifact = async (
   });
   return read.isOk() && read.value !== undefined
     ? Result.ok(read.value)
-    : Result.err(`Run forge build in contracts/ first: out/${source}/${contract}.json is missing.`);
+    : Result.err(
+        stepFailed(
+          `Run forge build in contracts/ first: out/${source}/${contract}.json is missing.`,
+        ),
+      );
 };
 
 export type Deployment = {
@@ -77,7 +83,7 @@ const toDeployment = (value: unknown): Deployment | undefined =>
 export const readDeployment = async (
   chainId: number,
   contract: string,
-): Promise<Result<Deployment, string>> => {
+): Promise<Result<Deployment, E2eStepError>> => {
   const file = new URL(`deployments/${chainId}/${contract}.json`, CONTRACTS);
   const read = await Result.tryPromise(async () => {
     const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
@@ -85,7 +91,11 @@ export const readDeployment = async (
   });
   return read.isOk() && read.value !== undefined
     ? Result.ok(read.value)
-    : Result.err(`contracts/deployments/${chainId}/${contract}.json is missing or has no address.`);
+    : Result.err(
+        stepFailed(
+          `contracts/deployments/${chainId}/${contract}.json is missing or has no address.`,
+        ),
+      );
 };
 
 export type ContractToDeploy = {
@@ -98,7 +108,7 @@ export const deployContract = async (
   rpcUrl: string,
   deployerKey: Hex,
   { source, contract, args = "0x" }: ContractToDeploy,
-): Promise<Result<Deployment, string>> => {
+): Promise<Result<Deployment, E2eStepError>> => {
   const artifact = await readArtifact(source, contract);
   if (artifact.isErr()) {
     return artifact;
@@ -108,11 +118,11 @@ export const deployContract = async (
     wallet.sendTransaction({ chain: null, data: concatHex([artifact.value.bytecode, args]) }),
   );
   if (sent.isErr()) {
-    return Result.err(`${contract} was not deployed. ${sent.error}`);
+    return Result.err(stepFailed(`${contract} was not deployed. ${sent.error.message}`));
   }
   const { contractAddress, blockNumber, transactionHash } = sent.value;
   return contractAddress === null || contractAddress === undefined
-    ? Result.err(`${contract} was not deployed in ${transactionHash}.`)
+    ? Result.err(stepFailed(`${contract} was not deployed in ${transactionHash}.`))
     : Result.ok({ address: contractAddress, blockNumber, transactionHash });
 };
 

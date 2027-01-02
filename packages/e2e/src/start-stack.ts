@@ -18,26 +18,30 @@ import { startLocalStack } from "./local-stack.ts";
 import { startMainnetStack } from "./mainnet-stack.ts";
 import type { Stack, Wallet } from "./stack.ts";
 import { startTestnetStack } from "./testnet-stack.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export const RUN_FOLDER = join(import.meta.dirname, "..", ".vitest");
 
-const loadCryptoInNode = async (): Promise<Result<void, string>> => {
+const loadCryptoInNode = async (): Promise<Result<void, E2eStepError>> => {
   const library = await loadCryptoLibrary();
   if (library.isErr()) {
-    return Result.err(library.error.message);
+    return Result.err(stepFailed(library.error.message, library.error));
   }
   const sdk = createRequire(import.meta.resolve("@ghostbags/sdk"));
   return (
     await Result.tryPromise(() =>
       loadCrypto({ wasm: readFileSync(sdk.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) }),
     )
-  ).mapError((error) => `The crypto library did not load: ${String(error.cause)}`);
+  ).mapError((error) =>
+    stepFailed(`The crypto library did not load: ${String(error.cause)}`, error.cause),
+  );
 };
 
-export const startStack = async (env: Env): Promise<Result<Stack, string>> => {
+export const startStack = async (env: Env): Promise<Result<Stack, E2eStepError>> => {
   const config = readE2eConfig(env);
   if (config.isErr()) {
-    return Result.err(config.error.message);
+    return Result.err(stepFailed(config.error.message, config.error));
   }
   const loaded = await loadCryptoInNode();
   if (loaded.isErr()) {

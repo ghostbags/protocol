@@ -23,6 +23,8 @@ import type {
 } from "@ghostbags/network";
 import type { Address, Hex } from "viem";
 import { bytesToHex, decodeAbiParameters, hexToBytes } from "viem";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export type SignedMessage = {
   readonly publicKey: Hex;
@@ -63,9 +65,9 @@ export type ServiceUrls = {
 export type RunningServices = {
   readonly urls: ServiceUrls;
   readonly stopNode: (index: 0 | 1 | 2) => Promise<void>;
-  readonly startNode: (index: 0 | 1 | 2) => Promise<Result<void, string>>;
+  readonly startNode: (index: 0 | 1 | 2) => Promise<Result<void, E2eStepError>>;
   readonly stopScreener: () => Promise<void>;
-  readonly startScreener: () => Promise<Result<void, string>>;
+  readonly startScreener: () => Promise<Result<void, E2eStepError>>;
   readonly close: () => Promise<void>;
 };
 
@@ -94,8 +96,10 @@ const portsFrom = (first: number) => ({
 const started = async <Service>(
   name: string,
   start: () => Promise<Result<Service, { readonly message: string }>>,
-): Promise<Result<Service, string>> =>
-  (await start()).mapError((error) => `The ${name} did not start: ${error.message}`);
+): Promise<Result<Service, E2eStepError>> =>
+  (await start()).mapError((error) =>
+    stepFailed(`The ${name} did not start: ${error.message}`, error),
+  );
 
 const gatedResults =
   (gate: SignatureGate) =>
@@ -203,14 +207,16 @@ const NODE_NAMES = ["verifier-1", "verifier-2", "verifier-3"] as const;
 const startRelayerService = (
   settings: ServicesSettings,
   urls: ServiceUrls,
-): Promise<Result<RunningService, string>> => {
+): Promise<Result<RunningService, E2eStepError>> => {
   const env = relayerEnv(settings, urls);
   if (settings.gate === undefined) {
     return started("relayer", () => startRelayer(env));
   }
   const config = loadRelayerConfig(env);
   if (config.isErr()) {
-    return Promise.resolve(Result.err(`The relayer did not start: ${config.error.message}`));
+    return Promise.resolve(
+      Result.err(stepFailed(`The relayer did not start: ${config.error.message}`)),
+    );
   }
   const send = chainSender({
     rpcUrl: settings.rpcUrl,
@@ -226,13 +232,13 @@ const startNode = (
   settings: ServicesSettings,
   urls: ServiceUrls,
   index: 0 | 1 | 2,
-): Promise<Result<RunningService, string>> =>
+): Promise<Result<RunningService, E2eStepError>> =>
   started(NODE_NAMES[index], () => startPoolVerifier(verifierEnv(settings, index, urls)));
 
 const startScreenerService = (
   settings: ServicesSettings,
   urls: ServiceUrls,
-): Promise<Result<RunningService, string>> =>
+): Promise<Result<RunningService, E2eStepError>> =>
   started("screener", () =>
     startScreener(screenerEnv(settings, urls), {
       fetchText: () => Promise.resolve(new Response(JSON.stringify(settings.sanctioned))),
@@ -255,7 +261,7 @@ const serviceUrls = (first: number): ServiceUrls => {
 
 export const startServices = async (
   settings: ServicesSettings,
-): Promise<Result<RunningServices, string>> => {
+): Promise<Result<RunningServices, E2eStepError>> => {
   const urls = serviceUrls(settings.firstPort);
   const live = new Map<ServiceName, RunningService>();
   const keep =

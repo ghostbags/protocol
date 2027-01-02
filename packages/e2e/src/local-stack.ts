@@ -21,6 +21,8 @@ import { committeePublicKeys, screenerPublicKey, startServices } from "./service
 import type { SignedMessage } from "./services.ts";
 import type { Stack, Wallet } from "./stack.ts";
 import { transactionRecorder } from "./stack.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export const LOCAL_KEYS = {
   funder: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -54,28 +56,33 @@ const acceptOnStub =
     });
   };
 
-const installStub = async (rpcUrl: string): Promise<Result<void, string>> => {
+const installStub = async (rpcUrl: string): Promise<Result<void, E2eStepError>> => {
   const stub = await readArtifact("PrecompileStub.sol", "PrecompileStub");
   if (stub.isErr()) {
     return stub;
   }
-  await testClient(rpcUrl).setCode({
-    address: ML_DSA_65_PRECOMPILE,
-    bytecode: stub.value.deployedBytecode,
-  });
-  return Result.ok(undefined);
+  return (
+    await Result.tryPromise(() =>
+      testClient(rpcUrl).setCode({
+        address: ML_DSA_65_PRECOMPILE,
+        bytecode: stub.value.deployedBytecode,
+      }),
+    )
+  ).mapError((error) => stepFailed("anvil did not take the precompile stub.", error.cause));
 };
 
 const waitUntilOnAnvil =
   (rpcUrl: string) =>
-  async (timestamp: bigint): Promise<Result<void, string>> => {
-    const latest = await chainReader(rpcUrl).getBlock();
-    if (latest.timestamp < timestamp) {
-      await testClient(rpcUrl).increaseTime({ seconds: Number(timestamp - latest.timestamp) });
-      await testClient(rpcUrl).mine({ blocks: 1 });
-    }
-    return Result.ok(undefined);
-  };
+  async (timestamp: bigint): Promise<Result<void, E2eStepError>> =>
+    (
+      await Result.tryPromise(async () => {
+        const latest = await chainReader(rpcUrl).getBlock();
+        if (latest.timestamp < timestamp) {
+          await testClient(rpcUrl).increaseTime({ seconds: Number(timestamp - latest.timestamp) });
+          await testClient(rpcUrl).mine({ blocks: 1 });
+        }
+      })
+    ).mapError((error) => stepFailed("anvil did not move the chain time.", error.cause));
 
 type LocalContracts = {
   readonly token: Deployment;
@@ -87,7 +94,7 @@ type LocalContracts = {
 const deployLocalContracts = (
   rpcUrl: string,
   refundDelay: number,
-): Promise<Result<LocalContracts, string>> =>
+): Promise<Result<LocalContracts, E2eStepError>> =>
   Result.gen(async function* () {
     const deploy = (source: string, contract: string, args?: Hex) =>
       deployContract(rpcUrl, LOCAL_KEYS.funder, {
@@ -146,7 +153,7 @@ const localChain = (contracts: LocalContracts, rpcUrl: string): GhostChain => ({
 
 const newLocalWallet =
   (rpcUrl: string, token: Address) =>
-  async (tokens: bigint): Promise<Result<Wallet, string>> => {
+  async (tokens: bigint): Promise<Result<Wallet, E2eStepError>> => {
     const key = generatePrivateKey();
     const { address } = privateKeyToAccount(key);
     const funded = await sendOkb(rpcUrl, LOCAL_KEYS.funder, address, WALLET_GAS);
@@ -165,7 +172,7 @@ const newLocalWallet =
 export const startLocalStack = async (
   config: LocalConfig,
   folder: string,
-): Promise<Result<Stack, string>> => {
+): Promise<Result<Stack, E2eStepError>> => {
   const anvil = await startAnvil(config.anvilPort);
   if (anvil.isErr()) {
     return anvil;
@@ -176,7 +183,16 @@ export const startLocalStack = async (
     const contracts = yield* Result.await(deployLocalContracts(rpcUrl, config.refundDelay));
     const newWallet = newLocalWallet(rpcUrl, contracts.token.address);
     const listedWallet = yield* Result.await(newWallet(10_000_000n));
-    await mkdir(folder, { recursive: true });
+    const servicesFolder = yield* Result.await(
+      Result.tryPromise(async () => {
+        await mkdir(folder, { recursive: true });
+        return mkdtemp(join(folder, "services-"));
+      }).then((made) =>
+        made.mapError((error) =>
+          stepFailed(`The run cannot make a folder in ${folder}.`, error.cause),
+        ),
+      ),
+    );
     const services = yield* Result.await(
       startServices({
         rpcUrl,
@@ -187,7 +203,7 @@ export const startLocalStack = async (
           fromBlock: contracts.ghostDirectory.blockNumber,
         },
         firstPort: config.servicePort,
-        folder: await mkdtemp(join(folder, "services-")),
+        folder: servicesFolder,
         keys: {
           verifierSeeds: LOCAL_KEYS.verifierSeeds,
           screenerSeed: LOCAL_KEYS.screenerSeed,

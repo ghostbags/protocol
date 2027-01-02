@@ -21,6 +21,8 @@ import type { Deployment } from "./contracts.ts";
 import { screenerPublicKey, startServices } from "./services.ts";
 import type { Stack, Wallet } from "./stack.ts";
 import { transactionRecorder } from "./stack.ts";
+import type { E2eStepError } from "./errors.ts";
+import { stepFailed } from "./errors.ts";
 
 export const TESTNET_CHAIN_ID = 1952;
 export const MIN_DEPLOYER_BALANCE = parseEther("0.05");
@@ -37,29 +39,37 @@ type RunPool = {
   readonly settings: Deployment;
 };
 
-const requireTestnet = async (rpcUrl: string): Promise<Result<void, string>> => {
+const requireTestnet = async (rpcUrl: string): Promise<Result<void, E2eStepError>> => {
   const chainId = await Result.tryPromise(() => chainReader(rpcUrl).getChainId());
   if (chainId.isErr()) {
-    return Result.err("The testnet RPC does not answer.");
+    return Result.err(stepFailed("The testnet RPC does not answer."));
   }
   return chainId.value === TESTNET_CHAIN_ID
     ? Result.ok(undefined)
-    : Result.err(`The testnet RPC is chain ${chainId.value}, not chain ${TESTNET_CHAIN_ID}.`);
+    : Result.err(
+        stepFailed(`The testnet RPC is chain ${chainId.value}, not chain ${TESTNET_CHAIN_ID}.`),
+      );
 };
 
 const requireDeployerBalance = async (
   rpcUrl: string,
   deployer: Address,
-): Promise<Result<bigint, string>> => {
-  const balance = await chainReader(rpcUrl).getBalance({ address: deployer });
+): Promise<Result<bigint, E2eStepError>> => {
+  const read = await Result.tryPromise(() => chainReader(rpcUrl).getBalance({ address: deployer }));
+  if (read.isErr()) {
+    return Result.err(stepFailed("The testnet RPC did not give the deployer balance.", read.error));
+  }
+  const balance = read.value;
   return balance - PLANNED_SPEND < MIN_DEPLOYER_BALANCE
     ? Result.err(
-        `The deployer has ${formatEther(balance)} OKB. The run needs up to ${formatEther(PLANNED_SPEND)} OKB and keeps at least ${formatEther(MIN_DEPLOYER_BALANCE)} OKB.`,
+        stepFailed(
+          `The deployer has ${formatEther(balance)} OKB. The run needs up to ${formatEther(PLANNED_SPEND)} OKB and keeps at least ${formatEther(MIN_DEPLOYER_BALANCE)} OKB.`,
+        ),
       )
     : Result.ok(balance);
 };
 
-const deployRunPool = (config: TestnetConfig): Promise<Result<RunPool, string>> =>
+const deployRunPool = (config: TestnetConfig): Promise<Result<RunPool, E2eStepError>> =>
   Result.gen(async function* () {
     const token = yield* Result.await(readDeployment(TESTNET_CHAIN_ID, "TestToken"));
     const verifier = yield* Result.await(readDeployment(TESTNET_CHAIN_ID, "CommitteeVerifier"));
@@ -95,7 +105,7 @@ const runChain = (pool: Deployment): GhostChain => ({
 
 const newTestnetWallet =
   (config: TestnetConfig, token: Address, keep: (wallet: Wallet) => void) =>
-  async (tokens: bigint, okb: bigint = WALLET_OKB): Promise<Result<Wallet, string>> => {
+  async (tokens: bigint, okb: bigint = WALLET_OKB): Promise<Result<Wallet, E2eStepError>> => {
     const key = generatePrivateKey();
     const wallet = { address: privateKeyToAccount(key).address, key };
     keep(wallet);
@@ -126,19 +136,21 @@ const waitUntilFunded = async (
   token: Address,
   wallet: Wallet,
   funding: { readonly okb: bigint; readonly tokens: bigint },
-): Promise<Result<Wallet, string>> => {
+): Promise<Result<Wallet, E2eStepError>> => {
   const reader = chainReader(rpcUrl);
   for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
-    const [okb, tokens] = await Promise.all([
-      reader.getBalance({ address: wallet.address }),
-      tokenBalance(rpcUrl, token, wallet.address),
-    ]);
-    if (okb >= funding.okb && tokens >= funding.tokens) {
+    const read = await Result.tryPromise(() =>
+      Promise.all([
+        reader.getBalance({ address: wallet.address }),
+        tokenBalance(rpcUrl, token, wallet.address),
+      ]),
+    );
+    if (read.isOk() && read.value[0] >= funding.okb && read.value[1] >= funding.tokens) {
       return Result.ok(wallet);
     }
     await sleep(READ_AGAIN_MS);
   }
-  return Result.err(`The RPC does not show the funds of ${wallet.address} yet.`);
+  return Result.err(stepFailed(`The RPC does not show the funds of ${wallet.address} yet.`));
 };
 
 const returnOkb = async (rpcUrl: string, wallet: Wallet, to: Address): Promise<void> => {
@@ -164,22 +176,31 @@ const returnOkb = async (rpcUrl: string, wallet: Wallet, to: Address): Promise<v
 
 const waitForChainTime =
   (rpcUrl: string) =>
-  async (timestamp: bigint): Promise<Result<void, string>> => {
+  async (timestamp: bigint): Promise<Result<void, E2eStepError>> => {
     const reader = chainReader(rpcUrl);
-    const start = (await reader.getBlock()).timestamp;
-    if (timestamp - start > BigInt(MAX_WAIT_SECONDS)) {
-      return Result.err(`The run waits at most ${MAX_WAIT_SECONDS} seconds for the chain time.`);
+    const chainTime = async (): Promise<bigint> => (await reader.getBlock()).timestamp;
+    const start = await Result.tryPromise(chainTime);
+    if (start.isErr()) {
+      return Result.err(stepFailed("The testnet RPC did not give the chain time.", start.error));
     }
-    while ((await reader.getBlock()).timestamp < timestamp + CHAIN_TIME_MARGIN) {
+    if (timestamp - start.value > BigInt(MAX_WAIT_SECONDS)) {
+      return Result.err(
+        stepFailed(`The run waits at most ${MAX_WAIT_SECONDS} seconds for the chain time.`),
+      );
+    }
+    for (;;) {
+      const now = await Result.tryPromise(chainTime);
+      if (now.isOk() && now.value >= timestamp + CHAIN_TIME_MARGIN) {
+        return Result.ok(undefined);
+      }
       await sleep(2000);
     }
-    return Result.ok(undefined);
   };
 
 export const startTestnetStack = async (
   config: TestnetConfig,
   folder: string,
-): Promise<Result<Stack, string>> => {
+): Promise<Result<Stack, E2eStepError>> => {
   const deployer = privateKeyToAccount(config.deployerKey).address;
   const made: Array<Wallet> = [];
   const started = await Result.gen(async function* () {
@@ -191,7 +212,16 @@ export const startTestnetStack = async (
     });
     const screenerSender = yield* Result.await(newWallet(0n, SCREENER_OKB));
     const listedWallet = yield* Result.await(newWallet(1_000_000n));
-    await mkdir(folder, { recursive: true });
+    const servicesFolder = yield* Result.await(
+      Result.tryPromise(async () => {
+        await mkdir(folder, { recursive: true });
+        return mkdtemp(join(folder, "services-"));
+      }).then((made) =>
+        made.mapError((error) =>
+          stepFailed(`The run cannot make a folder in ${folder}.`, error.cause),
+        ),
+      ),
+    );
     const services = yield* Result.await(
       startServices({
         rpcUrl: config.rpcUrl,
@@ -202,7 +232,7 @@ export const startTestnetStack = async (
           fromBlock: pool.ghostPool.blockNumber,
         },
         firstPort: config.servicePort,
-        folder: await mkdtemp(join(folder, "services-")),
+        folder: servicesFolder,
         keys: {
           verifierSeeds: config.verifierSeeds,
           screenerSeed: config.screenerSeed,
