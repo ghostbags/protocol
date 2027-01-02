@@ -42,7 +42,7 @@ The testnet run deploys its own `FixedPoolSettings` (refund delay 60 seconds, so
 | `XLAYER_TESTNET_RPC`                 | Optional. Default `https://testrpc.xlayer.tech`                                                  |
 | `E2E_REFUND_DELAY`                   | Optional. The refund delay of the run **Pool** in seconds, default 60                            |
 
-Only one run may use the deployer and relayer keys at a time. In CI, the "End-to-end tests on testnet" workflow runs only when a maintainer starts it. It shares its concurrency group with the testnet deploy workflow, because both send with the deployer key.
+Only one run may use the deployer and relayer keys at a time. In CI, the "End-to-end tests on testnet" workflow runs only when a maintainer starts it. It shares its concurrency group with the testnet deploy workflow, because both send with the deployer key. The job runs in the protected `testnet` GitHub environment and reads the 6 keys from the secrets of that environment, so a branch cannot read them without the approval that the environment asks for.
 
 ## Mainnet
 
