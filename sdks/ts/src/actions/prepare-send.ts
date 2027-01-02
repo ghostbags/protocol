@@ -231,13 +231,16 @@ export const prepareFixedSend = async <E>(
     return Result.ok(plan);
   });
 
+export type CompleteSendError =
+  | ContractNotDeployedError
+  | ServiceNotConfiguredError
+  | SpendPathsError;
+
 export const completeSend = async (
   client: GhostClientData,
   plan: MergeFirstSendPlan,
   notes: ReadonlyArray<BagNote>,
-): Promise<
-  Result<ReadySendPlan, ContractNotDeployedError | ServiceNotConfiguredError | SpendPathsError>
-> =>
+): Promise<Result<ReadySendPlan, CompleteSendError>> =>
   Result.gen(async function* () {
     const indexer = yield* indexerOf(client);
     const spend = yield* Result.await(spendPaths(client, indexer, plan.pool, notes));

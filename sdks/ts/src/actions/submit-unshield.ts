@@ -23,17 +23,12 @@ import type { VerifierUnavailableError } from "../errors/verifier-unavailable-er
 import { blockRanges, readInRanges } from "../pool/block-ranges.ts";
 import type { BlockRange } from "../pool/block-ranges.ts";
 import { latestBlock } from "../pool/committed-notes.ts";
-import {
-  DEFAULT_PROOF_TIMEOUT_MS,
-  postUntilTaken,
-  waitForLanded,
-  waitUntilFound,
-} from "../services/proof-watch.ts";
+import { postUntilTaken, waitForLanded, waitUntilFound } from "../services/proof-watch.ts";
 import type { ProofStatus, ProofWatch, WatchErrors } from "../services/proof-watch.ts";
 import { verifiersOf } from "../services/verifiers-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 import type { NotePathError } from "../pool/note-path.ts";
-import { readAgainUntil, runMerges } from "../send/run-merges.ts";
+import { runPlan } from "../send/run-plan.ts";
 import type { MergeReceipt, PlanStep, RunMergesError } from "../send/run-merges.ts";
 import type { WatchOptions } from "../send/submit-ready-send.ts";
 import { completeUnshield } from "./prepare-unshield.ts";
@@ -174,8 +169,6 @@ const findUnshielded = async (
     catch: toChainError,
   });
 
-const nothing = (): void => undefined;
-
 const submitReady = async (
   client: GhostClientData,
   plan: ReadyUnshieldPlan,
@@ -215,43 +208,33 @@ const submitReady = async (
     });
   });
 
-const submit = async (
+type ReadySubmit = Extract<SubmitUnshieldParameters, { readonly status: "ready" }>;
+
+type MergeFirstSubmit = Extract<SubmitUnshieldParameters, { readonly status: "merge-first" }>;
+
+const isReadyUnshield = (plan: SubmitUnshieldParameters): plan is ReadySubmit =>
+  plan.status === "ready";
+
+const submit = (
   client: GhostClientData,
   parameters: SubmitUnshieldParameters,
 ): Promise<Result<SubmitUnshieldReturnType, SubmitUnshieldErrorType>> =>
-  Result.gen(async function* () {
-    const watch = {
-      onStatus: parameters.onStatus ?? nothing,
-      timeoutMs: parameters.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS,
-    };
-    const onStep = parameters.onStep ?? nothing;
-    const steps = parameters.merges.length + 1;
-    if (parameters.status === "ready") {
-      onStep({ step: 0, steps, action: "unshield" });
-      const landed = yield* Result.await(submitReady(client, parameters, watch));
-      return Result.ok({ ...landed, merges: [] });
-    }
-    const merged = yield* Result.await(
-      runMerges(client, {
-        ...watch,
-        bag: parameters.bag,
-        state: parameters.state,
-        token: parameters.token,
-        asset: parameters.asset,
-        merges: parameters.merges,
-        onStep,
-        steps,
-      }),
-    );
-    const note = merged.notes.at(-1) ?? panic("A merge-first plan has at least 1 merge.");
-    const ready = yield* Result.await(
-      readAgainUntil(client, client.now() + watch.timeoutMs, () =>
-        completeUnshield(client, parameters, note),
+  runPlan<
+    ReadySubmit,
+    MergeFirstSubmit,
+    LandedUnshield,
+    NotePathError | ServiceNotConfiguredError,
+    SubmitUnshieldErrorType
+  >(client, parameters, {
+    action: "unshield",
+    isReady: isReadyUnshield,
+    complete: (plan, merged) =>
+      completeUnshield(
+        client,
+        plan,
+        merged.notes.at(-1) ?? panic("A merge-first plan has at least 1 merge."),
       ),
-    );
-    onStep({ step: steps - 1, steps, action: "unshield" });
-    const landed = yield* Result.await(submitReady(client, ready, watch));
-    return Result.ok({ ...landed, merges: merged.receipts });
+    submitReady: (ready, watch) => submitReady(client, ready, watch),
   });
 
 export const submitUnshield: (
