@@ -9,10 +9,12 @@ The network services of Ghost Bags: the **Verifier node**, the screener, the rel
 | `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed**, the health route, and the **Pool** view and `commitShields` results |
 | `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                                                              |
 | `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes                                                          |
+| `src/archive/`  | The **Proof archive**: config, the directory and S3 proof stores, the proof routes, the upload checks, the health route, and the client that the **Leader** uses to send proofs                    |
 | `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                                                             |
 | `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                                                               |
 | `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                                                                       |
 | `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                                                                         |
+| `test/storage/` | Tests against an S3-compatible server (`vp run @ghostbags/network#test:storage`). See [Storage tests](#storage-tests)                                                                              |
 
 ## Verifier node
 
@@ -70,6 +72,7 @@ All config comes from the environment. The node does not start if a value is mis
 | `VERIFIER_POLL_MS`               | no       | How often the node reads new **Pool** logs, and how often the **Leader** looks for approved **Shields**, in milliseconds. The default is `2000`                                                             |
 | `VERIFIER_COMMIT_BATCH`          | no       | The most **Shields** in one `commitShields` result, from 1 to 64. The default is `16`                                                                                                                       |
 | `VERIFIER_LAND_TIMEOUT_MS`       | no       | How long the **Leader** waits until a result is on the chain, in milliseconds. The default is `60000`. After that, it waits again before it builds the next result                                          |
+| `VERIFIER_ARCHIVE_URL`           | no       | The base URL of the **Proof archive**. When it is set, the **Leader** sends each signed `transact` proof to the archive. See [Proof archive](#proof-archive)                                                |
 
 For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_MLDSA_KEY`) as `VERIFIER_MLDSA_KEY`. Never put a seed in a file that is in git or in a log.
 
@@ -289,6 +292,63 @@ The formats and error codes are in [`docs/interfaces.md`](../../docs/interfaces.
 
 `startScreener(env)` reads the config, checks its key against the **Pool**, loads the sanctions list, starts the HTTP server and then the rounds. It returns a `Result` with the port, the `screener` and a `close` function, or the error that stopped the start. Each sent or failed batch is one line on the standard output, with the decision, the shield IDs and the transaction hash. The **Screener** never writes its keys or the RPC URL. An error about the sanctions list names only the origin and the path of its URL, so a token in the query or the user info of `SCREENER_SANCTIONS_URL` stays out of the log.
 
+## Proof archive
+
+The **Proof archive** keeps the raw STARK proof of each `transact` result in 2 copies, so that anyone can download a proof and check the **Committee**. The name of a proof is its proof hash: `keccak256` of the proof bytes, the same `proofHash` that the **Committee** signs and that the **Pool** gets in the result.
+
+- `PUT /proof/{proofHash}` takes a proof with its signed result. The archive stores it only when the result is a `transact` result, `keccak256(proof)` and the `proofHash` of the result are both the hash in the path, and at least 2 of the 3 **Committee** keys (`ARCHIVE_COMMITTEE_PUBLIC_KEYS`) signed the signed result digest. So anyone can send a proof, and the copies hold only proofs that the **Committee** signed. The archive writes the proof to both copies. When one copy fails, it still writes the other copy and answers 503, and the sender can send the proof again.
+- `GET /proof/{proofHash}` serves the proof bytes from copy 1, or from copy 2 when copy 1 does not have it or cannot be read. `?copy=1` or `?copy=2` reads one copy only. The archive checks `keccak256` of the bytes before it serves them, and it skips a copy whose bytes have another hash.
+- Each copy keeps a proof as the object or file `proof/{proofHash}` (the hash in lower case), with no other data. So a public bucket or a static web server over a copy serves the proof at `{public URL}/proof/{proofHash}`, the same path as the archive route. The S3 copies store each object with `Content-Type: application/octet-stream` and `Cache-Control: public, max-age=31536000, immutable`, because the bytes of a name never change.
+
+When `VERIFIER_ARCHIVE_URL` is set, the **Leader** sends each `transact` proof to the archive after the **Committee** signed it and before it lands the result. Before the first try it writes the upload to the folder `<VERIFIER_NONCE_FILE>.archive`. It tries up to 3 times (after 1 s and 2 s) when the archive does not answer or answers 429 or 5xx. If the archive did not take the proof, the upload stays in the folder, and the **Leader** sends it again every 30 s, also after a restart, until the archive answers 200 (both copies stored). It deletes the upload when the archive answers 200, or when the archive refuses the proof with another 4xx status. When the node closes, it stops the tries and waits until each upload is in the folder, so the next start sends it. A refused proof or a down archive never stops the result: the node writes one line to its log and goes on. When `VERIFIER_ARCHIVE_URL` is not set, the **Leader** writes a warning at start, because it then stores no proof in the archive.
+
+A copy is a folder (`ARCHIVE_COPY_n_DIR`) or an S3-compatible bucket (`ARCHIVE_COPY_n_S3_URL`). For 2 public copies, use 2 buckets of 2 different providers, or a bucket and a folder on another host, and make each one readable by anyone: for example a Cloudflare R2 bucket with a custom domain, an Amazon S3 bucket with a policy that allows `s3:GetObject` to everyone (behind CloudFront if you want), or Filebase, whose S3 buckets also pin each object to IPFS. Only the archive has the write keys. The S3 key needs the read, write and list permissions of the bucket, so that a missing proof gives 404 and not 403.
+
+### Archive environment
+
+| Variable                              | Required | Value                                                                                                                                                                 |
+| ------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ARCHIVE_COMMITTEE_PUBLIC_KEYS`       | yes      | The 3 ML-DSA-65 public keys of the **Committee**, as in `VERIFIER_COMMITTEE_PUBLIC_KEYS`                                                                              |
+| `ARCHIVE_COPY_1_DIR`                  | one of   | The folder of copy 1. The archive makes it when it does not exist                                                                                                     |
+| `ARCHIVE_COPY_1_S3_URL`               | one of   | The `http` or `https` URL of the bucket of copy 1, with the bucket in the path or in the host name, for example `https://<account>.r2.cloudflarestorage.com/<bucket>` |
+| `ARCHIVE_COPY_1_S3_REGION`            | with S3  | The region of the bucket for the signature, for example `us-east-1`. Cloudflare R2 takes `auto`                                                                       |
+| `ARCHIVE_COPY_1_S3_ACCESS_KEY_ID`     | with S3  | The access key ID of the bucket                                                                                                                                       |
+| `ARCHIVE_COPY_1_S3_SECRET_ACCESS_KEY` | with S3  | The secret access key of the bucket                                                                                                                                   |
+| `ARCHIVE_COPY_1_PUBLIC_URL`           | no       | The public `http` or `https` URL of copy 1. `GET /health` shows it, so that a client can read the copy without the archive                                            |
+| `ARCHIVE_COPY_2_…`                    |          | The same variables for copy 2. Set exactly one of `ARCHIVE_COPY_n_DIR` and `ARCHIVE_COPY_n_S3_URL` for each copy                                                      |
+| `ARCHIVE_MAX_PROOF_BYTES`             | no       | The largest proof that the archive takes, in bytes. The default is `262144`                                                                                           |
+| `ARCHIVE_S3_TIMEOUT_MS`               | no       | How long the archive waits for each S3 request, in milliseconds, from 1 to 120000. The default is `10000`                                                             |
+| `PORT`                                | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                                                |
+| `HOST`                                | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                      |
+
+Never put an S3 secret in a file that is in git or in a log.
+
+### Archive routes
+
+| Route                    | Response                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /proof/{proofHash}` | The proof bytes (`application/octet-stream`). The header `x-ghostbags-archive-copy` names the copy, `1` or `2`                                                       |
+| `PUT /proof/{proofHash}` | Stores a signed proof in both copies: `{ "proofHash": "0x…", "copies": [{ "copy": 1, "status": "stored" }, { "copy": 2, "status": "stored" }] }`                     |
+| `GET /health`            | `{ "service": "archive", "status": "ok", "copies": [{ "copy": 1, "kind": "directory", "publicUrl": "https://…" }, { "copy": 2, "kind": "s3", "publicUrl": null }] }` |
+
+The body formats and error codes are in [`docs/interfaces.md`](../../docs/interfaces.md) ("Proof archive routes").
+
+### Archive start
+
+`startArchive(env)` reads the config, opens the 2 copies and starts the HTTP server. It returns a `Result` with the port and a `close` function, or the error that stopped the start. The archive keeps no state in memory, so several archives can use the same 2 copies. Each failed read or write of a copy is one line on the standard error, with the copy number and the cause. The archive never writes an S3 secret.
+
+### Storage tests
+
+`test/storage/` checks the S3 copy against a real S3-compatible server: the store contract, and a public bucket that serves a stored proof to anyone but refuses an unsigned write. For example, with [SeaweedFS](https://github.com/seaweedfs/seaweedfs) on port 8333 and an identity config that gives the anonymous user only `Read` on the bucket `proofs`:
+
+```sh
+export ARCHIVE_TEST_S3_URL=http://127.0.0.1:8333/proofs
+export ARCHIVE_TEST_S3_PUBLIC_URL=http://127.0.0.1:8333/proofs
+export ARCHIVE_TEST_S3_REGION=us-east-1
+export ARCHIVE_TEST_S3_ACCESS_KEY_ID=<access key> ARCHIVE_TEST_S3_SECRET_ACCESS_KEY=<secret key>
+cd packages/network && vp test run --project storage
+```
+
 ## Container image
 
 One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linux/amd64` and `linux/arm64` from [`Dockerfile`](Dockerfile). The `ROLE` environment variable picks the service. All config and keys come from environment variables, and the image holds no key.
@@ -301,6 +361,7 @@ One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linu
 
 | `ROLE`     | Service                                          | Environment                                   |
 | ---------- | ------------------------------------------------ | --------------------------------------------- |
+| `archive`  | The **Proof archive**                            | [Archive environment](#archive-environment)   |
 | `indexer`  | The **Indexer**                                  | [Indexer environment](#environment-1)         |
 | `relayer`  | The **Relayer**, under a lock on its key         | [Relayer environment](#relayer-environment)   |
 | `screener` | The **Screener**, under a lock on its sender key | [Screener environment](#screener-environment) |
@@ -339,7 +400,7 @@ The **Pending feed** sends the comment `: keep-alive` every 15 seconds when no r
 
 ### Compose example
 
-[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer**, a **Screener** and an **Indexer** on one host. Each service reads its env files from [`env/`](env):
+[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer**, a **Screener**, an **Indexer** and the **Proof archive** on one host. Each service reads its env files from [`env/`](env):
 
 ```sh
 cd packages/network
@@ -353,8 +414,9 @@ Then fill in the keys in `env/*.env`. git ignores these files. Never put a key i
 - `env/verifier.env`: the values that are the same on the 3 nodes. For X Layer testnet, make `VERIFIER_COMMITTEE_PUBLIC_KEYS` from the committee config with `jq -r '[.nodes[].publicKey] | join(",")' contracts/config/committee/1952.json`.
 - `env/verifier-1.env` to `env/verifier-3.env`: the node ID and the ML-DSA-65 seed of each node.
 - `env/relayer.env`, `env/screener.env` and `env/indexer.env`: the **Relayer**, the **Screener** and the **Indexer**. The examples have the testnet addresses from `contracts/deployments/1952/`.
+- `env/archive.env`: the **Proof archive**. Copy 1 is the folder `/data/proofs` on the `archive-data` volume. Fill in the bucket of copy 2 and the public URLs of both copies.
 
-The services publish their ports on `127.0.0.1` only (`8081` to `8086`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT`, `INDEXER_PORT` and `SCREENER_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` and `SCREENER_LOCK_DIR` for the folders of the key locks (the default is `./locks`). The folders must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
+The services publish their ports on `127.0.0.1` only (`8081` to `8087`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT`, `INDEXER_PORT`, `SCREENER_PORT` and `ARCHIVE_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` and `SCREENER_LOCK_DIR` for the folders of the key locks (the default is `./locks`). The folders must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
 
 ### Build and test the image
 

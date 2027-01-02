@@ -5,7 +5,7 @@ import type { RunningService } from "../src/index.ts";
 import { startVerifier } from "../src/index.ts";
 import { TEST_NODES, verifierEnv } from "./committee-keys.ts";
 
-const [, , node] = TEST_NODES;
+const [leader, , node] = TEST_NODES;
 
 const SCRATCH = join(import.meta.dirname, "..", ".vitest", "server");
 
@@ -79,6 +79,24 @@ describe("startVerifier", () => {
     const text = output.join("\n");
     expect(text).not.toContain(clientIp);
     expect(text).not.toContain("127.0.0.1");
+  });
+
+  it("warns at start when the Leader has no archive URL", async () => {
+    const output = captureOutput();
+    const result = await startVerifier(
+      verifierEnv(leader, { PORT: "0", VERIFIER_NONCE_FILE: await nonceFile() }),
+    );
+    if (result.isOk()) {
+      running.push(result.value);
+    }
+    expect(result.isOk()).toBe(true);
+    expect(output.join("\n")).toContain("VERIFIER_ARCHIVE_URL is not set");
+  });
+
+  it("does not warn about the archive on a co-signer", async () => {
+    const output = captureOutput();
+    await started();
+    expect(output.join("\n")).not.toContain("VERIFIER_ARCHIVE_URL");
   });
 
   it("does not start with a bad config", async () => {

@@ -69,11 +69,11 @@ const nonceFile = async (): Promise<string> => {
 
 describe("the image entry point", () => {
   it("exits with code 1 and a clear message for an unknown ROLE", async () => {
-    const run = runMain({ ROLE: "archive" });
+    const run = runMain({ ROLE: "ledger" });
 
     expect(await run.exited).toBe(1);
     expect(run.stderr().trim()).toBe(
-      'The role "archive" is unknown. Set ROLE to one of: indexer, relayer, screener, verifier.',
+      'The role "ledger" is unknown. Set ROLE to one of: archive, indexer, relayer, screener, verifier.',
     );
     expect(run.stdout()).toBe("");
   });

@@ -73,6 +73,7 @@ export type LeaderDeps = ResultServices & {
   readonly cosignTimeoutMs: number;
   readonly key: NodeKey;
   readonly signer: ResultSigner;
+  readonly onSigned?: ((request: ResultRequest, result: CommitteeResult) => void) | undefined;
   readonly unlanded: UnlandedStore;
   readonly lastUnlanded: CommitteeResult | undefined;
 };
@@ -264,6 +265,7 @@ export const createLeader = (deps: LeaderDeps): SubmitResult => {
         signatures: [own, ...cosignatures].toSorted(byNode),
       };
       yield* Result.await(keep(result));
+      deps.onSigned?.(request, result);
       yield* Result.await(land(result));
       return Result.ok(result);
     });

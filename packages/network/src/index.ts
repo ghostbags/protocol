@@ -495,3 +495,93 @@ export {
   type RateLimiter,
   type RateLimitSettings,
 } from "./shared/rate-limit.ts";
+export { type ArchiveAppDeps, createArchiveApp } from "./archive/app.ts";
+export { directoryStore } from "./archive/directory-store.ts";
+export {
+  ARCHIVE_COPY_HEADER,
+  maxUploadBodyBytes,
+  PROOF_PATH,
+  type ProofRouteDeps,
+  proofRoutes,
+  UPLOAD_SIGNATURES_BYTES,
+} from "./archive/proof-route.ts";
+export { allStored, type CopyWrite, storeProof } from "./archive/store-proof.ts";
+export {
+  BadUploadError,
+  checkUpload,
+  NotSignedByCommitteeError,
+  NotTransactError,
+  type ProofUpload,
+  ProofHashMismatchError,
+  type UploadError,
+  type UploadLimits,
+  UploadTooLargeError,
+  type WireProofUpload,
+} from "./archive/upload.ts";
+export {
+  CopiesUnavailableError,
+  type CopyFailure,
+  type FoundProof,
+  ProofNotFoundError,
+  readProof,
+  type ReadProofError,
+} from "./archive/read-proof.ts";
+export {
+  PROOF_CACHE_CONTROL,
+  PROOF_CONTENT_TYPE,
+  PROOF_KEY_PREFIX,
+  type ProofStore,
+  ProofStoreError,
+  proofKey,
+  type StoreOperation,
+} from "./archive/store.ts";
+export {
+  PROOF_OBJECT_HEADERS,
+  S3_RETRIES,
+  type S3StoreConfig,
+  s3Store,
+} from "./archive/s3-store.ts";
+export {
+  ARCHIVE_COPIES,
+  ARCHIVE_ENV,
+  type ArchiveConfig,
+  type ArchiveConfigError,
+  type CopyConfig,
+  copyEnv,
+  type CopyLocation,
+  DEFAULT_S3_TIMEOUT_MS,
+  loadArchiveConfig,
+  MAX_ARCHIVE_PROOF_BYTES,
+  MAX_S3_TIMEOUT_MS,
+} from "./archive/config.ts";
+export {
+  type ArchiveCopyHealth,
+  type ArchiveHealth,
+  archiveHealth,
+  type ArchiveHealthDeps,
+  archiveHealthRoutes,
+  type PublicCopy,
+} from "./archive/health.ts";
+export { type ArchiveStartError, startArchive } from "./archive/start.ts";
+export {
+  ARCHIVE_ATTEMPTS,
+  ARCHIVE_QUEUE_RETRY_MS,
+  ARCHIVE_RETRY_MS,
+  ARCHIVE_TIMEOUT_MS,
+  ARCHIVE_URL_ENV,
+  type ArchiveClientDeps,
+  type ArchiveOutcome,
+  type Archiver,
+  archiveSignedProofs,
+  logArchiveOutcome,
+  type OnSigned,
+  readArchiveUrl,
+} from "./archive/archive-client.ts";
+export {
+  fileUploadQueue,
+  memoryUploadQueue,
+  type QueuedUpload,
+  type UploadQueue,
+  UploadQueueError,
+} from "./archive/upload-queue.ts";
+export { type LogLine, loggedStore } from "./archive/logged-store.ts";
