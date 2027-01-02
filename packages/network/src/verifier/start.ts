@@ -1,4 +1,13 @@
 import { Result } from "better-result";
+import {
+  archiveSignedProofs,
+  readArchiveUrl,
+  ARCHIVE_ATTEMPTS,
+  ARCHIVE_RETRY_MS,
+  ARCHIVE_TIMEOUT_MS,
+  logArchiveOutcome,
+} from "../archive/archive-client.ts";
+import type { OnSigned } from "../archive/archive-client.ts";
 import type { Env, EnvError } from "../shared/env.ts";
 import type { ListenError, RunningService } from "../shared/http.ts";
 import { serveApp } from "../shared/http.ts";
@@ -22,6 +31,7 @@ import { openResultSigner } from "./signer.ts";
 import type { TransactDeps } from "./transact.ts";
 import { loadVerifyConfig } from "./verify-config.ts";
 import { maxInternalBodyBytes, maxVerifyBodyBytes } from "./verify-route.ts";
+import { sleep } from "./pool-services.ts";
 
 export type VerifierStartError =
   | VerifierConfigError
@@ -85,6 +95,19 @@ const trackProofStatus =
     return landed;
   };
 
+const archiveHook = (committee: Committee, url: string | undefined): OnSigned | undefined =>
+  url === undefined
+    ? undefined
+    : archiveSignedProofs({
+        url,
+        committee,
+        attempts: ARCHIVE_ATTEMPTS,
+        retryMs: ARCHIVE_RETRY_MS,
+        timeoutMs: ARCHIVE_TIMEOUT_MS,
+        sleep,
+        onOutcome: logArchiveOutcome,
+      });
+
 export const startVerifier = (
   env: Env,
   services: ResultServices = NO_RESULT_SERVICES,
@@ -93,6 +116,7 @@ export const startVerifier = (
   Result.gen(async function* () {
     const config = yield* loadVerifierConfig(env);
     const verify = yield* loadVerifyConfig(env);
+    const archiveUrl = yield* readArchiveUrl(env);
     const key = { publicKey: config.publicKey, secretKey: config.secretKey };
     const signer = yield* Result.await(
       openResultSigner({ nodeId: config.nodeId, key, store: fileNonceStore(config.nonceFile) }),
@@ -104,6 +128,7 @@ export const startVerifier = (
       statuses,
       publishThenLand(config, feed, services.land),
     );
+    const onSigned = archiveHook(config.committee, archiveUrl);
     const unlanded = fileUnlandedStore(unlandedFileFor(config.nonceFile));
     const lastUnlanded = yield* Result.await(unlanded.load());
     const submit = createLeader({
@@ -112,6 +137,7 @@ export const startVerifier = (
       land,
       key,
       signer,
+      onSigned,
       unlanded,
       lastUnlanded,
     });

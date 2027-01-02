@@ -563,3 +563,15 @@ export {
   type PublicCopy,
 } from "./archive/health.ts";
 export { type ArchiveStartError, startArchive } from "./archive/start.ts";
+export {
+  ARCHIVE_ATTEMPTS,
+  ARCHIVE_RETRY_MS,
+  ARCHIVE_TIMEOUT_MS,
+  ARCHIVE_URL_ENV,
+  type ArchiveClientDeps,
+  type ArchiveOutcome,
+  archiveSignedProofs,
+  logArchiveOutcome,
+  type OnSigned,
+  readArchiveUrl,
+} from "./archive/archive-client.ts";
