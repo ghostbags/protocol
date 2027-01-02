@@ -63,6 +63,28 @@ Signatures that the X Layer post-quantum precompiles accept. Each vector is one 
 
 The TypeScript test checks each vector against the X Layer PQ SDK (`xlayer-pqc`): the key from the seed, the input encoding and the signature.
 
+## Suite `result-digests`
+
+Signed result digests and proof chain domains. [`interfaces.md`](interfaces.md) gives the formats.
+
+| Field            | Bytes | Value                                                          |
+| ---------------- | ----- | -------------------------------------------------------------- |
+| `name`           |       | A unique sentence                                              |
+| `chainId`        |       | The EVM chain ID, a decimal string                             |
+| `pool`           | 20    | The **Pool** address                                           |
+| `kind`           |       | `transact` or `commitShields`                                  |
+| `proofHash`      | 32    | The proof hash                                                 |
+| `publicData`     | any   | The public data of the result                                  |
+| `oldRoot`        | 48    | The root before the result                                     |
+| `newRoot`        | 48    | The root after the result                                      |
+| `nonce`          |       | The **Pool** nonce, a decimal string                           |
+| `domain`         | 32    | The proof chain domain of `chainId` and `pool`                 |
+| `publicDataHash` | 32    | `keccak256(publicData)`                                        |
+| `encoded`        | 257   | The packed digest input                                        |
+| `digest`         | 32    | `keccak256(encoded)`, the message that the **Committee** signs |
+
+The TypeScript test checks each vector against the packed encoding of viem (`encodePacked`). The Foundry test `contracts/test/ResultDigest.t.sol` checks the Solidity library against each vector.
+
 ## Precompile stub for local chains
 
 Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:
