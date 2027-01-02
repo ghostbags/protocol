@@ -46,44 +46,63 @@ The nodes need no extra secret to trust each other. The **Leader** signs each co
 
 All config comes from the environment. The node does not start if a value is missing or bad, and the error names the variable but never shows its value.
 
-| Variable                         | Required | Value                                                                                                                                                                                                   |
-| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VERIFIER_NODE_ID`               | yes      | `1`, `2` or `3`: the position of the node in the **Committee**                                                                                                                                          |
-| `VERIFIER_MLDSA_KEY`             | yes      | The 32-byte ML-DSA-65 seed of the node, as `0x` and 64 hex digits. The node makes its key pair with `ml_dsa65.keygen(seed)`                                                                             |
-| `VERIFIER_COMMITTEE_PUBLIC_KEYS` | yes      | The 3 ML-DSA-65 public keys of the **Committee** (1952 bytes each, `0x` hex), in node order, split by commas. The public key of `VERIFIER_MLDSA_KEY` must be the key at the position `VERIFIER_NODE_ID` |
-| `VERIFIER_NONCE_FILE`            | yes      | The path of the nonce file                                                                                                                                                                              |
-| `VERIFIER_NODE_URLS`             | yes      | The 3 base URLs (`http` or `https`) of the nodes, in node order, split by commas. The **Leader** sends co-sign requests to them                                                                         |
-| `VERIFIER_LEADER_ID`             | no       | `1`, `2` or `3`: the node that is the **Leader**. The default is `1`. Set the same value on all 3 nodes                                                                                                 |
-| `VERIFIER_COSIGN_TIMEOUT_MS`     | no       | How long the **Leader** waits for each co-signer, in milliseconds, from 1 to 60000. The default is `5000`                                                                                               |
-| `RPC_URL`                        | yes      | The `http` or `https` RPC URL of the chain                                                                                                                                                              |
-| `PORT`                           | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                                                                                  |
-| `HOST`                           | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                                                        |
-| `CLIENT_IP_HEADER`               | no       | The request header that holds the client IP for the rate limit, for example `CF-Connecting-IP`. Without it, the node uses the socket address. See [Client IP](#client-ip)                               |
-| `VERIFIER_POOL_ADDRESS`          | no       | The address of the **Pool**. Set it with `VERIFIER_POOL_FROM_BLOCK`, or set neither. Without a **Pool**, the node builds no results. See [Shield commits](#shield-commits)                              |
-| `VERIFIER_POOL_FROM_BLOCK`       | no       | The block where the node starts to read the **Pool** logs: the deploy block of the **Pool**                                                                                                             |
-| `VERIFIER_LOG_RANGE`             | no       | The most blocks in one log request, from 1 to 100000. The default is `100` (the limit of the X Layer testnet RPC)                                                                                       |
-| `VERIFIER_POLL_MS`               | no       | How often the node reads new **Pool** logs, and how often the **Leader** looks for approved **Shields**, in milliseconds. The default is `2000`                                                         |
-| `VERIFIER_COMMIT_BATCH`          | no       | The most **Shields** in one `commitShields` result, from 1 to 64. The default is `16`                                                                                                                   |
-| `VERIFIER_LAND_TIMEOUT_MS`       | no       | How long the **Leader** waits until a result is on the chain, in milliseconds. The default is `60000`. After that, it waits again before it builds the next result                                      |
+| Variable                         | Required        | Value                                                                                                                                                                                                   |
+| -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERIFIER_NODE_ID`               | yes             | `1`, `2` or `3`: the position of the node in the **Committee**                                                                                                                                          |
+| `VERIFIER_MLDSA_KEY`             | yes             | The 32-byte ML-DSA-65 seed of the node, as `0x` and 64 hex digits. The node makes its key pair with `ml_dsa65.keygen(seed)`                                                                             |
+| `VERIFIER_COMMITTEE_PUBLIC_KEYS` | yes             | The 3 ML-DSA-65 public keys of the **Committee** (1952 bytes each, `0x` hex), in node order, split by commas. The public key of `VERIFIER_MLDSA_KEY` must be the key at the position `VERIFIER_NODE_ID` |
+| `VERIFIER_NONCE_FILE`            | yes             | The path of the nonce file                                                                                                                                                                              |
+| `VERIFIER_NODE_URLS`             | yes             | The 3 base URLs (`http` or `https`) of the nodes, in node order, split by commas. The **Leader** sends co-sign requests to them                                                                         |
+| `VERIFIER_LEADER_ID`             | no              | `1`, `2` or `3`: the node that is the **Leader**. The default is `1`. Set the same value on all 3 nodes                                                                                                 |
+| `VERIFIER_COSIGN_TIMEOUT_MS`     | no              | How long the **Leader** waits for each co-signer, in milliseconds, from 1 to 60000. The default is `5000`                                                                                               |
+| `RPC_URL`                        | yes             | The `http` or `https` RPC URL of the chain                                                                                                                                                              |
+| `PORT`                           | yes             | The TCP port of the HTTP server. `0` takes a free port                                                                                                                                                  |
+| `HOST`                           | no              | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                                                        |
+| `CLIENT_IP_HEADER`               | no              | The request header that holds the client IP for the rate limit, for example `CF-Connecting-IP`. Without it, the node uses the socket address. See [Client IP](#client-ip)                               |
+| `VERIFIER_POOL_ADDRESS`          | no              | The address of the **Pool** whose private sends the node checks. Without it, `POST /verify` answers `NotConfigured`                                                                                     |
+| `VERIFIER_INDEXER_URL`           | with a **Pool** | The base URL of the **Indexer** that the node reads the notes from. The node checks the notes against the root of the **Pool**                                                                          |
+| `VERIFIER_NETWORK_FEE`           | no              | The lowest **Network fee** that the node takes, in base units. The default is `2000` (0.002 of a token with 6 decimals)                                                                                 |
+| `VERIFIER_MAX_PROOF_BYTES`       | no              | The largest proof that the node takes, in bytes. The default is `262144`                                                                                                                                |
+| `VERIFIER_RATE_LIMIT`            | no              | How many `POST /verify` requests one client IP can send in each window. The default is `20`                                                                                                             |
+| `VERIFIER_RATE_WINDOW_MS`        | no              | The length of the rate limit window, in milliseconds. The default is `60000`                                                                                                                            |
+| `VERIFIER_VERIFY_WAIT_MS`        | no              | How long `POST /verify` waits for the signed result before it answers `checking`, in milliseconds, from 0 to 60000. The default is `10000`                                                              |
+| `VERIFIER_POOL_FROM_BLOCK`       | no              | The block where the node starts to read the **Pool** logs: the deploy block of the **Pool**                                                                                                             |
+| `VERIFIER_LOG_RANGE`             | no              | The most blocks in one log request, from 1 to 100000. The default is `100` (the limit of the X Layer testnet RPC)                                                                                       |
+| `VERIFIER_POLL_MS`               | no              | How often the node reads new **Pool** logs, and how often the **Leader** looks for approved **Shields**, in milliseconds. The default is `2000`                                                         |
+| `VERIFIER_COMMIT_BATCH`          | no              | The most **Shields** in one `commitShields` result, from 1 to 64. The default is `16`                                                                                                                   |
+| `VERIFIER_LAND_TIMEOUT_MS`       | no              | How long the **Leader** waits until a result is on the chain, in milliseconds. The default is `60000`. After that, it waits again before it builds the next result                                      |
 
 For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_MLDSA_KEY`) as `VERIFIER_MLDSA_KEY`. Never put a seed in a file that is in git or in a log.
 
 ### Routes
 
-| Route                    | Response                                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`            | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
-| `POST /internal/cosign`  | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
-| `GET /pending`           | The **Pending feed**: server-sent events with the signed results that wait for a **Relayer**                                  |
-| `POST /internal/pending` | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                         |
+| Route                     | Response                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
+| `POST /internal/cosign`   | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
+| `GET /pending`            | The **Pending feed**: server-sent events with the signed results that wait for a **Relayer**                                  |
+| `POST /internal/pending`  | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                         |
+| `POST /verify`            | Takes the proof of a **Private send** and answers with the signed `transact` result. See [Verify route](#verify-route)        |
+| `GET /status/{proofHash}` | The state of a proof: `checking`, `signed`, `landed` or `rejected`                                                            |
 
 An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }`.
 
+### Verify route
+
+`POST /verify` takes the proof of a **Private send** from the SDK. Any node takes it:
+
+1. The node checks the rate limit of the client IP (`VERIFIER_RATE_LIMIT` in each `VERIFIER_RATE_WINDOW_MS`). It keeps the counts in memory only, and it never logs an IP.
+2. It runs the cheap checks: the size of the body and the proof, the 2 memos, the **Network fee**, the memo hash for this chain and **Pool**, the token and its asset, the roots (each one must be one of the last 100 roots of the **Pool**), and the nullifiers (different and not spent).
+3. Node 2 and node 3 then forward the proof to the **Leader**. They sign the forward with their committee key, so the **Leader** does not count it against the IP of the node.
+4. The **Leader** builds the `transact` result: it checks the STARK proof, adds the 2 new commitments to its note tree and takes the nonce of the **Pool**. The co-signers build the same result on their own, with their own STARK check, before they sign.
+
+The node reads the nonce, the current root and the nullifiers from the **Pool** on `RPC_URL`, and the notes from `VERIFIER_INDEXER_URL`. It rebuilds the note tree from the notes and uses it only when its root is the current root of the **Pool**, so a wrong **Indexer** cannot change a result. The **Leader** keeps the state of each proof in memory. The same proof sent again, to any node, gives the same result. The formats are in [`docs/interfaces.md`](../../docs/interfaces.md).
+
 ### Start
 
-`startVerifier(env, services)` reads the config, opens the nonce file and starts the HTTP server. It returns a `Result` with the port, a `close` function and `submit`, or the error that stopped the start.
+`startVerifier(env, services, options)` reads the config, opens the nonce file and starts the HTTP server. It returns a `Result` with the port, a `close` function and `submit`, or the error that stopped the start.
 
-`services` has 2 functions. `build(request)` builds the result for a request from the chain state. The **Leader** and the co-signers call the same `build`, so a co-signer recomputes the result on its own. `land(result)` hands a signed result over and returns when it is on the chain. Without `services`, the node builds no results and refuses every co-sign request.
+`services` has 2 functions. `build(request)` builds the result for a request from the chain state. The **Leader** and the co-signers call the same `build`, so a co-signer recomputes the result on its own. `land(result)` hands a signed result over and returns when it is on the chain. Without `services`, the node builds no results and refuses every co-sign request. With `VERIFIER_POOL_ADDRESS`, the node builds the `transact` results itself and passes the other kinds to `services.build`. `options` can give another view of the **Pool** (`transactChain`) and another STARK check (`verifyProof`), for tests.
 
 `submit(request)` on the **Leader** builds the result, collects the signatures, lands the result and returns it with its signatures in node order. On another node, `submit` returns `NotLeaderNodeError`.
 
