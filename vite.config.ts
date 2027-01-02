@@ -89,7 +89,7 @@ export default defineConfig({
         rules: { "typescript/prefer-readonly-parameter-types": "off" },
       },
       {
-        files: ["packages/network/src/relayer/send.ts"],
+        files: ["packages/network/src/relayer/send.ts", "packages/network/src/screener/send.ts"],
         rules: { "typescript/prefer-readonly-parameter-types": "off" },
       },
     ],

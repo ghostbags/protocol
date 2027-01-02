@@ -4,6 +4,7 @@ import {
   loadScreenerConfig,
   SCREENER_ENV,
   screenerKeyFromSeed,
+  startScreener,
 } from "../src/index.ts";
 
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
@@ -102,5 +103,23 @@ describe("loadScreenerConfig", () => {
   it("never puts a key in an error message", () => {
     const config = loadScreenerConfig(screenerEnv({ SCREENER_MLDSA_KEY: `${SCREENER_SEED}00` }));
     expect(config.isErr() && config.error.message).not.toContain("2121");
+  });
+});
+
+describe("startScreener", () => {
+  it("does not start without its config", async () => {
+    const started = await startScreener(screenerEnv({ SCREENER_POOL_ADDRESS: undefined }));
+    expect(started.isErr() && started.error).toMatchObject({
+      _tag: "EnvVarMissingError",
+      variable: SCREENER_ENV.pool,
+    });
+  });
+
+  it("does not start when it cannot read the pool, and does not show the RPC URL", async () => {
+    const started = await startScreener(screenerEnv(), {
+      fetchText: () => expect.fail("the screener must not load the list before it reads the pool"),
+    });
+    expect(started.isErr() && started.error._tag).toBe("ChainReadError");
+    expect(started.isErr() && started.error.message).not.toContain("127.0.0.1:2");
   });
 });
