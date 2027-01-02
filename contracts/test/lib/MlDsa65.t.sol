@@ -49,6 +49,7 @@ contract MlDsa65Test is Test {
         assertEq(MlDsa65.PRECOMPILE, 0x786C617965720000000000000000000000000100);
         assertEq(MlDsa65.PUBLIC_KEY_LENGTH, 1952);
         assertEq(MlDsa65.SIGNATURE_LENGTH, 3309);
+        assertEq(MlDsa65.PRECOMPILE, PrecompileStubs.ML_DSA_65);
     }
 
     function test_AcceptsAGoodSignature() public view {
@@ -70,6 +71,18 @@ contract MlDsa65Test is Test {
         assertFalse(caller.verify("", "", vector.message));
     }
 
+    function test_RefusesAKeyOrSignatureOfTheWrongLengthWithoutAskingThePrecompile() public {
+        vm.mockCall(MlDsa65.PRECOMPILE, new bytes(0), abi.encode(uint256(1)));
+        assertTrue(caller.verify(vector.publicKey, vector.signature, vector.message));
+        assertFalse(caller.verify(new bytes(1951), vector.signature, vector.message));
+        assertFalse(caller.verify(vector.publicKey, new bytes(3308), vector.message));
+    }
+
+    function test_SendsKeySignatureAndMessageInThatOrder() public {
+        vm.expectCall(MlDsa65.PRECOMPILE, bytes.concat(vector.publicKey, vector.signature, vector.message));
+        caller.verify(vector.publicKey, vector.signature, vector.message);
+    }
+
     function test_RefusesAnOutputThatIsNotTheWordOne() public {
         assertOutputRefused(abi.encode(uint256(2)));
         assertOutputRefused(abi.encode(uint256(0)));
@@ -80,6 +93,11 @@ contract MlDsa65Test is Test {
 
     function test_RefusesWhenThePrecompileCallFails() public {
         vm.etch(MlDsa65.PRECOMPILE, type(Reverting).runtimeCode);
+        assertFalse(caller.verify(vector.publicKey, vector.signature, vector.message));
+    }
+
+    function test_RefusesWhenThePrecompileIsMissing() public {
+        vm.etch(MlDsa65.PRECOMPILE, "");
         assertFalse(caller.verify(vector.publicKey, vector.signature, vector.message));
     }
 
