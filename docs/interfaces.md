@@ -161,17 +161,30 @@ With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the
 
 ### What the Pool checks in transact
 
-`transact(result, signatures)` checks a **Private send** result in this order:
+`transact(result, signatures)` accepts any sender. It checks a **Private send** result in this order, and each failed check reverts with the error in the table:
 
-1. `result.nonce` is `nonce()`. A late copy fails here at low cost.
-2. `result.oldRoot` is `currentRoot()`.
-3. Each of `data.roots` is one of the last 100 roots of the **Pool**.
-4. Each of `data.nullifiers` is not spent.
-5. `assetOf(data.token)` in the pool settings is `data.asset`, and it is not 0.
-6. `data.memoHash` is `keccak256(domain ‖ keccak256(data.memos[0]) ‖ keccak256(data.memos[1]))`, with the domain of `block.chainid` and `address(this)`.
-7. `proofVerifier.verify(digest, signatures)` accepts the signed result digest, with `kind` `Transact`, `keccak256(publicData)` and the other fields of `result`.
+| Step | Check                                                                                                                                                         | Error                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| 1    | `result.nonce` is `nonce()`. A late copy fails here at low cost (less than 10,000 gas in the **Pool**)                                                        | `WrongNonce(nonce, expected)`                      |
+| 2    | `result.oldRoot` is `currentRoot()`                                                                                                                           | `WrongOldRoot()`                                   |
+| 3    | `action` is 0 (a **Private send**)                                                                                                                            | `UnknownAction(action)`                            |
+| 4    | Each of `data.roots` is one of the last 100 roots of the **Pool** (`isRecentRoot`)                                                                            | `UnknownRoot(index)`                               |
+| 5    | Each of `data.nullifiers` is a canonical digest (48 bytes) and is not spent. The second nullifier must not be the first one                                   | `InvalidNullifier(index)`, `SpentNullifier(index)` |
+| 6    | `assetOf(data.token)` in the pool settings is `data.asset`, and it is not 0                                                                                   | `WrongAsset(token, asset, expected)`               |
+| 7    | `data.memoHash` is `keccak256(domain ‖ keccak256(data.memos[0]) ‖ keccak256(data.memos[1]))`, with the domain of `block.chainid` and `address(this)`          | `WrongMemoHash(memoHash, expected)`                |
+| 8    | `proofVerifier.verify(digest, signatures)` accepts the signed result digest, with `kind` `Transact`, `keccak256(publicData)` and the other fields of `result` | the errors of `CommitteeVerifier`                  |
 
-Then it marks the 2 nullifiers spent, adds the 2 commitments as leaves and emits one `NotesCommitted` with `data.commitments`, `data.memos` and `result.newRoot`. It stores `result.newRoot` as the current root, adds 1 to the nonce and pays `data.fee` of `data.token` to `msg.sender`. The **Pool** does not recompute `newRoot` or check the proof: the **Committee** signs them, and anyone can check them from the public data.
+Then it marks the 2 nullifiers spent, adds the 2 commitments as leaves and emits one `NotesCommitted` with `data.commitments`, `data.memos` and `result.newRoot` (the commitments and `newRoot` must be canonical digests). It stores `result.newRoot` as the current root, adds 1 to the nonce and pays `data.fee` of `data.token` to `msg.sender`: the sender of the transaction gets the **Network fee**. The fee leaves the **Pool**, so `totalValue()` goes down by `data.fee`. The **Pool** does not recompute `newRoot` or check the proof: the **Committee** signs them, and anyone can check them from the public data.
+
+A **Pause** stops new **Shields** only. `transact` works during a **Pause**, so users can always move and spend their **Notes**.
+
+The transaction shows only hashes, encrypted memos and the fee: the roots, the nullifiers and the commitments are digests, and the memos are encrypted. The sender, the receiver and the amounts of a **Private send** are not in it. The token transfer of the **Network fee** to the relayer is the only token transfer.
+
+| Function                                                                 | Value                                                                                               |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `transact((bytes32,bytes,bytes,bytes,uint256) result, bytes signatures)` | Lands a signed `transact` result. `result` is `SignedResult`, the same struct as in `commitShields` |
+| `nullifierSpent(bytes nullifier) view returns (bool)`                    | True when a `transact` has spent the nullifier                                                      |
+| `privateSendMemoHash(bytes[2] memos) view returns (bytes32)`             | The memo hash of a **Private send** with these 2 memos, for this chain and this **Pool**            |
 
 ### Pool reads for the Verifier nodes
 
@@ -185,8 +198,6 @@ The **Verifier nodes** read these functions of the **Pool** for their checks:
 | `settings() view returns (address)`                   | The pool settings. `assetOf(token)` is the asset that the token got when it was listed, or 0          |
 
 A node checks the token of a statement with `assetOf(token)`, not with `poolSettings(token).asset`. So a token that the **Admin** removed (no new shields) can still be sent and unshielded.
-
-`nullifierSpent` comes with the `transact` function of the **Pool**. Until the **Pool** has it, a node answers `POST /verify` with `ChainUnavailable`.
 
 The nodes take the note tree and the recent roots from the `NotesCommitted` logs of the **Pool**: `e_20`, then the `newRoot` of each event, the last 100 of them. These are the roots that `isRecentRoot(root)` accepts. A node uses its tree only when its root is `currentRoot()` at the block of the nonce read.
 
@@ -657,8 +668,8 @@ A token that is approved the first time gets the next asset number. A removed to
 | App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                                                                                    | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                                 |
 | App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                                                                                                | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`              |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                                                                                              | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`; `GhostPool.isRecentRoot(root)`         |
-| Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })`                                                                    |                                                                                                       |
-| Transact public data | `privateSendData({ statement, token, memos })`, `encodeTransactData(data)`, `decodeTransactData(publicData)`, `privateSendStatement({ chainId, pool, data })`                                                       |                                                                                                       |
+| Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })`                                                                    | `GhostPool.privateSendMemoHash(memos)`                                                                |
+| Transact public data | `privateSendData({ statement, token, memos })`, `encodeTransactData(data)`, `decodeTransactData(publicData)`, `privateSendStatement({ chainId, pool, data })`                                                       | `GhostPool.transact(result, signatures)`, `PrivateSendData`, `GhostPool.nullifierSpent(nullifier)`    |
 | Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`                                                                          | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`        |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                                                                                                 | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                          |
 | Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                                                                                     | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`              |
