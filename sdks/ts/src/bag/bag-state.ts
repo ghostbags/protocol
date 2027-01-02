@@ -10,19 +10,48 @@ export type BagNote = {
   readonly asset: number;
   readonly value: bigint;
   readonly blinding: string;
-  readonly channel: "self";
+  readonly channel: NoteChannel;
   readonly messageNumber: number;
   readonly blockNumber: bigint;
   readonly transactionHash: Hex;
   readonly spent: boolean;
 };
 
+export type NoteChannel = "self" | Hex;
+
 export type SelfChannelState = {
   readonly nextMessage: number;
 };
 
+export type InboundChannel = {
+  readonly channel: Hex;
+  readonly nextMessage: number;
+  readonly openedAt: number;
+};
+
+export type PendingOutboundChannel = {
+  readonly status: "pending";
+  readonly receiver: string;
+  readonly channel: Hex;
+  readonly outgoingIndex: number;
+};
+
+export type OpenOutboundChannel = {
+  readonly status: "open";
+  readonly receiver: string;
+  readonly channel: Hex;
+  readonly outgoingIndex: number;
+  readonly nextMessage: number;
+  readonly openedAt: number;
+};
+
+export type OutboundChannel = PendingOutboundChannel | OpenOutboundChannel;
+
 export type BagChannels = {
   readonly self: SelfChannelState;
+  readonly inbound: ReadonlyArray<InboundChannel>;
+  readonly outbound: ReadonlyArray<OutboundChannel>;
+  readonly nextOutgoingIndex: number;
 };
 
 export type TokenAsset = {

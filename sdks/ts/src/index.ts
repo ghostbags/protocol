@@ -6,6 +6,11 @@ export type {
   BagChannels,
   BagNote,
   BagState,
+  InboundChannel,
+  NoteChannel,
+  OpenOutboundChannel,
+  OutboundChannel,
+  PendingOutboundChannel,
   SelfChannelState,
   TokenAsset,
 } from "./bag/bag-state.ts";
@@ -71,6 +76,7 @@ export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-see
 export { InvalidGhostAddressError } from "./errors/invalid-ghost-address-error.ts";
 export { InvalidIndexerNotesError } from "./errors/invalid-indexer-notes-error.ts";
 export { InvalidKeyBundleError } from "./errors/invalid-key-bundle-error.ts";
+export { InvalidMemoNoteError } from "./errors/invalid-memo-note-error.ts";
 export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
 export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
 export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts";

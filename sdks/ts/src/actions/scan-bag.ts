@@ -58,7 +58,7 @@ const emptyState = (
     owner,
     tree: EMPTY_NOTE_FRONTIER,
     root: `0x${root}`,
-    channels: { self: { nextMessage: 1 } },
+    channels: { self: { nextMessage: 1 }, inbound: [], outbound: [], nextOutgoingIndex: 0 },
     tokens: [],
     notes: [],
   }));

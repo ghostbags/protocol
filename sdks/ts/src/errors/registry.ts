@@ -28,6 +28,7 @@ import { InvalidEncryptedBagSeedError } from "./invalid-encrypted-bag-seed-error
 import { InvalidGhostAddressError } from "./invalid-ghost-address-error.ts";
 import { InvalidIndexerNotesError } from "./invalid-indexer-notes-error.ts";
 import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
+import { InvalidMemoNoteError } from "./invalid-memo-note-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
@@ -83,6 +84,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidGhostAddressError,
   InvalidIndexerNotesError,
   InvalidKeyBundleError,
+  InvalidMemoNoteError,
   InvalidMnemonicError,
   InvalidPasswordError,
   InvalidPrivateSendError,

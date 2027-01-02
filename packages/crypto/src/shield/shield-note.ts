@@ -119,9 +119,10 @@ export const randomBlinding = (randomBytes: RandomBytes): string => randomDigest
 export const nextMessageNumber = (
   channel: string,
   usedTags: ReadonlyArray<Hex>,
+  first = 1,
 ): Result<number, CryptoNotLoadedError> => {
   const used = new Set(usedTags);
-  for (let from = 1; from <= MAX_MESSAGE_NUMBER; from += TAG_WINDOW) {
+  for (let from = first; from <= MAX_MESSAGE_NUMBER; from += TAG_WINDOW) {
     const window = channelTagWindow(channel, from, TAG_WINDOW);
     if (window.isErr()) {
       return Result.err(window.error);

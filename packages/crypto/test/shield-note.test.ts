@@ -155,4 +155,12 @@ describe("nextMessageNumber", () => {
 
     expect(nextMessageNumber(channel, used).unwrap()).toBe(71);
   });
+
+  it("starts at the first number it is given and skips the used tags from there", () => {
+    const channel = bag().selfChannel;
+    const used = [tagOf(channel, 5), tagOf(channel, 6)];
+
+    expect(nextMessageNumber(channel, used, 5).unwrap()).toBe(7);
+    expect(nextMessageNumber(channel, used, 4).unwrap()).toBe(4);
+  });
 });
