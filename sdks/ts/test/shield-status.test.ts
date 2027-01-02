@@ -86,6 +86,7 @@ describe("getShieldStatus", () => {
     [2, "approved"],
     [3, "rejected"],
     [4, "refunded"],
+    [5, "committed"],
   ])("shows a shield with the pool status %i as %s", async (code, status) => {
     const { client } = clientAnswering({ result: shieldWord(code) });
     expect(await getShieldStatus(client, { shieldId: 7n })).toStrictEqual({
