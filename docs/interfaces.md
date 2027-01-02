@@ -1050,3 +1050,68 @@ The **Screener** uses the Specially Designated Nationals (SDN) list of the US Tr
 - It loads the list at start and does not start without it. Then it loads the list again every hour (`SCREENER_LIST_REFRESH_MS`). When a later load fails, it keeps the last good list.
 
 The **Screener** rejects a **Shield** when its depositor is on the list, and it approves all other **Shields**. It puts all **Rejects** of a round in batches, and the **Approvals** in one batch for each token and App.
+
+## Monitor routes
+
+The monitor reads the health route of each service (see "Health routes" above) and gives the state of the network to the public. Its answers have `Cache-Control: no-store` and `Access-Control-Allow-Origin: *`.
+
+| Route         | Response                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /status` | The state of each service. See "Status" below                                                                                                                                              |
+| `GET /`       | The same state as plain text (`text/plain`): one line for the network, then one line for each service                                                                                      |
+| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 6, "pendingAlerts": 0 }`. `pendingAlerts` is the number of alerts that wait for the webhook. `status` is `degraded` while alerts wait |
+
+### Status
+
+```json
+{
+  "service": "monitor",
+  "status": "degraded",
+  "services": [
+    {
+      "name": "relayer",
+      "url": "https://relayer.example",
+      "state": "down",
+      "reason": "The health route does not answer.",
+      "checkedAt": "2027-01-03T10:00:00.000Z",
+      "health": { "service": "relayer", "status": "ok", "address": "0x…" },
+      "address": "0x…",
+      "balance": "4000000000000000",
+      "lowBalance": true
+    }
+  ]
+}
+```
+
+- `services` has one entry for each configured service, in the configured order.
+- `state` is `unknown` before the first check, then `ok`, `degraded` (the health route says `degraded`) or `down` (the health route does not answer, answers with a status that is not 200, or gives a body with no `service` and `status`). `reason` tells why a service is not `ok`, or is `null`.
+- `health` is the last health body that the service gave, also while it is `down`, or `null`.
+- `address` is the last `address` of the health body, or `null`. `balance` is its last balance on the chain in wei, as a decimal string, or `null`. `lowBalance` is `true` while the balance is under the minimum of the monitor.
+- `status` is `ok` only when every service is `ok` and no balance is low.
+
+### Monitor alerts
+
+The monitor sends one alert for each change of state, as a JSON `POST` (`Content-Type: application/json`) to its webhook. All values are strings. A webhook that does not answer with a 2xx status gets the alert again at the next check, in order.
+
+| `kind`              | When                                                                                | More fields                        |
+| ------------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
+| `service-down`      | A service is `down` or `degraded` in a set number of checks in a row (2 by default) | `state`, `reason`                  |
+| `service-recovered` | A service that had a `service-down` alert is `ok` again                             | none                               |
+| `low-balance`       | The balance of the `address` of a service falls under the minimum                   | `address`, `balance`, `minBalance` |
+| `balance-recovered` | A balance that had a `low-balance` alert is at the minimum or higher again          | `address`, `balance`, `minBalance` |
+
+```json
+{
+  "source": "ghostbags-monitor",
+  "kind": "low-balance",
+  "service": "relayer",
+  "url": "https://relayer.example",
+  "at": "2027-01-03T10:00:00.000Z",
+  "address": "0x…",
+  "balance": "4000000000000000",
+  "minBalance": "10000000000000000",
+  "text": "relayer has a low balance: 0.004 at 0x…, under the minimum 0.01 (https://relayer.example)"
+}
+```
+
+`balance` and `minBalance` are in wei. `text` is one line for a person, with the amounts in whole units of the native token (OKB on X Layer).

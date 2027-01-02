@@ -1,20 +1,21 @@
 # @ghostbags/network
 
-The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer and the proof archive. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
+The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer, the proof archive and the monitor. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
 
-| Folder          | Contents                                                                                                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server. `crypto-library.ts` loads the `@orbinum/crypto` WASM module                                              |
-| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route                                                   |
-| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed**, the health route, and the **Pool** view and `commitShields` results |
-| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                                                              |
-| `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes                                                          |
-| `src/archive/`  | The **Proof archive**: config, the directory and S3 proof stores, the proof routes, the upload checks, the health route, and the client that the **Leader** uses to send proofs                    |
-| `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                                                             |
-| `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                                                               |
-| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                                                                       |
-| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                                                                         |
-| `test/storage/` | Tests against an S3-compatible server (`vp run @ghostbags/network#test:storage`). See [Storage tests](#storage-tests)                                                                              |
+| Folder          | Contents                                                                                                                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server. `health.ts` serves the health route of each service. `crypto-library.ts` loads the `@orbinum/crypto` WASM module |
+| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route                                                           |
+| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed**, the health route, and the **Pool** view and `commitShields` results         |
+| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                                                                      |
+| `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes                                                                  |
+| `src/archive/`  | The **Proof archive**: config, the directory and S3 proof stores, the proof routes, the upload checks, the health route, and the client that the **Leader** uses to send proofs                            |
+| `src/monitor/`  | The monitor: config, the health and balance checks, the alert rules, the alert webhook and the status routes                                                                                               |
+| `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                                                                     |
+| `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                                                                       |
+| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                                                                               |
+| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                                                                                 |
+| `test/storage/` | Tests against an S3-compatible server (`vp run @ghostbags/network#test:storage`). See [Storage tests](#storage-tests)                                                                                      |
 
 ## Verifier node
 
@@ -351,6 +352,46 @@ export ARCHIVE_TEST_S3_ACCESS_KEY_ID=<access key> ARCHIVE_TEST_S3_SECRET_ACCESS_
 cd packages/network && vp test run --project storage
 ```
 
+## Monitor
+
+The monitor reads the health route of every service and shows the state of the network. It sends an alert when a service is down, when a service stays `degraded` (for example a **Relayer** with no connected feed), and when the gas balance of a **Relayer** or **Screener** is low.
+
+- Every `MONITOR_POLL_MS`, it calls `GET /health` on each service in `MONITOR_SERVICES`. A service is `ok` or `degraded` as its health route says. It is `down` when the route does not answer in `MONITOR_TIMEOUT_MS`, answers with a status that is not 200, or gives a body with no `service` and `status`.
+- When a health body has an `address`, the monitor reads the balance of that account on the chain in `RPC_URL`. It keeps the last address, so it still reads the balance of a stopped **Relayer**.
+- It sends a `service-down` alert when a service is `down` or `degraded` in `MONITOR_FAILURES` checks in a row, and a `service-recovered` alert when the service is `ok` again. A stopped **Relayer** is `down`, and a **Relayer** with no feed is `degraded`.
+- It sends a `low-balance` alert when a balance is under `MONITOR_MIN_BALANCE_WEI`, and a `balance-recovered` alert when the balance is at the minimum again. A failed balance read sends no alert and keeps the last balance.
+- It sends one alert for each change, not one for each check.
+
+### Alerts
+
+Each alert is one line on the standard output. With `MONITOR_WEBHOOK_URL`, the monitor also sends each alert as a JSON `POST` to that URL, one alert for each request. A webhook that does not answer with a 2xx status in `MONITOR_TIMEOUT_MS` gets the alert again at the next check, in order. The monitor keeps at most 100 alerts that wait. The `text` field is a line for a person, so a chat webhook that shows `text` (for example Slack or Mattermost) can take the alerts as they are. The format is in [`docs/interfaces.md`](../../docs/interfaces.md) ("Monitor alerts").
+
+The webhook URL can hold a token. The monitor never writes it in a log or an error.
+
+### Monitor environment
+
+| Variable                  | Required | Value                                                                                                                                                                                                                                             |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MONITOR_SERVICES`        | yes      | 1 to 32 entries `name=URL`, split by commas, for example `relayer=https://relayer.example,indexer=https://indexer.example,archive=https://archive.example`. A name has lower-case letters, digits and `-`. The URL is the base URL of the service |
+| `MONITOR_POLL_MS`         | no       | The time between 2 checks, in milliseconds, from 1 to 3600000. The default is `30000`                                                                                                                                                             |
+| `MONITOR_TIMEOUT_MS`      | no       | The time limit of each health, balance and webhook call, in milliseconds, from 1 to 60000. The default is `5000`                                                                                                                                  |
+| `MONITOR_FAILURES`        | no       | The number of bad checks in a row before a `service-down` alert, from 1 to 100. The default is `2`                                                                                                                                                |
+| `RPC_URL`                 | no       | The `http` or `https` RPC URL of the chain. Without it, the monitor reads no balance                                                                                                                                                              |
+| `MONITOR_MIN_BALANCE_WEI` | no       | The lowest good balance, in wei. It needs `RPC_URL`. The default is `10000000000000000` (0.01 OKB)                                                                                                                                                |
+| `MONITOR_WEBHOOK_URL`     | no       | The `http` or `https` URL that gets the alerts. Without it, the alerts go to the standard output only                                                                                                                                             |
+| `PORT`                    | yes      | The TCP port of the routes. `0` takes a free port                                                                                                                                                                                                 |
+| `HOST`                    | no       | The address that the server listens on. The default is `127.0.0.1`                                                                                                                                                                                |
+
+### Monitor routes
+
+| Route         | Response                                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /status` | The state of each service, with its last health body, its address and its balance. `status` is `degraded` when a service is not `ok` or has a low balance |
+| `GET /`       | The same state as plain text, one line for each service                                                                                                   |
+| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 6, "pendingAlerts": 0 }`. `status` is `degraded` while alerts wait for the webhook                   |
+
+The routes are public and read only. `startMonitor(env)` reads the config, starts the HTTP server and then the checks. It returns a `Result` with the port, `views()`, `pendingAlerts()` and a `close` function, or the error that stopped the start.
+
 ## Container image
 
 One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linux/amd64` and `linux/arm64` from [`Dockerfile`](Dockerfile). The `ROLE` environment variable picks the service. All config and keys come from environment variables, and the image holds no key.
@@ -365,6 +406,7 @@ One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linu
 | ---------- | ------------------------------------------------ | --------------------------------------------- |
 | `archive`  | The **Proof archive**                            | [Archive environment](#archive-environment)   |
 | `indexer`  | The **Indexer**                                  | [Indexer environment](#environment-1)         |
+| `monitor`  | The monitor                                      | [Monitor environment](#monitor-environment)   |
 | `relayer`  | The **Relayer**, under a lock on its key         | [Relayer environment](#relayer-environment)   |
 | `screener` | The **Screener**, under a lock on its sender key | [Screener environment](#screener-environment) |
 | `verifier` | A **Verifier node**                              | [Verifier node environment](#environment)     |
@@ -402,7 +444,7 @@ The **Pending feed** sends the comment `: keep-alive` every 15 seconds when no r
 
 ### Compose example
 
-[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer**, a **Screener**, an **Indexer** and the **Proof archive** on one host. Each service reads its env files from [`env/`](env):
+[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer**, a **Screener**, an **Indexer**, the **Proof archive** and the monitor on one host. Each service reads its env files from [`env/`](env):
 
 ```sh
 cd packages/network
@@ -417,8 +459,9 @@ Then fill in the keys in `env/*.env`. git ignores these files. Never put a key i
 - `env/verifier-1.env` to `env/verifier-3.env`: the node ID and the ML-DSA-65 seed of each node.
 - `env/relayer.env`, `env/screener.env` and `env/indexer.env`: the **Relayer**, the **Screener** and the **Indexer**. The examples have the testnet addresses from `contracts/deployments/1952/`.
 - `env/archive.env`: the **Proof archive**. Copy 1 is the folder `/data/proofs` on the `archive-data` volume. Fill in the bucket of copy 2 and the public URLs of both copies.
+- `env/monitor.env`: the monitor. It reads the other services by their compose names. Set `MONITOR_WEBHOOK_URL` to get the alerts.
 
-The services publish their ports on `127.0.0.1` only (`8081` to `8087`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT`, `INDEXER_PORT`, `SCREENER_PORT` and `ARCHIVE_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` and `SCREENER_LOCK_DIR` for the folders of the key locks (the default is `./locks`). The folders must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
+The services publish their ports on `127.0.0.1` only (`8081` to `8088`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT`, `INDEXER_PORT`, `SCREENER_PORT`, `ARCHIVE_PORT` and `MONITOR_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` and `SCREENER_LOCK_DIR` for the folders of the key locks (the default is `./locks`). The folders must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
 
 ### Build and test the image
 
@@ -435,7 +478,7 @@ Add one line to `ROLES` in `src/roles.ts`, in name order: the role name and a fu
 
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The screener tests deploy `GhostPool` with the key hash of a test **Screener** key, shield from 3 accounts and check that one **Approval** batch with one signature approves the 2 clean **Shields**, that a **Reject** batch rejects the listed one, and that its depositor gets a **Refund** at once. They also start the **Screener** from the environment. The shield commit test deploys `GhostPool` with a `CommitteeVerifier`, starts 3 nodes with `startPoolVerifier`, a relayer and an **Indexer**, and approves **Shields**. It checks that the notes land through `commitShields` with the next nonce each time, that the **Indexer** root is the chain root, that the commitments and the root come again from the public logs alone, and that a late copy of a landed result reverts with `WrongNonce`. The verify route test deploys a test **Pool** (`TransactPoolStub`, with `nonce()`, `currentRoot()`, `nullifierSpent(bytes)` and `settings()`) and starts 3 nodes with `startPoolVerifier`. It checks that a **Private send** sent to node 1 or node 2 comes back with 3 signatures on the root of the **Pool** logs, that the same proof gives the same result on node 3, and that a spent nullifier gives `NullifierSpent`. The private send test deploys `GhostPool` with a `CommitteeVerifier`, starts 3 nodes and a relayer, shields and commits 2 **Notes** of one **Bag**, and sends a **Private send** to another **Bag** through `POST /verify`. It checks that the relayer lands it with `transact`, that the nullifiers are spent, that the 2 new notes and the signed root are on the chain and that the relayer gets the **Network fee**. Then the receiver spends the received **Note** against the new root, a late copy reverts with `WrongNonce` and a copy with the next nonce reverts with `SpentNullifier`. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The screener tests deploy `GhostPool` with the key hash of a test **Screener** key, shield from 3 accounts and check that one **Approval** batch with one signature approves the 2 clean **Shields**, that a **Reject** batch rejects the listed one, and that its depositor gets a **Refund** at once. They also start the **Screener** from the environment. The shield commit test deploys `GhostPool` with a `CommitteeVerifier`, starts 3 nodes with `startPoolVerifier`, a relayer and an **Indexer**, and approves **Shields**. It checks that the notes land through `commitShields` with the next nonce each time, that the **Indexer** root is the chain root, that the commitments and the root come again from the public logs alone, and that a late copy of a landed result reverts with `WrongNonce`. The verify route test deploys a test **Pool** (`TransactPoolStub`, with `nonce()`, `currentRoot()`, `nullifierSpent(bytes)` and `settings()`) and starts 3 nodes with `startPoolVerifier`. It checks that a **Private send** sent to node 1 or node 2 comes back with 3 signatures on the root of the **Pool** logs, that the same proof gives the same result on node 3, and that a spent nullifier gives `NullifierSpent`. The private send test deploys `GhostPool` with a `CommitteeVerifier`, starts 3 nodes and a relayer, shields and commits 2 **Notes** of one **Bag**, and sends a **Private send** to another **Bag** through `POST /verify`. It checks that the relayer lands it with `transact`, that the nullifiers are spent, that the 2 new notes and the signed root are on the chain and that the relayer gets the **Network fee**. Then the receiver spends the received **Note** against the new root, a late copy reverts with `WrongNonce` and a copy with the next nonce reverts with `SpentNullifier`. The monitor test starts a relayer for an anvil account with 0.004 ETH and checks that the webhook gets a `low-balance` alert, then a `balance-recovered` alert after the balance changes to 1 ETH, and a `service-down` alert after the relayer stops. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
 
 `vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 
