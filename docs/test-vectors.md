@@ -326,6 +326,29 @@ The script checks each proof against `proofHash`.
 
 The first 2 vectors are the same **Private send** for 2 different **Pool** addresses. The TypeScript test makes each proof again, checks `proofHash` and the statement, verifies the proof with the library, and checks that the proof of the first vector does not verify with the statement of the second.
 
+## Suite `unshield-proofs`
+
+**Unshield** proofs of `@orbinum/crypto` 0.3.1 (`orbinum/unshield/v1`). [`interfaces.md`](interfaces.md) gives the memo hash, the statement and the transact public data. The proofs are not in the file: `vp run @ghostbags/crypto#sample-proofs` writes them with the **Private send** proofs and checks each one against `proofHash`.
+
+| Field          | Bytes | Value                                                                                                        |
+| -------------- | ----- | ------------------------------------------------------------------------------------------------------------ |
+| `name`         |       | A unique sentence                                                                                            |
+| `chainId`      |       | The EVM chain ID, a decimal string                                                                           |
+| `pool`         | 20    | The **Pool** address                                                                                         |
+| `token`        | 20    | The token of the note                                                                                        |
+| `appId`        |       | The **App**, a decimal string                                                                                |
+| `maxAppFeeBps` |       | The max **App fee** in basis points, a JSON number                                                           |
+| `changeMemo`   | any   | The tagged memo of the change note, or `0x` when the whole note leaves                                       |
+| `memoHash`     | 32    | `keccak256("GhostBags.v1.unshield" ‖ domain ‖ appId ‖ maxAppFeeBps ‖ token ‖ keccak256(changeMemo))`, packed |
+| `witness`      |       | The library witness JSON. It holds public test keys. `recipient` is the left-padded recipient address        |
+| `entropy`      | 64    | The prover entropy                                                                                           |
+| `statement`    |       | The library statement JSON of the proof                                                                      |
+| `publicData`   | any   | The transact public data `abi.encode(uint8 1, UnshieldData)` for this statement                              |
+| `proofLength`  |       | The length of the proof in bytes                                                                             |
+| `proofHash`    | 32    | `keccak256(proof)`, where `proof = proveUnshield(JSON of witness, entropy)`                                  |
+
+The first 2 vectors are the same **Unshield** for 2 different **Pool** addresses. The third spends a whole note, with no **App** and no change note. The TypeScript tests make each proof again and check the memo hash against viem `encodePacked`. The Solidity tests decode `publicData` and check that `GhostPool.unshieldMemoHash` gives `memoHash` for the **Pool** at `pool` on chain `chainId`.
+
 ## Suite `shield-notes`
 
 Notes that a **Bag** makes for a **Shield**, with `@orbinum/crypto` 0.3.1. [`interfaces.md`](interfaces.md) gives the shield memo format.

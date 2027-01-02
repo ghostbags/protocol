@@ -190,7 +190,7 @@ With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | 1    | `result.nonce` is `nonce()`. A late copy fails here at low cost (less than 10,000 gas in the **Pool**)                                                        | `WrongNonce(nonce, expected)`                      |
 | 2    | `result.oldRoot` is `currentRoot()`                                                                                                                           | `WrongOldRoot()`                                   |
-| 3    | `action` is 0 (a **Private send**)                                                                                                                            | `UnknownAction(action)`                            |
+| 3    | `action` is 0 (a **Private send**). Action 1 is an **Unshield** (see "What the Pool checks in an unshield")                                                   | `UnknownAction(action)`                            |
 | 4    | Each of `data.roots` is one of the last 100 roots of the **Pool** (`isRecentRoot`)                                                                            | `UnknownRoot(index)`                               |
 | 5    | Each of `data.nullifiers` is a canonical digest (48 bytes) and is not spent. The second nullifier must not be the first one                                   | `InvalidNullifier(index)`, `SpentNullifier(index)` |
 | 6    | `assetOf(data.token)` in the pool settings is `data.asset`, and it is not 0                                                                                   | `WrongAsset(token, asset, expected)`               |
@@ -225,6 +225,116 @@ The **Verifier nodes** read these functions of the **Pool** for their checks:
 A node checks the token of a statement with `assetOf(token)`, not with `poolSettings(token).asset`. So a token that the **Admin** removed (no new shields) can still be sent and unshielded.
 
 The nodes take the note tree and the recent roots from the `NotesCommitted` logs of the **Pool**: `e_20`, then the `newRoot` of each event, the last 100 of them. These are the roots that `isRecentRoot(root)` accepts. A node uses its tree only when its root is `currentRoot()` at the block of the nonce read.
+
+## Unshield memo hash
+
+An **Unshield** proof (`orbinum/unshield/v1` of `@orbinum/crypto` 0.3.1) spends 1 **Note**. It has 2 free 32-byte public values: `recipient` and `memoHash`.
+
+- `recipient` is the EVM address that gets the tokens, left-padded with zeros to 32 bytes (12 zero bytes, then the 20 address bytes).
+- `memoHash` binds the chain, the **Pool**, the **App**, the max **App fee**, the token and the memo of the change note:
+
+```
+memoHash = keccak256("GhostBags.v1.unshield" ‖ domain ‖ appId ‖ maxAppFeeBps ‖ token ‖ keccak256(changeMemo))
+```
+
+| Field                   | Type      | Bytes | Value                                                                                     |
+| ----------------------- | --------- | ----- | ----------------------------------------------------------------------------------------- |
+| tag                     | `bytes21` | 21    | The UTF-8 text `GhostBags.v1.unshield`                                                    |
+| `domain`                | `bytes32` | 32    | The proof chain domain of the chain ID and the **Pool**                                   |
+| `appId`                 | `uint256` | 32    | The **App** of the **Unshield**, or 0 for no **App**                                      |
+| `maxAppFeeBps`          | `uint16`  | 2     | The highest **App fee** that the user accepts, in basis points                            |
+| `token`                 | `address` | 20    | The token of the note                                                                     |
+| `keccak256(changeMemo)` | `bytes32` | 32    | The hash of the memo of the change note. It is `keccak256("")` when the whole note leaves |
+
+The input is packed (`abi.encodePacked`), 139 bytes. The **Pool** computes `memoHash` from `block.chainid`, `address(this)` and the public data, so a changed App ID, max **App fee**, token or change memo reverts. The statement is the library JSON:
+
+```json
+{
+  "air": "orbinum/unshield/v1",
+  "root": "<96 hex>",
+  "nullifier": "<96 hex>",
+  "amount": "600000",
+  "fee": "2000",
+  "asset": 1,
+  "changeCommitment": "<96 hex> or null",
+  "recipient": "<64 hex>",
+  "memoHash": "<64 hex>",
+  "call": null
+}
+```
+
+- The note value is `amount + fee + change`. `amount` is the public amount. The **Protocol fee** and the **App fee** come out of it.
+- `fee` is the **Network fee** in base units. It goes to the sender of the `transact` transaction.
+- `changeCommitment` is `null` when the whole note leaves (change 0). Then the change memo is empty.
+- The proof hash of an **Unshield** is `keccak256(proof)`.
+
+## Transact result of an unshield
+
+An **Unshield** lands with the same `transact` function and the same signed result digest (`kind` `0x00`) as a **Private send**. `publicData` is `abi.encode(uint8 action, UnshieldData data)`, with `action` 1:
+
+```solidity
+struct UnshieldData {
+    bytes root;
+    bytes nullifier;
+    uint256 amount;
+    uint256 fee;
+    address token;
+    uint32 asset;
+    bytes changeCommitment;
+    address recipient;
+    uint256 appId;
+    uint16 maxAppFeeBps;
+    bytes32 memoHash;
+    bytes changeMemo;
+}
+```
+
+| Field              | Value                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `root`             | The root of the statement (48 bytes)                                                         |
+| `nullifier`        | The nullifier of the statement (48 bytes)                                                    |
+| `amount`           | The public amount of the statement                                                           |
+| `fee`              | The **Network fee** of the statement                                                         |
+| `token`, `asset`   | The token of the note and its asset in the pool settings                                     |
+| `changeCommitment` | The change commitment of the statement (48 bytes), or empty bytes when the whole note leaves |
+| `recipient`        | The address in the `recipient` word of the statement                                         |
+| `appId`            | The **App** of the **Unshield**                                                              |
+| `maxAppFeeBps`     | The max **App fee** of the user                                                              |
+| `memoHash`         | The memo hash of the statement (see "Unshield memo hash")                                    |
+| `changeMemo`       | The memo of the change note (101 or 1317 bytes), or empty bytes when the whole note leaves   |
+
+`oldRoot` is `currentRoot()`. `newRoot` is the root after the change commitment, or `oldRoot` when there is no change note. With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement (`unshieldStatement` in `@ghostbags/crypto`) and check the proof from the **Proof archive** with `verifyUnshield` of `@orbinum/crypto` 0.3.1.
+
+### What the Pool checks in an unshield
+
+After steps 1 and 2 of "What the Pool checks in transact", an **Unshield** result is checked in this order:
+
+| Step | Check                                                                                                                                     | Error                                      |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 3    | `action` is 1                                                                                                                             | `UnknownAction(action)`                    |
+| 4    | `data.root` is one of the last 100 roots of the **Pool**                                                                                  | `UnknownRoot(0)`                           |
+| 5    | `data.nullifier` is a canonical digest and is not spent                                                                                   | `InvalidNullifier(0)`, `SpentNullifier(0)` |
+| 6    | `assetOf(data.token)` is `data.asset`, and it is not 0                                                                                    | `WrongAsset(token, asset, expected)`       |
+| 7    | `data.memoHash` is `unshieldMemoHash(data.appId, data.maxAppFeeBps, data.token, data.changeMemo)` for `block.chainid` and `address(this)` | `WrongMemoHash(memoHash, expected)`        |
+| 8    | With no change commitment, `data.changeMemo` is empty and `result.newRoot` is `result.oldRoot`                                            | `UnexpectedChangeMemo()`, `WrongNewRoot()` |
+| 9    | The **App fee** of `data.appId` now (in `GhostPass`) is at most `data.maxAppFeeBps`                                                       | `AppFeeTooHigh(appFeeBps, maxAppFeeBps)`   |
+| 10   | `proofVerifier.verify(digest, signatures)` accepts the signed result digest                                                               | the errors of `CommitteeVerifier`          |
+
+Then the **Pool** marks the nullifier spent, adds 1 to the nonce, and adds the change commitment as a leaf with one `NotesCommitted` (only when there is a change note). It takes `data.amount + data.fee` from `totalValue()` and pays, all in `data.token`:
+
+| To                                              | Amount                                               | Event                                                            |
+| ----------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------- |
+| The protocol fee recipient of the pool settings | **Protocol fee** = `amount * protocolFeeBps / 10000` | `ProtocolFeePaid(token, feeRecipient, amount)`                   |
+| The fee recipient of the **App** in `GhostPass` | **App fee** = `amount * appFeeBps / 10000`           | `AppFeePaid(appId, token, feeRecipient, amount)`                 |
+| `data.recipient`                                | `amount - protocolFee - appFee`                      | `Unshielded(nullifierHash, recipient, token, amount, netAmount)` |
+| `msg.sender`                                    | `data.fee` (the **Network fee**)                     |                                                                  |
+
+`protocolFeeBps` is the rate of the pool settings when the result lands. A fee of 0 pays nothing and emits no fee event. `AppFeePaid` has the same form as for a **Shield**, so the earnings of an **App** include its **Unshield** fees. `nullifierHash` is `keccak256(nullifier)`. The recipient needs no gas: the relayer sends the transaction. If a token transfer reverts, the whole `transact` reverts and the nullifier stays unspent. The **Verifier nodes** check the transfers before they sign, so the **Committee** drops such a result (see "Verify route"). An **Unshield** works during a **Pause**.
+
+| Function                                                                                                       | Value                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `unshieldMemoHash(uint256 appId, uint16 maxAppFeeBps, address token, bytes changeMemo) view returns (bytes32)` | The memo hash of an **Unshield**, for this chain and this **Pool**                                                        |
+| `quoteUnshield(address token, uint256 amount, uint256 appId) view returns (UnshieldQuote)`                     | `{ protocolFeeBps, appFeeBps, protocolFee, appFee, netAmount, protocolFeeRecipient, appFeeRecipient }` with the rates now |
 
 ## Committee signatures
 
@@ -694,7 +804,9 @@ A token that is approved the first time gets the next asset number. A removed to
 | App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                                                                                                | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`              |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`, `appendToFrontier(frontier, leaves)`, `frontierRoot(frontier)`                              | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`; `GhostPool.isRecentRoot(root)`         |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })`                                                                    | `GhostPool.privateSendMemoHash(memos)`                                                                |
-| Transact public data | `privateSendData({ statement, token, memos })`, `encodeTransactData(data)`, `decodeTransactData(publicData)`, `privateSendStatement({ chainId, pool, data })`                                                       | `GhostPool.transact(result, signatures)`, `PrivateSendData`, `GhostPool.nullifierSpent(nullifier)`    |
+| Transact public data | `privateSendData({ statement, token, memos })`, `encodeTransactData(data)`, `decodeTransactData(publicData)`, `privateSendStatement({ chainId, pool, data })`, `transactAction(publicData)`                         | `GhostPool.transact(result, signatures)`, `PrivateSendData`, `GhostPool.nullifierSpent(nullifier)`    |
+| Unshield proof       | `unshieldMemoHash({ chainId, pool, appId, maxAppFeeBps, token, changeMemo })`, `recipientWord(address)`, `proveUnshield(parameters)`, `verifyUnshield({ ...binding, statement, proof })`                            | `GhostPool.unshieldMemoHash(appId, maxAppFeeBps, token, changeMemo)`, `GhostPool.quoteUnshield(...)`  |
+| Unshield public data | `unshieldData({ statement, token, appId, maxAppFeeBps, changeMemo })`, `encodeUnshieldData(data)`, `decodeUnshieldData(publicData)`, `unshieldStatement({ chainId, pool, data })`                                   | `UnshieldData`, `Unshielded`                                                                          |
 | Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`                                                                          | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`        |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags, first)`                                                                                                          | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                          |
 | Channel notes        | `openChannelNote({ owner, channel, messageNumber, memo, commitment })`, `channelTagWindow(channel, from, count)`, `noteNullifier(commitment, spendingKey)`                                                          |                                                                                                       |
@@ -859,7 +971,7 @@ A node signs the signed result digest of at most one result for each nonce, and 
 
 ### Verify route
 
-`POST /verify` takes a **Private send** on any node. The body is JSON:
+`POST /verify` takes a **Private send** or an **Unshield** on any node. The body of a **Private send** is JSON:
 
 ```json
 {
@@ -880,6 +992,31 @@ A node signs the signed result digest of at most one result for each nonce, and 
 
 - `proof` is the raw STARK proof. `statement` is the library statement of the proof (see "Private send memo hash"). `memos` are the memos of the 2 outputs, in output order. `token` is the token of the notes.
 - The node checks, in this order: the size of the body, the rate limit of the client IP, the form, the size of the proof, the 2 memos (each is a tagged or a handshake memo of the library), the fee (at least the **Network fee** of the node), the memo hash (it must bind this chain, this **Pool** and the 2 memos), the token (its asset in the pool settings is the asset of the statement), the roots (each is one of the recent roots of the **Pool**), and the nullifiers (different and not spent). Only then does a node check the STARK proof.
+- The body of an **Unshield** has the `orbinum/unshield/v1` statement (see "Unshield memo hash"), `token`, `appId` (a decimal string), `maxAppFeeBps` (a number) and `changeMemo` (`0x` when the whole note leaves):
+
+```json
+{
+  "proof": "0x…",
+  "statement": {
+    "air": "orbinum/unshield/v1",
+    "root": "…",
+    "nullifier": "…",
+    "amount": "600000",
+    "fee": "2000",
+    "asset": 1,
+    "changeCommitment": "…",
+    "recipient": "…",
+    "memoHash": "…",
+    "call": null
+  },
+  "token": "0x…",
+  "appId": "1",
+  "maxAppFeeBps": 30,
+  "changeMemo": "0x…"
+}
+```
+
+- For an **Unshield**, the node checks, in this order: the size of the proof, the change memo (a tagged or handshake memo when there is a change note, else `0x`), the fee, the memo hash, the recipient word (12 zero bytes and an address), the token, the **App fee** (`quoteUnshield` of the **Pool**: it must be at most `maxAppFeeBps`), the root, the nullifier, and the token transfers (an `eth_call` of `transfer` from the **Pool** to the protocol fee recipient, the **App** fee recipient and the recipient must not revert). Only then does a node check the STARK proof.
 - Node 2 and node 3 forward the proof to the **Leader** after the cheap checks, and give back the answer of the **Leader**. The **Leader** builds the result, and each co-signer checks the STARK proof again when it builds its own copy.
 - The **Leader** keeps the state of each proof by its `proofHash`. The same proof again, on any node, gives the same answer. It does not make a second result.
 
@@ -922,6 +1059,8 @@ A refusal has the body `{ "error": "<code>", "message": "<text>" }`:
 | 422    | `UnknownToken`            | The **Pool** has no such token with the asset of the statement             |
 | 422    | `UnknownRoot`             | A root of the proof is not one of the recent roots of the **Pool**         |
 | 422    | `DuplicateNullifier`      | The proof spends the same note two times                                   |
+| 422    | `AppFeeTooHigh`           | The **App fee** now is above the max **App fee** of an **Unshield**        |
+| 422    | `TokenTransferRefused`    | The token would refuse a transfer of an **Unshield** from the **Pool**     |
 | 422    | `InvalidProof`            | The STARK proof does not verify                                            |
 | 429    | `RateLimited`             | The client IP sent too many proofs in the window. Try again later          |
 | 503    | `ChainUnavailable`        | The node cannot read the **Pool** now, or its logs are behind the **Pool** |
