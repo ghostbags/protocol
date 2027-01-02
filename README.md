@@ -55,6 +55,8 @@ Slither reads `contracts/slither.db.json`, which hides one finding: `arbitrary-s
 
 To deploy and verify contracts on X Layer testnet or mainnet, see [`docs/deployments.md`](docs/deployments.md). The addresses are in `contracts/deployments/<chainId>/<Contract>.json`.
 
+To shield, send and unshield on X Layer testnet with the SDK from a script, see [`packages/examples/README.md`](packages/examples/README.md).
+
 To check the **Committee** yourself (re-verify a proof, check the signatures of a result with the ML-DSA-65 precompile, recompute the roots and shield commitments), see [`tools/reverify/README.md`](tools/reverify/README.md).
 
 A maintainer publishes `@ghostbags/sdk` to npm by hand with `./sdks/ts/scripts/publish.sh`. CI never publishes. See [`docs/publishing.md`](docs/publishing.md).
