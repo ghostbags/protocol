@@ -34,6 +34,13 @@ const chainWithPool: GhostChain = {
   contracts: { ...xLayerTestnet.contracts, ghostPool: { address: POOL_A } },
 };
 
+const chainWithoutPool: GhostChain = {
+  ...xLayerTestnet,
+  contracts: Object.fromEntries(
+    Object.entries(xLayerTestnet.contracts).filter(([name]) => name !== "ghostPool"),
+  ),
+};
+
 const counterRandom = () => {
   let next = 0;
   return (length: number): Uint8Array => {
@@ -132,7 +139,7 @@ describe("provePrivateSend", () => {
 
   it("rejects with a ContractNotDeployedError on a chain with no GhostPool", async () => {
     const error = await rejection(() =>
-      provePrivateSend(clientWith(undefined, xLayerTestnet), parameters()),
+      provePrivateSend(clientWith(undefined, chainWithoutPool), parameters()),
     );
 
     expect(error).toMatchObject({ _tag: "ContractNotDeployedError", contract: "ghostPool" });
