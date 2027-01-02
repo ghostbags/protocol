@@ -45,7 +45,9 @@ const distCode = (): ReadonlyArray<string> =>
     .filter((name) => name.endsWith(".mjs"))
     .map((name) => readFileSync(join(UNPACKED_DIR, "dist", name), "utf8"));
 
-const bundleForBrowser = async (name: string, script: string): Promise<string> => {
+type BrowserBundle = { readonly code: string; readonly assets: ReadonlyArray<string> };
+
+const bundleForBrowser = async (name: string, script: string): Promise<BrowserBundle> => {
   const outDir = join(WORK_DIR, `browser-${name}`);
   writeFiles(CONSUMER_DIR, {
     [`${name}.html`]: `<!doctype html><script type="module" src="./${name}.js"></script>`,
@@ -62,10 +64,14 @@ const bundleForBrowser = async (name: string, script: string): Promise<string> =
       rolldownOptions: { input: join(CONSUMER_DIR, `${name}.html`) },
     },
   });
-  return readdirSync(join(outDir, "assets"))
-    .filter((file) => file.endsWith(".js"))
-    .map((file) => readFileSync(join(outDir, "assets", file), "utf8"))
-    .join("\n");
+  const assets = readdirSync(join(outDir, "assets"));
+  return {
+    code: assets
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => readFileSync(join(outDir, "assets", file), "utf8"))
+      .join("\n"),
+    assets,
+  };
 };
 
 const exportNamesScript = `
@@ -77,11 +83,29 @@ for (const entry of entries) {
 const { createGhostClient, http } = await import("@ghostbags/sdk");
 const { xLayerTestnet } = await import("@ghostbags/sdk/chains");
 const client = createGhostClient({ chain: xLayerTestnet, transport: http("https://testrpc.xlayer.tech") });
-console.log(JSON.stringify({ names, chainId: client.chain.id }));
+const { readFileSync } = await import("node:fs");
+const { createRequire } = await import("node:module");
+const { bagSeedToMnemonic, createBagSeed, loadCrypto, mnemonicToBagSeed, openBag } = await import("@ghostbags/sdk");
+const require = createRequire(import.meta.url + "/");
+await loadCrypto({ wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) });
+const seed = createBagSeed();
+const words = bagSeedToMnemonic(seed);
+const restored = openBag(mnemonicToBagSeed(words));
+const bag = { wordCount: words.split(" ").length, sameOwner: restored.owner === openBag(seed).owner, account: restored.account };
+console.log(JSON.stringify({ names, chainId: client.chain.id, bag }));
 `;
 
 const consumerTypes = `
-import { createGhostClient, deriveAppKey, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import {
+  createGhostClient,
+  deriveAppKey,
+  fallback,
+  http,
+  isGhostBagsError,
+  loadBagSeed,
+  openBag,
+} from "@ghostbags/sdk";
+import type { Bag, BagSeedStorage } from "@ghostbags/sdk";
 import { ghostActions, prepareRegisterApp } from "@ghostbags/sdk/actions";
 import type { PrepareRegisterAppErrorType, RegisterAppPlan } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
@@ -114,7 +138,12 @@ export const tagOf = (error: unknown): string => {
     case "AppKeyAlreadyRegisteredError":
     case "AppRegistrationFailedError":
     case "AppRegistrationRejectedError":
+    case "BagSeedExistsError":
+    case "BagSeedNotFoundError":
+    case "BagSeedStorageError":
     case "ContractNotDeployedError":
+    case "CryptoLoadError":
+    case "CryptoNotLoadedError":
     case "InvalidAmountTextError":
     case "InvalidAppFeeError":
     case "InvalidAppKeyError":
@@ -122,10 +151,19 @@ export const tagOf = (error: unknown): string => {
     case "InvalidAppRegistrationError":
     case "InvalidBagSeedError":
     case "InvalidDecimalsError":
+    case "InvalidEncryptedBagSeedError":
+    case "InvalidMnemonicError":
+    case "InvalidPasswordError":
     case "RpcRequestError":
     case "WalletRejectedError":
+    case "WrongPasswordError":
       return error._tag;
   }
+};
+
+export const ownerOf = async (storage: BagSeedStorage, password: string): Promise<string> => {
+  const bag: Bag = openBag(await loadBagSeed({ storage, password }));
+  return bag.owner;
 };
 `;
 
@@ -228,6 +266,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
     expect(JSON.parse(output)).toStrictEqual({
       names: await sourceExportNames(),
       chainId: 1952,
+      bag: { wordCount: 24, sameOwner: true, account: 0 },
     });
   });
 
@@ -236,23 +275,28 @@ describe("the packed @ghostbags/sdk tarball", () => {
   });
 
   it("bundles for the browser from all 3 entry points", async () => {
-    const code = await bundleForBrowser(
+    const { code, assets } = await bundleForBrowser(
       "all",
-      `import { createGhostClient, custom, isGhostBagsError } from "@ghostbags/sdk";
+      `import { createBagSeed, createGhostClient, custom, isGhostBagsError, loadBagSeed, loadCrypto, openBag, saveBagSeed } from "@ghostbags/sdk";
 import { ghostActions } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 const client = createGhostClient({ chain: xLayerTestnet, transport: custom(window.ethereum) }).extend(ghostActions);
 console.log(client.chain.name, isGhostBagsError(new Error("x")));
+await loadCrypto();
+await saveBagSeed({ storage: window.localStorage, seed: createBagSeed(), password: "browser" });
+console.log(openBag(await loadBagSeed({ storage: window.localStorage, password: "browser" })).owner);
 `,
     );
 
     expect(code).toContain("X Layer Testnet");
     expect(code).toContain("WalletRejectedError");
+    expect(code).toContain("xchacha20");
     expect(code).not.toMatch(/node:|__vite-browser-external/);
+    expect(assets.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
   });
 
   it("leaves out what a browser app does not import", async () => {
-    const code = await bundleForBrowser(
+    const { code } = await bundleForBrowser(
       "chains-only",
       `import { xLayerTestnet } from "@ghostbags/sdk/chains";
 console.log(xLayerTestnet.name);
@@ -263,5 +307,7 @@ console.log(xLayerTestnet.name);
     expect(code).not.toContain("https://rpc.xlayer.tech");
     expect(code).not.toContain("WalletRejectedError");
     expect(code).not.toContain("createGhostClient");
+    expect(code).not.toContain("argon2");
+    expect(code).not.toContain("orbinum");
   });
 });
