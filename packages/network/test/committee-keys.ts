@@ -29,6 +29,7 @@ export const verifierEnv = (
   VERIFIER_MLDSA_KEY: node.seed,
   VERIFIER_COMMITTEE_PUBLIC_KEYS: committeeEnvValue(),
   VERIFIER_NONCE_FILE: "nonce.json",
+  VERIFIER_NODE_URLS: "http://127.0.0.1:1,http://127.0.0.1:2,http://127.0.0.1:3",
   RPC_URL: "http://127.0.0.1:1/rpc",
   PORT: "0",
   ...overrides,

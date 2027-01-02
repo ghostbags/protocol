@@ -68,6 +68,15 @@ export const readInteger = (
     integerIn(value, min, max),
   );
 
+export const readOptionalInteger = (
+  env: Env,
+  name: string,
+  min: number,
+  max: number,
+  fallback: number,
+): Result<number, EnvError> =>
+  readOptionalString(env, name, "") === "" ? Result.ok(fallback) : readInteger(env, name, min, max);
+
 export const MAX_PORT = 65_535;
 
 export const readPort = (env: Env, name: string): Result<number, EnvError> =>
@@ -110,4 +119,13 @@ export const readBytesList = (
 ): Result<ReadonlyArray<Uint8Array>, EnvError> =>
   parseWith(env, name, `${count} values of ${length} bytes each, split by commas`, (value) =>
     listOf(value, count, (item) => bytesOfLength(item, length)),
+  );
+
+export const readHttpUrlList = (
+  env: Env,
+  name: string,
+  count: number,
+): Result<ReadonlyArray<string>, EnvError> =>
+  parseWith(env, name, `${count} http or https URLs, split by commas`, (value) =>
+    listOf(value, count, httpUrl),
   );

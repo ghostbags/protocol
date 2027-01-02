@@ -1,7 +1,15 @@
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { panic, Result, TaggedError } from "better-result";
 import { bytesToHex } from "viem";
-import { readBytes, readBytesList, readHttpUrl, readInteger, readString } from "../shared/env.ts";
+import {
+  readBytes,
+  readBytesList,
+  readHttpUrl,
+  readHttpUrlList,
+  readInteger,
+  readOptionalInteger,
+  readString,
+} from "../shared/env.ts";
 import type { Env, EnvError } from "../shared/env.ts";
 import { readListenConfig } from "../shared/http.ts";
 import type { ListenConfig } from "../shared/http.ts";
@@ -14,6 +22,12 @@ export type NodeId = 1 | 2 | 3;
 
 export type Committee = readonly [Uint8Array, Uint8Array, Uint8Array];
 
+export type NodeUrls = readonly [string, string, string];
+
+export const DEFAULT_LEADER_ID: NodeId = 1;
+export const DEFAULT_COSIGN_TIMEOUT_MS = 5000;
+export const MAX_COSIGN_TIMEOUT_MS = 60_000;
+
 export type NodeKey = {
   readonly publicKey: Uint8Array;
   readonly secretKey: Uint8Array;
@@ -21,7 +35,10 @@ export type NodeKey = {
 
 export type VerifierConfig = NodeKey & {
   readonly nodeId: NodeId;
+  readonly leaderId: NodeId;
   readonly committee: Committee;
+  readonly nodeUrls: NodeUrls;
+  readonly cosignTimeoutMs: number;
   readonly rpcUrl: string;
   readonly http: ListenConfig;
   readonly nonceFile: string;
@@ -36,6 +53,9 @@ export type VerifierConfigError = EnvError | NodeKeyNotInCommitteeError;
 
 export const VERIFIER_ENV = {
   nodeId: "VERIFIER_NODE_ID",
+  leaderId: "VERIFIER_LEADER_ID",
+  nodeUrls: "VERIFIER_NODE_URLS",
+  cosignTimeoutMs: "VERIFIER_COSIGN_TIMEOUT_MS",
   key: "VERIFIER_MLDSA_KEY",
   committee: "VERIFIER_COMMITTEE_PUBLIC_KEYS",
   nonceFile: "VERIFIER_NONCE_FILE",
@@ -44,17 +64,40 @@ export const VERIFIER_ENV = {
 
 const isNodeId = (value: number): value is NodeId => value === 1 || value === 2 || value === 3;
 
+const toNodeId = (value: number): NodeId =>
+  isNodeId(value) ? value : panic(`The env reader returned node ${value} outside 1 to 3.`);
+
 const readNodeId = (env: Env): Result<NodeId, EnvError> =>
-  readInteger(env, VERIFIER_ENV.nodeId, 1, COMMITTEE_SIZE).map((value) =>
-    isNodeId(value) ? value : panic(`readInteger returned ${value} outside 1 to 3.`),
+  readInteger(env, VERIFIER_ENV.nodeId, 1, COMMITTEE_SIZE).map(toNodeId);
+
+const readLeaderId = (env: Env): Result<NodeId, EnvError> =>
+  readOptionalInteger(env, VERIFIER_ENV.leaderId, 1, COMMITTEE_SIZE, DEFAULT_LEADER_ID).map(
+    toNodeId,
   );
 
-const toCommittee = (keys: ReadonlyArray<Uint8Array>): Committee => {
-  const [first, second, third] = keys;
+const toTriple = <T>(items: ReadonlyArray<T>, what: string): readonly [T, T, T] => {
+  const [first, second, third] = items;
   return first !== undefined && second !== undefined && third !== undefined
     ? [first, second, third]
-    : panic("readBytesList returned fewer than 3 committee keys.");
+    : panic(`The env reader returned fewer than 3 ${what}.`);
 };
+
+const toCommittee = (keys: ReadonlyArray<Uint8Array>): Committee =>
+  toTriple(keys, "committee keys");
+
+const readNodeUrls = (env: Env): Result<NodeUrls, EnvError> =>
+  readHttpUrlList(env, VERIFIER_ENV.nodeUrls, COMMITTEE_SIZE).map((urls) =>
+    toTriple(urls, "node URLs"),
+  );
+
+const readCosignTimeout = (env: Env): Result<number, EnvError> =>
+  readOptionalInteger(
+    env,
+    VERIFIER_ENV.cosignTimeoutMs,
+    1,
+    MAX_COSIGN_TIMEOUT_MS,
+    DEFAULT_COSIGN_TIMEOUT_MS,
+  );
 
 const readCommittee = (env: Env): Result<Committee, EnvError> =>
   readBytesList(env, VERIFIER_ENV.committee, COMMITTEE_SIZE, ML_DSA_65_PUBLIC_KEY_BYTES).map(
@@ -93,8 +136,21 @@ export const loadVerifierConfig = (env: Env): Result<VerifierConfig, VerifierCon
     const nodeKey = yield* readNodeKey(env);
     const committee = yield* readCommittee(env);
     const key = yield* checkInCommittee(nodeId, nodeKey, committee);
+    const leaderId = yield* readLeaderId(env);
+    const nodeUrls = yield* readNodeUrls(env);
+    const cosignTimeoutMs = yield* readCosignTimeout(env);
     const rpcUrl = yield* readHttpUrl(env, VERIFIER_ENV.rpcUrl);
     const http = yield* readListenConfig(env);
     const nonceFile = yield* readString(env, VERIFIER_ENV.nonceFile);
-    return Result.ok({ ...key, nodeId, committee, rpcUrl, http, nonceFile });
+    return Result.ok({
+      ...key,
+      nodeId,
+      leaderId,
+      committee,
+      nodeUrls,
+      cosignTimeoutMs,
+      rpcUrl,
+      http,
+      nonceFile,
+    });
   });
