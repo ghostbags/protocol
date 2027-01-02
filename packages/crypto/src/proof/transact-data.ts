@@ -8,6 +8,7 @@ import {
   isHex,
 } from "viem";
 import type { Address } from "viem";
+import { U128_LIMIT } from "./air-proof.ts";
 import { privateSendMemoHash, TRANSFER_AIR_ID } from "./transfer.ts";
 import type { TransferStatement } from "./transfer.ts";
 import { UNSHIELD_AIR_ID, unshieldMemoHash } from "./unshield.ts";
@@ -20,7 +21,6 @@ export const PRIVATE_SEND_ACTION = 0;
 
 export const UNSHIELD_ACTION = 1;
 
-const U128_LIMIT = 2n ** 128n;
 const U32_LIMIT = 2 ** 32;
 
 type Pair<T> = readonly [T, T];
@@ -360,10 +360,8 @@ export const encodeUnshieldData = (data: UnshieldData): Result<Hex, TransactData
     encodeAbiParameters(UNSHIELD_DATA_PARAMETERS, [UNSHIELD_ACTION, checked]),
   );
 
-const NOT_UNSHIELD_ABI = invalid(
-  "publicData",
-  "the ABI encoding of (uint8 action, UnshieldData data)",
-);
+const notUnshieldAbi = (cause: unknown): TransactDataError =>
+  invalid("publicData", "the ABI encoding of (uint8 action, UnshieldData data)", cause);
 
 export const decodeUnshieldData = (publicData: Hex): Result<UnshieldData, TransactDataError> =>
   transactAction(publicData)
@@ -375,7 +373,7 @@ export const decodeUnshieldData = (publicData: Hex): Result<UnshieldData, Transa
     .andThen(() =>
       Result.try({
         try: () => decodeAbiParameters(UNSHIELD_DATA_PARAMETERS, publicData),
-        catch: () => NOT_UNSHIELD_ABI,
+        catch: notUnshieldAbi,
       }),
     )
     .andThen(([, data]) => checkUnshield(data));
@@ -383,7 +381,8 @@ export const decodeUnshieldData = (publicData: Hex): Result<UnshieldData, Transa
 export const transactAction = (publicData: Hex): Result<TransactAction, TransactDataError> =>
   Result.try({
     try: () => decodeAbiParameters(ACTION_PARAMETERS, publicData),
-    catch: () => invalid("publicData", "an ABI encoding that starts with the action word"),
+    catch: (cause) =>
+      invalid("publicData", "an ABI encoding that starts with the action word", cause),
   }).andThen(([action]): Result<TransactAction, TransactDataError> => {
     switch (action) {
       case PRIVATE_SEND_ACTION:
