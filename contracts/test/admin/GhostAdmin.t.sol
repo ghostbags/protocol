@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import {AdminAction, GhostAdmin} from "../../src/GhostAdmin.sol";
 import {PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {AdminActionVector} from "../utils/AdminActionVectors.sol";
+import {ShieldTestToken} from "../utils/ShieldTestTokens.sol";
 import {GhostAdminTestBase} from "./GhostAdminTestBase.sol";
 
 contract GhostAdminTest is GhostAdminTestBase {
@@ -132,6 +133,25 @@ contract GhostAdminTest is GhostAdminTestBase {
         assertEq(admin.poolSettings(TOKEN_2).asset, 2);
         assertEq(admin.tokens().length, 2);
         assertEq(admin.tokens()[1], TOKEN_2);
+    }
+
+    function test_AnApprovalOfATokenThatDoesNotHave6DecimalsRevertsWhenItRuns() public {
+        scheduleVector(APPROVE_TOKEN_2);
+        vm.etch(TOKEN_2, address(new ShieldTestToken(18, ShieldTestToken.Behavior.Standard)).code);
+        vm.warp(block.timestamp + TIMELOCK);
+
+        vm.expectRevert(abi.encodeWithSelector(GhostAdmin.InvalidTokenDecimals.selector, TOKEN_2));
+        executeVector(APPROVE_TOKEN_2);
+        assertEq(admin.poolSettings(TOKEN_2).asset, 0);
+    }
+
+    function test_AnApprovalOfATokenWithNoDecimalsRevertsWhenItRuns() public {
+        scheduleVector(APPROVE_TOKEN_2);
+        vm.etch(TOKEN_2, hex"00");
+        vm.warp(block.timestamp + TIMELOCK);
+
+        vm.expectRevert(abi.encodeWithSelector(GhostAdmin.InvalidTokenDecimals.selector, TOKEN_2));
+        executeVector(APPROVE_TOKEN_2);
     }
 
     function test_RemovesATokenAfterTheTimelockAndKeepsItsAssetNumber() public {

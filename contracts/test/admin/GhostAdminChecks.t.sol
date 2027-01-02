@@ -99,6 +99,36 @@ contract GhostAdminChecksTest is GhostAdminTestBase {
         );
     }
 
+    function test_ScheduleRefusesAPerShieldCapAbove10000UnitsOrAPoolCapAbove1000000Units() public {
+        uint64 maxShieldCeiling = 10_000e6;
+        uint64 poolCapCeiling = 1_000_000e6;
+        expectScheduleRevert(
+            AdminAction.SetLimits,
+            abi.encode(MIN_SHIELD, maxShieldCeiling + 1, poolCapCeiling),
+            abi.encodeWithSelector(GhostAdmin.InvalidLimits.selector, MIN_SHIELD, maxShieldCeiling + 1, poolCapCeiling)
+        );
+        expectScheduleRevert(
+            AdminAction.SetLimits,
+            abi.encode(MIN_SHIELD, MAX_SHIELD, poolCapCeiling + 1),
+            abi.encodeWithSelector(GhostAdmin.InvalidLimits.selector, MIN_SHIELD, MAX_SHIELD, poolCapCeiling + 1)
+        );
+        expectScheduleRevert(
+            AdminAction.SetLimits,
+            abi.encode(MIN_SHIELD, maxShieldCeiling, poolCapCeiling),
+            abi.encodeWithSelector(GhostAdmin.InvalidSignature.selector)
+        );
+    }
+
+    function test_TheDeployRefusesCapsAboveTheCeilings() public {
+        AdminSettings memory settings = initialSettings();
+        settings.poolCap = type(uint64).max;
+        settings.maxShield = type(uint64).max;
+        expectDeployRevert(
+            settings,
+            abi.encodeWithSelector(GhostAdmin.InvalidLimits.selector, MIN_SHIELD, type(uint64).max, type(uint64).max)
+        );
+    }
+
     function test_ScheduleRefusesAProtocolFeeAbove100BasisPoints() public {
         expectScheduleRevert(
             AdminAction.SetProtocolFee,

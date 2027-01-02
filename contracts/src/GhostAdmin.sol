@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {ICommitteeKeys} from "./ICommitteeKeys.sol";
 import {IScreenerKey} from "./IScreenerKey.sol";
+import {IERC20} from "./lib/IERC20.sol";
 import {ResultDigest} from "./lib/ResultDigest.sol";
 import {SlhDsa} from "./lib/SlhDsa.sol";
 import {IPoolSettings, PoolSettings, ScreeningSettings} from "./pool/PoolSettings.sol";
@@ -41,6 +42,9 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
     uint16 public constant MAX_PROTOCOL_FEE_BPS = 100;
     uint8 public constant COMMITTEE_SIZE = 3;
     uint32 public constant MAX_REFUND_DELAY = 24 hours;
+    uint64 public constant MAX_SHIELD_CEILING = 10_000e6;
+    uint64 public constant POOL_CAP_CEILING = 1_000_000e6;
+    uint8 public constant TOKEN_DECIMALS = 6;
 
     bytes32 public immutable adminPublicKey;
     uint32 public immutable refundDelay;
@@ -74,6 +78,7 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
     error ActionNotReady(bytes32 actionId, uint256 readyAt);
     error NoTokens();
     error InvalidToken(address token);
+    error InvalidTokenDecimals(address token);
     error DuplicateToken(address token);
     error InvalidLimits(uint64 minShield, uint64 maxShield, uint64 poolCap);
     error ProtocolFeeTooHigh(uint16 protocolFeeBps, uint16 maxProtocolFeeBps);
@@ -217,8 +222,10 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
             else if (assetOf[token] == 0) revert InvalidToken(token);
         } else if (action == AdminAction.SetCommitteeKeys) {
             checkCommitteeKeys(abi.decode(data, (bytes32[3])));
-        } else {
+        } else if (action == AdminAction.SetScreenerKey) {
             checkScreenerKey(abi.decode(data, (bytes32)));
+        } else {
+            revert NotTimelocked(action);
         }
     }
 
@@ -230,12 +237,14 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
             applyProtocolFee(abi.decode(data, (uint16)));
         } else if (action == AdminAction.SetToken) {
             (address token, bool approved) = abi.decode(data, (address, bool));
-            if (approved) approveToken(token);
+            if (approved) approveListedToken(token);
             else isApproved[token] = false;
         } else if (action == AdminAction.SetCommitteeKeys) {
             applyCommitteeKeys(abi.decode(data, (bytes32[3])));
-        } else {
+        } else if (action == AdminAction.SetScreenerKey) {
             applyScreenerKey(abi.decode(data, (bytes32)));
+        } else {
+            revert NotTimelocked(action);
         }
     }
 
@@ -245,6 +254,11 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
             assetOf[token] = uint32(listedTokens.length);
         }
         isApproved[token] = true;
+    }
+
+    function approveListedToken(address token) private {
+        requireTokenDecimals(token);
+        approveToken(token);
     }
 
     function applyLimits(uint64 min, uint64 max, uint64 cap) private {
@@ -273,8 +287,17 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
         if (token.code.length == 0) revert InvalidToken(token);
     }
 
+    function requireTokenDecimals(address token) private view {
+        (bool success, bytes memory output) = token.staticcall(abi.encodeCall(IERC20.decimals, ()));
+        if (!success || output.length != 32 || abi.decode(output, (uint256)) != TOKEN_DECIMALS) {
+            revert InvalidTokenDecimals(token);
+        }
+    }
+
     function checkLimits(uint64 min, uint64 max, uint64 cap) private pure {
-        if (min == 0 || min > max || max > cap) revert InvalidLimits(min, max, cap);
+        bool capsOn = min != 0 && min <= max && max <= cap;
+        bool underCeilings = max <= MAX_SHIELD_CEILING && cap <= POOL_CAP_CEILING;
+        if (!capsOn || !underCeilings) revert InvalidLimits(min, max, cap);
     }
 
     function checkProtocolFee(uint16 feeBps) private pure {
