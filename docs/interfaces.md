@@ -481,6 +481,60 @@ It emits `AppChanged(uint256 indexed appId, uint64 nonce, address feeRecipient, 
 
 The earnings of an **App** are the sum of the `amount` of the `AppFeePaid(appId, token, feeRecipient, amount)` events of the `GhostPool` for that `appId`, for each token. `appId` and `token` are indexed, so a reader asks the chain only for the logs of one **App**. The events have no user address. An **Approval** emits one `AppFeePaid` for each batch. The **App fee** of an **Unshield** uses the same event, so this read also counts it.
 
+## GhostAccount
+
+A **GhostAccount** is a public account that only one ML-DSA-65 key controls. It holds tokens and OKB like any address, and it calls other contracts with one function, `execute(call, nonce, signature)`. Any account can send the `execute` transaction and pay its gas.
+
+### Account key
+
+The account key with number `n` comes from the **Bag seed**, in the same 2 steps as an App key (see the `app-keys` suite in [`test-vectors.md`](test-vectors.md)), with another label:
+
+1. `seed = HKDF-SHA-512(ikm = bagSeed, salt = "GhostBags.v1", info = "ghostbags/account/mldsa/{n}", length = 32)`. `n` is a whole number from 0 to 4294967295.
+2. `(publicKey, secretKey) = ML-DSA-65.KeyGen(seed)`.
+
+A restore from the 24 words gives the same account keys, so the same **GhostAccount** addresses.
+
+### Address
+
+`GhostAccountFactory` deploys each **GhostAccount** with CREATE2. The salt is `publicKeyHash = keccak256(publicKey)`, and the init code is the `GhostAccount` creation code followed by `abi.encode(publicKeyHash)`:
+
+```
+address = last 20 bytes of keccak256(0xff ‖ factory ‖ publicKeyHash ‖ keccak256(creationCode ‖ abi.encode(publicKeyHash)))
+```
+
+- `accountAddress(publicKeyHash)` returns the address, and `accountInitCodeHash(publicKeyHash)` returns the init code hash. The address is known before the account exists, so an **Unshield** can pay it first.
+- `deploy(publicKeyHash)` deploys the account at that address and emits `AccountDeployed(account, publicKeyHash)`. Any account can call it. A second call reverts with `AccountAlreadyDeployed(account)`.
+- Tokens and OKB sent to the address before the deploy stay there, and the account can spend them after the deploy.
+
+### Execute digest
+
+```
+digest = keccak256(
+  "GhostBags.v1.execute" ‖ keccak256("GhostBags.v1" ‖ chainId ‖ account) ‖ to ‖ value ‖ keccak256(data) ‖ nonce
+)
+```
+
+| Field                                           | Type      | Bytes | Value                                                                                          |
+| ----------------------------------------------- | --------- | ----- | ---------------------------------------------------------------------------------------------- |
+| tag                                             | `bytes20` | 20    | The ASCII text `GhostBags.v1.execute`                                                          |
+| `keccak256("GhostBags.v1" ‖ chainId ‖ account)` | `bytes32` | 32    | The domain of the **GhostAccount**. It is the proof chain domain with the account as `pool`.   |
+| `to`                                            | `address` | 20    | The contract or account that the **GhostAccount** calls                                        |
+| `value`                                         | `uint256` | 32    | The OKB (wei) that the call sends                                                              |
+| `keccak256(data)`                               | `bytes32` | 32    | The hash of the call data. Empty call data hashes the empty byte string.                       |
+| `nonce`                                         | `uint256` | 32    | The nonce of the account. The first call signs 0, and each call that lands adds 1 (`nonce()`). |
+
+The input is 168 bytes. `executeDigest(call, nonce)` returns the digest. The account computes it with `block.chainid` and `address(this)`, so a signature is good for one chain, one account and one nonce.
+
+### Execute
+
+`call` is the struct `AccountCall { address to; uint256 value; bytes data; }`. `signature` is `abi.encode(bytes publicKey, bytes mlDsaSignature)`: the account stores only `publicKeyHash`, so each call carries the public key. `execute` checks, in this order:
+
+1. `nonce` is the account nonce, else `WrongNonce(given, expected)`. A replayed call reverts here.
+2. `keccak256(publicKey)` is `publicKeyHash`, else `WrongPublicKey(given, expected)`.
+3. The ML-DSA-65 precompile returns the 32-byte word 1 for `publicKey ‖ mlDsaSignature ‖ digest`, else `InvalidSignature()`. A call with another `to`, `value`, `data` or nonce than the signed one gives `InvalidSignature()`.
+
+Then the account adds 1 to its nonce, emits `Executed(nonce, to, value, keccak256(data))`, and calls `to` with `value` and `data`. If the call reverts, `execute` reverts with `CallFailed(returnData)`, and the nonce does not change. `execute` returns the return data of the call.
+
 ## Ghost address and key bundle
 
 A **Bag** gets paid at its **Ghost address**. The address commits to the **Key bundle**, the public keys that a sender needs. `@orbinum/crypto` 0.3.1 defines both (`accountAddress(seed, 0)`).

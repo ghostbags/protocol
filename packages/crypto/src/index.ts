@@ -1,4 +1,15 @@
 export {
+  type AccountKey,
+  accountKeyLabel,
+  type AccountKeySignature,
+  deriveAccountKey,
+  type DeriveAccountKeyError,
+  InvalidAccountKeyError,
+  InvalidAccountKeyIndexError,
+  MAX_ACCOUNT_KEY_INDEX,
+  signWithAccountKey,
+} from "./keys/account-key.ts";
+export {
   APP_KEY_HKDF_SALT,
   type AppKey,
   appKeyLabel,
@@ -50,6 +61,15 @@ export {
   resultDigestVectorFile,
 } from "./vectors/result-digests.ts";
 export {
+  ACCOUNT_EXECUTE_CASES,
+  ACCOUNT_EXECUTES_SUITE,
+  type AccountExecuteCase,
+  type AccountExecuteVector,
+  accountExecuteVectorFile,
+  isAccountExecuteVector,
+  parseAccountExecuteVectors,
+} from "./vectors/account-executes.ts";
+export {
   APP_KEY_CASES,
   APP_KEYS_SUITE,
   type AppKeyVector,
@@ -98,6 +118,14 @@ export {
   type ScreeningDecision,
   screeningDigest,
 } from "./digest/screening.ts";
+export {
+  type AccountCall,
+  ACCOUNT_EXECUTE_TAG,
+  accountExecuteDigest,
+  type AccountExecuteFields,
+  accountExecuteSignature,
+  encodeAccountExecute,
+} from "./digest/account-execute.ts";
 export {
   APP_CHANGE_TAG,
   appChangeDigest,

@@ -1,0 +1,8 @@
+[
+  {
+    "id": "6d1adc3a1d35544a9336ace8ae8abe41b913bacf2a944d9daa59ebc91a105749",
+    "check": "arbitrary-send-eth",
+    "impact": "High",
+    "description": "GhostAccount.execute(AccountCall,uint256,bytes) (src/GhostAccount.sol#45-56) sends eth to arbitrary user\n\tDangerous calls:\n\t- (success,result) = call.to.call{value: call.value}(call.data) (src/GhostAccount.sol#54)\n"
+  }
+]

@@ -2,6 +2,7 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { panic, Result, TaggedError } from "better-result";
 import { ML_DSA_65_SIGNER } from "./ml-dsa-65.ts";
+import type { KeyPair } from "./ml-dsa-65.ts";
 
 export const APP_KEY_HKDF_SALT = "GhostBags.v1";
 export const BAG_SEED_LENGTH = 32;
@@ -47,8 +48,11 @@ export const checkBagSeed = (bagSeed: Uint8Array): Result<Uint8Array, InvalidBag
         }),
       );
 
+export const isKeyIndex = (index: number): boolean =>
+  Number.isInteger(index) && index >= 0 && index <= MAX_APP_KEY_INDEX;
+
 const checkIndex = (index: number): Result<number, InvalidAppKeyIndexError> =>
-  Number.isInteger(index) && index >= 0 && index <= MAX_APP_KEY_INDEX
+  isKeyIndex(index)
     ? Result.ok(index)
     : Result.err(
         new InvalidAppKeyIndexError({
@@ -57,14 +61,23 @@ const checkIndex = (index: number): Result<number, InvalidAppKeyIndexError> =>
         }),
       );
 
-const appKeySeed = (bagSeed: Uint8Array, index: number): Uint8Array =>
-  hkdf(sha512, bagSeed, utf8(APP_KEY_HKDF_SALT), utf8(appKeyLabel(index)), ML_DSA_65_SEED_LENGTH);
+export const bagKeySeed = (bagSeed: Uint8Array, label: string): Uint8Array =>
+  hkdf(sha512, bagSeed, utf8(APP_KEY_HKDF_SALT), utf8(label), ML_DSA_65_SEED_LENGTH);
 
-const appKeyFromSeed = (index: number, seed: Uint8Array): AppKey =>
+export const keyPairFromSeed = (seed: Uint8Array): KeyPair =>
   Result.try(() => ML_DSA_65_SIGNER.keygen(seed)).match({
-    ok: ({ publicKey, secretKey }) => ({ index, seed, publicKey, secretKey }),
+    ok: (keyPair) => keyPair,
     err: (error) => panic("ML-DSA-65 key generation failed for a 32-byte seed.", error.cause),
   });
+
+const appKeySeed = (bagSeed: Uint8Array, index: number): Uint8Array =>
+  bagKeySeed(bagSeed, appKeyLabel(index));
+
+const appKeyFromSeed = (index: number, seed: Uint8Array): AppKey => ({
+  index,
+  seed,
+  ...keyPairFromSeed(seed),
+});
 
 export const deriveAppKey = (
   bagSeed: Uint8Array,

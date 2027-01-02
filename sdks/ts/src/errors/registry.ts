@@ -15,8 +15,14 @@ import { BundleRegistrationRejectedError } from "./bundle-registration-rejected-
 import { ContractNotDeployedError } from "./contract-not-deployed-error.ts";
 import { CryptoLoadError } from "./crypto-load-error.ts";
 import { CryptoNotLoadedError } from "./crypto-not-loaded-error.ts";
+import { GhostAccountAlreadyDeployedError } from "./ghost-account-already-deployed-error.ts";
+import { GhostAccountFailedError } from "./ghost-account-failed-error.ts";
+import { GhostAccountNotDeployedError } from "./ghost-account-not-deployed-error.ts";
+import { GhostAccountRejectedError } from "./ghost-account-rejected-error.ts";
 import { IndexerUnavailableError } from "./indexer-unavailable-error.ts";
 import { InsufficientBalanceError } from "./insufficient-balance-error.ts";
+import { InvalidAccountKeyError } from "./invalid-account-key-error.ts";
+import { InvalidAccountKeyIndexError } from "./invalid-account-key-index-error.ts";
 import { InvalidAmountTextError } from "./invalid-amount-text-error.ts";
 import { InvalidAppChangeError } from "./invalid-app-change-error.ts";
 import { InvalidAppFeeError } from "./invalid-app-fee-error.ts";
@@ -26,6 +32,7 @@ import { InvalidAppRegistrationError } from "./invalid-app-registration-error.ts
 import { InvalidBagSeedError } from "./invalid-bag-seed-error.ts";
 import { InvalidDecimalsError } from "./invalid-decimals-error.ts";
 import { InvalidEncryptedBagSeedError } from "./invalid-encrypted-bag-seed-error.ts";
+import { InvalidGhostAccountCallError } from "./invalid-ghost-account-call-error.ts";
 import { InvalidGhostAddressError } from "./invalid-ghost-address-error.ts";
 import { InvalidIndexerNotesError } from "./invalid-indexer-notes-error.ts";
 import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
@@ -87,8 +94,14 @@ export const GHOST_BAGS_ERRORS = {
   ContractNotDeployedError,
   CryptoLoadError,
   CryptoNotLoadedError,
+  GhostAccountAlreadyDeployedError,
+  GhostAccountFailedError,
+  GhostAccountNotDeployedError,
+  GhostAccountRejectedError,
   IndexerUnavailableError,
   InsufficientBalanceError,
+  InvalidAccountKeyError,
+  InvalidAccountKeyIndexError,
   InvalidAmountTextError,
   InvalidAppChangeError,
   InvalidAppFeeError,
@@ -98,6 +111,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidBagSeedError,
   InvalidDecimalsError,
   InvalidEncryptedBagSeedError,
+  InvalidGhostAccountCallError,
   InvalidGhostAddressError,
   InvalidIndexerNotesError,
   InvalidKeyBundleError,

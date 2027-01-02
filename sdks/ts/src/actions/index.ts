@@ -14,6 +14,12 @@ export type {
 } from "./get-app-earnings.ts";
 export { getBundle } from "./get-bundle.ts";
 export type { GetBundleErrorType, GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
+export { getGhostAccount } from "./get-ghost-account.ts";
+export type {
+  GetGhostAccountErrorType,
+  GetGhostAccountParameters,
+  GetGhostAccountReturnType,
+} from "./get-ghost-account.ts";
 export { getShieldStatus } from "./get-shield-status.ts";
 export type {
   GetShieldStatusErrorType,
@@ -31,6 +37,21 @@ export type {
   PrepareAppChangeParameters,
   PrepareAppChangeReturnType,
 } from "./prepare-app-change.ts";
+export { prepareDeployGhostAccount } from "./prepare-deploy-ghost-account.ts";
+export type {
+  DeployGhostAccountPlan,
+  PrepareDeployGhostAccountErrorType,
+  PrepareDeployGhostAccountParameters,
+  PrepareDeployGhostAccountReturnType,
+} from "./prepare-deploy-ghost-account.ts";
+export { prepareGhostAccountExecute } from "./prepare-ghost-account-execute.ts";
+export type {
+  GhostAccountCall,
+  GhostAccountExecutePlan,
+  PrepareGhostAccountExecuteErrorType,
+  PrepareGhostAccountExecuteParameters,
+  PrepareGhostAccountExecuteReturnType,
+} from "./prepare-ghost-account-execute.ts";
 export { MAX_APP_FEE_BPS, prepareRegisterApp } from "./prepare-register-app.ts";
 export type {
   PrepareRegisterAppErrorType,
@@ -100,6 +121,18 @@ export type {
   SubmitAppChangeParameters,
   SubmitAppChangeReturnType,
 } from "./submit-app-change.ts";
+export { submitDeployGhostAccount } from "./submit-deploy-ghost-account.ts";
+export type {
+  SubmitDeployGhostAccountErrorType,
+  SubmitDeployGhostAccountParameters,
+  SubmitDeployGhostAccountReturnType,
+} from "./submit-deploy-ghost-account.ts";
+export { submitGhostAccountExecute } from "./submit-ghost-account-execute.ts";
+export type {
+  SubmitGhostAccountExecuteErrorType,
+  SubmitGhostAccountExecuteParameters,
+  SubmitGhostAccountExecuteReturnType,
+} from "./submit-ghost-account-execute.ts";
 export { submitRegisterApp } from "./submit-register-app.ts";
 export type {
   SubmitRegisterAppErrorType,

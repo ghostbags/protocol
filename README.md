@@ -51,6 +51,8 @@ CI runs all of these steps on each push to `main`. On a pull request, it runs on
 
 `contracts/slither.config.json` turns off the Slither `timestamp` detector. The contracts use `block.timestamp` only for waits of hours or more, such as the refund delay of a queued **Shield**. A block producer can move the time by a few seconds, and that does not change such a wait in a useful way.
 
+Slither reads `contracts/slither.db.json`, which hides one finding: `arbitrary-send-eth` in `GhostAccount.execute`. A **GhostAccount** sends OKB to the address that its ML-DSA-65 key signs, and Slither does not see a signature check as access control. The finding ID includes the line numbers, so a change to `GhostAccount.execute` shows the finding again. Check it again, then update the file with `slither . --config-file slither.config.json --triage-mode`.
+
 To deploy and verify contracts on X Layer testnet or mainnet, see [`docs/deployments.md`](docs/deployments.md). The addresses are in `contracts/deployments/<chainId>/<Contract>.json`.
 
 To check the **Committee** yourself (re-verify a proof, check the signatures of a result with the ML-DSA-65 precompile, recompute the roots and shield commitments), see [`tools/reverify/README.md`](tools/reverify/README.md).

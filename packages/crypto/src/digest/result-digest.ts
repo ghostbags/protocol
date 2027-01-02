@@ -84,7 +84,7 @@ const isBytes = (value: string): value is Hex => BYTES_PATTERN.test(value);
 
 const lowercase = (value: Hex): Hex => `0x${hexBody(value).toLowerCase()}`;
 
-const packBytes = (field: string, value: Hex): Result<Hex, DigestFieldError> =>
+export const packBytes = (field: string, value: Hex): Result<Hex, DigestFieldError> =>
   isBytes(value)
     ? Result.ok(lowercase(value))
     : Result.err(fieldError(field, "bytes as 0x and then hex, 2 digits for each byte"));

@@ -11,6 +11,10 @@ export const xLayerTestnet = {
     default: { name: "OKX Explorer", url: "https://web3.okx.com/explorer/x-layer-testnet" },
   },
   contracts: {
+    ghostAccountFactory: {
+      address: "0xB1013949AFE1dCb1ea907440282F0182ad61401b",
+      blockCreated: 50_434_648,
+    },
     ghostDirectory: {
       address: "0xA313e559af24567aD6730310e70FAC0D1A8c5AB1",
       blockCreated: 50_417_347,

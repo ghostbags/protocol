@@ -58,6 +58,7 @@ contracts/deploy.sh testnet DeployGhostPass
 contracts/deploy.sh testnet DeployGhostAdmin
 contracts/deploy.sh testnet DeployCommitteeVerifier
 contracts/deploy.sh testnet DeployGhostPool
+contracts/deploy.sh testnet DeployGhostAccountFactory
 ```
 
 `DeployTestToken` is only for testnet and local chains, and it refuses mainnet. `TestToken` is an ERC-20 with 6 decimals (`gbUSD`). Only the deployer can mint it, for example `cast send <TestToken> "mint(address,uint256)" <account> 10000000`.
