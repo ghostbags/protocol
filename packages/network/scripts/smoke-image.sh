@@ -81,7 +81,7 @@ case "$feed" in
   *) fail "no keep-alive comment in $keep_alive_wait s" ;;
 esac
 
-if docker logs "$name" 2>&1 | grep --quiet --ignore-case "$VERIFIER_MLDSA_KEY"; then
+if grep --quiet --ignore-case "$VERIFIER_MLDSA_KEY" <<<"$(docker logs "$name" 2>&1)"; then
   fail "the log holds the node seed"
 fi
 
