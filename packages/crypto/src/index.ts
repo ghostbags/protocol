@@ -66,3 +66,11 @@ export {
   InvalidCommitteeSeedError,
   InvalidCommitteeSizeError,
 } from "./keys/committee.ts";
+export {
+  COMMITTEE_SIGNATURE_CASES,
+  COMMITTEE_SIGNATURES_SUITE,
+  type CommitteeSignatureCase,
+  type CommitteeSignatureVector,
+  committeeSignatureVectorFile,
+  parseCommitteeSignatureVectors,
+} from "./vectors/committee-signatures.ts";
