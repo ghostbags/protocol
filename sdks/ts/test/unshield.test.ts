@@ -225,21 +225,25 @@ const chainTransport = (leaves: ReadonlyArray<Leaf>, options: ChainOptions = {})
     },
   });
 
+const NO_SHIELD_MEMOS = { from: "1", shieldCount: "0", next: null, memos: [] };
+
 const indexerFor = (leaves: ReadonlyArray<Leaf>) => {
-  const fetch: Fetch = async () =>
-    Response.json({
-      from: 0,
-      noteCount: leaves.length,
-      root: `0x${rootOf(leaves)}`,
-      next: null,
-      notes: leaves.map((leaf, leafIndex) => ({
-        leafIndex,
-        commitment: `0x${leaf.commitment}`,
-        memo: leaf.memo,
-        blockNumber: "450",
-        transactionHash: TX_HASH,
-      })),
-    });
+  const fetch: Fetch = async (input) =>
+    new URL(String(input)).pathname === "/shield-memos"
+      ? Response.json(NO_SHIELD_MEMOS)
+      : Response.json({
+          from: 0,
+          noteCount: leaves.length,
+          root: `0x${rootOf(leaves)}`,
+          next: null,
+          notes: leaves.map((leaf, leafIndex) => ({
+            leafIndex,
+            commitment: `0x${leaf.commitment}`,
+            memo: leaf.memo,
+            blockNumber: "450",
+            transactionHash: TX_HASH,
+          })),
+        });
   return http(INDEXER, { fetch });
 };
 

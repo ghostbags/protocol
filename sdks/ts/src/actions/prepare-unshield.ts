@@ -8,9 +8,9 @@ import type { Bag, CryptoNotLoadedError, MerklePath } from "@ghostbags/crypto";
 import { panic, Result } from "better-result";
 import { getAddress, isAddress } from "viem";
 import type { Hex } from "viem";
-import type { BagNote, BagState, SelfChannelState } from "../bag/bag-state.ts";
+import type { BagNote, BagState, SelfChannelState, ShieldMemoCursor } from "../bag/bag-state.ts";
 import { checkBagState } from "../bag/check-bag-state.ts";
-import type { Address, ChainContract } from "../chains/types.ts";
+import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
 import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
@@ -19,10 +19,11 @@ import { InvalidAppFeeError } from "../errors/invalid-app-fee-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
+import { queuedSelfTags, shieldMemoCursor } from "../memos/queued-self-tags.ts";
+import type { QueuedSelfTagsError } from "../memos/queued-self-tags.ts";
 import { takeSelfMessage } from "../memos/self-message.ts";
 import { notePath } from "../pool/note-path.ts";
 import type { NotePathError } from "../pool/note-path.ts";
-import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
 import { quoteUnshield } from "../pool/unshield-quote.ts";
 import type { UnshieldQuote } from "../pool/unshield-quote.ts";
 import { indexerOf } from "../services/indexer-of.ts";
@@ -83,6 +84,7 @@ export type PrepareUnshieldErrorType =
   | InvalidUnshieldError
   | NotePathError
   | NoteTooSmallError
+  | QueuedSelfTagsError
   | ServiceNotConfiguredError
   | VerifierUnavailableError;
 
@@ -158,22 +160,23 @@ const checkMaxAppFee = (
 type Change = {
   readonly change: UnshieldChange | undefined;
   readonly self: SelfChannelState;
+  readonly shieldMemos: ShieldMemoCursor | undefined;
 };
 
 const changeOf = (
   client: GhostClientData,
-  pool: ChainContract,
   parameters: PrepareUnshieldParameters,
   asset: number,
   value: bigint,
-): Promise<Result<Change, ChainError | CryptoNotLoadedError>> =>
+): Promise<Result<Change, CryptoNotLoadedError | QueuedSelfTagsError>> =>
   Result.gen(async function* () {
     const { self } = parameters.state.channels;
     if (value === 0n) {
-      return Result.ok({ change: undefined, self });
+      return Result.ok({ change: undefined, self, shieldMemos: parameters.state.shieldMemos });
     }
-    const shieldTags = yield* Result.await(shieldMemoTags(client, pool));
-    const taken = yield* takeSelfMessage(parameters.bag, self, shieldTags);
+    const queued = yield* Result.await(queuedSelfTags(client, parameters.state));
+    const taken = yield* takeSelfMessage(parameters.bag, self, queued.tags);
+    const shieldMemos = yield* shieldMemoCursor(parameters.bag, taken.self, queued);
     const blinding = randomBlinding(client.randomBytes);
     const sealed = yield* sealShieldNote({
       bag: parameters.bag,
@@ -195,6 +198,7 @@ const changeOf = (
         memo: sealed.memo,
       },
       self: taken.self,
+      shieldMemos,
     });
   });
 
@@ -223,8 +227,8 @@ const prepare = async (
     );
     const maxAppFeeBps = yield* checkMaxAppFee(quote, parameters.maxAppFeeBps);
     const { root, path } = yield* Result.await(notePath(client, indexer, pool.address, note));
-    const { change, self } = yield* Result.await(
-      changeOf(client, pool, parameters, note.asset, note.value - amount - networkFee),
+    const { change, self, shieldMemos } = yield* Result.await(
+      changeOf(client, parameters, note.asset, note.value - amount - networkFee),
     );
     return Result.ok({
       bag: parameters.bag,
@@ -247,7 +251,11 @@ const prepare = async (
       root,
       path,
       change,
-      state: { ...state, channels: { ...state.channels, self } },
+      state: {
+        ...state,
+        channels: { ...state.channels, self },
+        ...(shieldMemos === undefined ? null : { shieldMemos }),
+      },
     });
   });
 
