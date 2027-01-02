@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { bagBalance, createBagSeed, deriveAppKey, openBag } from "@ghostbags/sdk";
+import { Result } from "better-result";
+import { bagBalance, createBagSeed, deriveAppKey, isGhostBagsError, openBag } from "@ghostbags/sdk";
 import type { Bag, BagState, GhostClient } from "@ghostbags/sdk";
 import {
   getShieldStatus,
@@ -14,6 +15,7 @@ import {
 import type { ShieldPlan, ShieldStatus, SubmitShieldReturnType } from "@ghostbags/sdk/actions";
 import type { Address } from "viem";
 import { expect } from "vite-plus/test";
+import { tokenBalance } from "../src/chain.ts";
 import { ghostClient } from "../src/start-stack.ts";
 import type { Stack, Wallet } from "../src/stack.ts";
 
@@ -42,6 +44,7 @@ export type App = {
 };
 
 const POLL_MS = 500;
+const RPC_ATTEMPTS = 10;
 
 export const stepTimeoutMs = (stack: Stack): number =>
   stack.network === "local" ? 60_000 : 300_000;
@@ -53,13 +56,65 @@ export const waitFor = async (
 ): Promise<void> => {
   const deadline = Date.now() + stepTimeoutMs(stack);
   while (Date.now() < deadline) {
-    if (await check()) {
+    const checked = await Result.tryPromise(check);
+    if (checked.isOk() && checked.value) {
       return;
     }
     await sleep(stack.network === "local" ? POLL_MS / 5 : POLL_MS * 4);
   }
   expect.fail(`Timed out: ${what}`);
 };
+
+export const readAgain = async <Value>(
+  stack: Stack,
+  what: string,
+  read: () => Promise<Value>,
+): Promise<Value> => {
+  const box: { value?: Value } = {};
+  await waitFor(stack, what, async () => {
+    box.value = await read();
+    return true;
+  });
+  return box.value ?? expect.fail(what);
+};
+
+export const readUntil = async <Value>(
+  stack: Stack,
+  what: string,
+  read: () => Promise<Value>,
+  accept: (value: Value) => boolean,
+): Promise<Value> => {
+  const box: { value?: Value } = {};
+  await waitFor(stack, what, async () => {
+    box.value = await read();
+    return accept(box.value);
+  });
+  return box.value ?? expect.fail(what);
+};
+
+export const balanceOf = (stack: Stack, account: Address, expected: bigint): Promise<bigint> =>
+  readUntil(
+    stack,
+    `${account} holds ${expected} token base units`,
+    () => tokenBalance(stack.rpcUrl, stack.token, account),
+    (balance) => balance === expected,
+  );
+
+const isRpcFailure = (error: unknown): boolean =>
+  isGhostBagsError(error) && error._tag === "RpcRequestError";
+
+export const againOnRpcFailure = <Value>(
+  stack: Stack,
+  run: () => Promise<Value>,
+  attempt = 1,
+): Promise<Value> =>
+  run().catch((error: unknown) =>
+    !isRpcFailure(error) || attempt >= RPC_ATTEMPTS
+      ? Promise.reject(error)
+      : sleep(stack.network === "local" ? POLL_MS / 5 : POLL_MS * 4).then(() =>
+          againOnRpcFailure(stack, run, attempt + 1),
+        ),
+  );
 
 export const newWallet = async (stack: Stack, tokens: bigint): Promise<Wallet> => {
   const made = await stack.newWallet(tokens);
@@ -79,12 +134,14 @@ export const newActor = async (
     ...(app === undefined ? null : { appId: app.appId }),
   });
   const actor = { name, bag, wallet, client };
-  keepState(actor, await scanBag(client, { bag }));
+  keepState(actor, await againOnRpcFailure(stack, () => scanBag(client, { bag })));
   return actor;
 };
 
 export const registerBundle = async (stack: Stack, actor: Actor): Promise<void> => {
-  const plan = await prepareRegisterBundle(actor.client, { bag: actor.bag });
+  const plan = await againOnRpcFailure(stack, () =>
+    prepareRegisterBundle(actor.client, { bag: actor.bag }),
+  );
   const { transactionHash } = await submitRegisterBundle(actor.client, plan);
   stack.record(`${actor.name}: register the Key bundle`, transactionHash);
 };
@@ -94,13 +151,15 @@ export const registerApp = async (stack: Stack, name: string, feeBps: number): P
   const seed = createBagSeed();
   const feeRecipient = (await newWallet(stack, 0n)).address;
   const client = ghostClient(stack, { wallet: holder });
-  const plan = await prepareRegisterApp(client, {
-    appKey: deriveAppKey(seed, 0),
-    account: holder.address,
-    name,
-    feeRecipient,
-    feeBps,
-  });
+  const plan = await againOnRpcFailure(stack, () =>
+    prepareRegisterApp(client, {
+      appKey: deriveAppKey(seed, 0),
+      account: holder.address,
+      name,
+      feeRecipient,
+      feeBps,
+    }),
+  );
   await stack.acceptSignature({
     publicKey: plan.publicKey,
     signature: plan.signature,
@@ -120,12 +179,14 @@ export type Shielded = {
 };
 
 export const shieldOnly = async (stack: Stack, actor: Actor, amount: bigint): Promise<Shielded> => {
-  const plan = await prepareShield(actor.client, {
-    bag: actor.bag,
-    state: stateOf(actor),
-    token: stack.token,
-    amount,
-  });
+  const plan = await againOnRpcFailure(stack, () =>
+    prepareShield(actor.client, {
+      bag: actor.bag,
+      state: stateOf(actor),
+      token: stack.token,
+      amount,
+    }),
+  );
   const receipt = await submitShield(actor.client, plan);
   if (receipt.approvalTransactionHash !== undefined) {
     stack.record(`${actor.name}: approve the Pool for a shield`, receipt.approvalTransactionHash);

@@ -27,12 +27,17 @@ import { getAddress } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { chainReader, refundShield, tokenBalance } from "../src/chain.ts";
-import type { Stack } from "../src/stack.ts";
+import type { RefundAttempt } from "../src/chain.ts";
+import type { Stack, Wallet } from "../src/stack.ts";
 import { ghostClient, RUN_FOLDER, startStack } from "../src/start-stack.ts";
 import type { Actor, App } from "./steps.ts";
 import {
   keepState,
+  againOnRpcFailure,
+  balanceOf,
   newActor,
+  readAgain,
+  readUntil,
   rescan,
   registerApp,
   registerBundle,
@@ -76,13 +81,15 @@ const rejectionOf = <Value>(attempt: () => Promise<Value>): Promise<GhostBagsErr
 
 const send = async (from: Actor, to: Actor, amount: bigint, client = from.client) => {
   await rescan(from);
-  const plan = await prepareSend(client, {
-    bag: from.bag,
-    state: stateOf(from),
-    to: to.bag.ghostAddress,
-    token: stack().token,
-    amount,
-  });
+  const plan = await againOnRpcFailure(stack(), () =>
+    prepareSend(client, {
+      bag: from.bag,
+      state: stateOf(from),
+      to: to.bag.ghostAddress,
+      token: stack().token,
+      amount,
+    }),
+  );
   keepState(from, plan.state);
   const landed = await submitSend(client, plan);
   stack().record(`${from.name} sends ${amount} to ${to.name}`, landed.transactionHash);
@@ -97,7 +104,26 @@ const receivedNotes = (state: ViewState) =>
     .map(({ leafIndex, value, spent }) => ({ leafIndex, value, spent }));
 
 const blockTime = async (blockNumber: bigint): Promise<bigint> =>
-  (await chainReader(stack().rpcUrl).getBlock({ blockNumber })).timestamp;
+  (
+    await readAgain(stack(), `read block ${blockNumber}`, () =>
+      chainReader(stack().rpcUrl).getBlock({ blockNumber }),
+    )
+  ).timestamp;
+
+const refundWhen = async (
+  depositor: Wallet,
+  shieldId: bigint,
+  done: (attempt: RefundAttempt) => boolean,
+): Promise<RefundAttempt> => {
+  const current = stack();
+  const pool = current.chain.contracts["ghostPool"]?.address ?? expect.fail("no pool");
+  return readAgain(current, `refund shield ${shieldId}`, async () => {
+    const attempt = await refundShield(current.rpcUrl, depositor.key, pool, shieldId);
+    return attempt.isOk() && done(attempt.value)
+      ? attempt.value
+      : Promise.reject(new Error(attempt.isErr() ? attempt.error : JSON.stringify(attempt.value)));
+  });
+};
 
 beforeAll(async () => {
   const started = await startStack(process.env);
@@ -152,8 +178,15 @@ describe("the whole stack through the public SDK", () => {
     if (first !== undefined && second !== undefined) {
       const earned = await Promise.all(
         [first, second].map(async (app) => ({
-          earnings: (await getAppEarnings(alice().client, { appId: app.appId })).earnings,
-          recipient: await tokenBalance(current.rpcUrl, current.token, app.feeRecipient),
+          earnings: (
+            await readUntil(
+              current,
+              `the earnings of App ${app.appId}`,
+              () => getAppEarnings(alice().client, { appId: app.appId }),
+              ({ earnings }) => earnings.length > 0,
+            )
+          ).earnings,
+          recipient: await balanceOf(current, app.feeRecipient, BigInt(app.feeBps) * 100n),
         })),
       );
       expect(earned).toStrictEqual([
@@ -227,13 +260,15 @@ describe("the whole stack through the public SDK", () => {
     await scanUntilBalance(current, carol, shielded);
     const recipient = privateKeyToAccount(generatePrivateKey()).address;
 
-    const plan = await prepareUnshield(carol.client, {
-      bag: carol.bag,
-      state: stateOf(carol),
-      token: current.token,
-      amount: 600_000n,
-      recipient,
-    });
+    const plan = await againOnRpcFailure(current, () =>
+      prepareUnshield(carol.client, {
+        bag: carol.bag,
+        state: stateOf(carol),
+        token: current.token,
+        amount: 600_000n,
+        recipient,
+      }),
+    );
     keepState(carol, plan.state);
     const steps: Array<string> = [];
     const landed = await submitUnshield(carol.client, {
@@ -252,7 +287,7 @@ describe("the whole stack through the public SDK", () => {
     expect(plan.merges).toHaveLength(2);
     expect(landed.merges).toHaveLength(2);
     expect(steps).toStrictEqual(["0/3 merge", "1/3 merge", "2/3 unshield"]);
-    expect(await tokenBalance(current.rpcUrl, current.token, recipient)).toBe(netAmount);
+    expect(await balanceOf(current, recipient, netAmount)).toBe(netAmount);
     expect(await scanUntilNoteOf(current, carol, landed.transactionHash)).toBe(shielded - 606_000n);
   });
 
@@ -262,7 +297,7 @@ describe("the whole stack through the public SDK", () => {
     const exported = await rescan(alice());
     const viewKey = exportViewKey(alice().bag, exported);
 
-    const view = await scanViewKey(auditor, { viewKey });
+    const view = await againOnRpcFailure(current, () => scanViewKey(auditor, { viewKey }));
     const dave = await newActor(current, "Dave", 1_000_000n, undefined);
     await registerBundle(current, dave);
     await shieldToNote(current, dave, 200_000n);
@@ -272,7 +307,9 @@ describe("the whole stack through the public SDK", () => {
     const shieldAfter = await shieldToNote(current, alice(), 200_000n);
     const aliceAfter = aliceBefore + 30_000n + shieldAfter.plan.netAmount;
     await scanUntilBalance(current, alice(), aliceAfter);
-    const later = await scanViewKey(auditor, { viewKey, state: view });
+    const later = await againOnRpcFailure(current, () =>
+      scanViewKey(auditor, { viewKey, state: view }),
+    );
 
     const known = exported.notes.map(({ leafIndex, value, spent }) => ({
       leafIndex,
@@ -359,7 +396,9 @@ describe("the whole stack through the public SDK", () => {
       client: ghostClient(current, { wallet: listed }),
     };
     keepState(lena, await scanBag(lena.client, { bag: lena.bag }));
-    const before = await tokenBalance(current.rpcUrl, current.token, listed.address);
+    const before = await readAgain(current, "the balance of Lena", () =>
+      tokenBalance(current.rpcUrl, current.token, listed.address),
+    );
 
     const { receipt } = await shieldOnly(current, lena, 200_000n);
     await waitForStatus(current, lena, receipt.shieldId, "rejected");
@@ -371,12 +410,12 @@ describe("the whole stack through the public SDK", () => {
     );
     const refunded = refund.isOk() ? refund.value : expect.fail(refund.error);
     if (refunded.status === "refunded") {
-      current.record("Lena: refund after a Reject", refunded.receipt.transactionHash);
+      current.record("Lena: refund after a Reject", refunded.transactionHash);
     }
 
     expect(refunded.status).toBe("refunded");
     await waitForStatus(current, lena, receipt.shieldId, "refunded");
-    expect(await tokenBalance(current.rpcUrl, current.token, listed.address)).toBe(before);
+    expect(await balanceOf(current, listed.address, before)).toBe(before);
   });
 
   it("refunds a Shield that waits for the refund delay, and not before", async () => {
@@ -385,29 +424,36 @@ describe("the whole stack through the public SDK", () => {
     if (screener === undefined || current.refundDelay > current.maxWaitSeconds) {
       return;
     }
-    const pool = current.chain.contracts["ghostPool"]?.address ?? expect.fail("no pool");
     const rita = await newActor(current, "Rita", 200_000n, undefined);
     await screener.stop();
 
     const { receipt } = await shieldOnly(current, rita, 200_000n);
-    const early = await refundShield(current.rpcUrl, rita.wallet.key, pool, receipt.shieldId);
+    const early = await refundWhen(
+      rita.wallet,
+      receipt.shieldId,
+      (attempt) => attempt.status === "refunded" || attempt.reason !== "UnknownShield",
+    );
     const queuedAt = await blockTime(receipt.blockNumber);
     const waited = await current.waitUntil(queuedAt + BigInt(current.refundDelay));
-    const late = await refundShield(current.rpcUrl, rita.wallet.key, pool, receipt.shieldId);
+    const late = await refundWhen(
+      rita.wallet,
+      receipt.shieldId,
+      ({ status }) => status === "refunded",
+    );
     const restarted = await screener.start();
-    if (late.isOk() && late.value.status === "refunded") {
-      current.record("Rita: refund after the refund delay", late.value.receipt.transactionHash);
+    if (late.status === "refunded") {
+      current.record("Rita: refund after the refund delay", late.transactionHash);
     }
 
-    expect(early.isOk() && early.value).toStrictEqual({
+    expect(early).toStrictEqual({
       status: "refused",
       reason: "RefundNotAvailable",
     });
     expect(waited.isOk()).toBe(true);
-    expect(late.isOk() && late.value.status).toBe("refunded");
+    expect(late.status).toBe("refunded");
     expect(restarted.isOk()).toBe(true);
     await waitForStatus(current, rita, receipt.shieldId, "refunded");
-    expect(await tokenBalance(current.rpcUrl, current.token, rita.wallet.address)).toBe(200_000n);
+    expect(await balanceOf(current, rita.wallet.address, 200_000n)).toBe(200_000n);
   });
 
   it("keeps the old App fee for 24 hours after an increase", async () => {
@@ -417,11 +463,13 @@ describe("the whole stack through the public SDK", () => {
       return;
     }
     const holder = ghostClient(current, { wallet: first.holder });
-    const plan = await prepareAppChange(holder, {
-      appKey: deriveAppKey(first.seed, 0),
-      appId: first.appId,
-      feeBps: 30,
-    });
+    const plan = await againOnRpcFailure(current, () =>
+      prepareAppChange(holder, {
+        appKey: deriveAppKey(first.seed, 0),
+        appId: first.appId,
+        feeBps: 30,
+      }),
+    );
     await current.acceptSignature({
       publicKey: plan.publicKey,
       signature: plan.signature,
@@ -430,17 +478,26 @@ describe("the whole stack through the public SDK", () => {
 
     const changed = await submitAppChange(holder, plan);
     current.record(`increase the fee of App ${first.appId} to 30 bps`, changed.transactionHash);
-    const shieldNow = await prepareShield(alice().client, {
-      bag: alice().bag,
-      state: stateOf(alice()),
-      token: current.token,
-      amount: 1_000_000n,
-    });
+    const shieldNow = await againOnRpcFailure(current, () =>
+      prepareShield(alice().client, {
+        bag: alice().bag,
+        state: stateOf(alice()),
+        token: current.token,
+        amount: 1_000_000n,
+      }),
+    );
 
     const changedAt = await blockTime(changed.blockNumber);
     expect(plan.feeTiming).toBe("after24Hours");
     expect(changed.feeEffectiveAt).toBe(changedAt + 86_400n);
-    expect(await getApp(holder, { appId: first.appId })).toMatchObject({
+    expect(
+      await readUntil(
+        current,
+        "the pending fee increase",
+        () => getApp(holder, { appId: first.appId }),
+        ({ pendingFeeIncrease }) => pendingFeeIncrease !== undefined,
+      ),
+    ).toMatchObject({
       feeBps: 10,
       pendingFeeIncrease: { feeBps: 30, effectiveAt: changedAt + 86_400n },
     });

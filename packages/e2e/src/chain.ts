@@ -91,7 +91,7 @@ export const tokenBalance = (rpcUrl: string, token: Address, account: Address): 
   });
 
 export type RefundAttempt =
-  | { readonly status: "refunded"; readonly receipt: TransactionReceipt }
+  | { readonly status: "refunded"; readonly transactionHash: Hex }
   | { readonly status: "refused"; readonly reason: string };
 
 export const refundShield = async (
@@ -119,5 +119,5 @@ export const refundShield = async (
       : Result.ok({ status: "refused", reason });
   }
   const sent = await sendAndWait(rpcUrl, () => wallet.writeContract(simulated.value.request));
-  return sent.map((receipt) => ({ status: "refunded", receipt }) as const);
+  return sent.map(({ transactionHash }) => ({ status: "refunded", transactionHash }) as const);
 };
