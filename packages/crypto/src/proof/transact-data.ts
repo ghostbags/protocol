@@ -28,6 +28,7 @@ export type PrivateSendData = {
   readonly token: Address;
   readonly asset: number;
   readonly fee: bigint;
+  readonly memoHash: Hex;
   readonly memos: Pair<Hex>;
 };
 
@@ -54,6 +55,7 @@ export const TRANSACT_DATA_PARAMETERS = [
       { name: "token", type: "address" },
       { name: "asset", type: "uint32" },
       { name: "fee", type: "uint256" },
+      { name: "memoHash", type: "bytes32" },
       { name: "memos", type: "bytes[2]" },
     ],
   },
@@ -97,6 +99,13 @@ const checkAsset = (asset: number): Result<number, TransactDataError> =>
     ? Result.ok(asset)
     : Result.err(invalid("asset", "a whole number from 0 to 2^32 - 1"));
 
+const MEMO_HASH = /^[0-9a-f]{64}$/;
+
+const checkMemoHash = (memoHash: string): Result<Hex, TransactDataError> =>
+  MEMO_HASH.test(memoHash)
+    ? Result.ok(prefixed(memoHash))
+    : Result.err(invalid("memoHash", "32 bytes"));
+
 const checkFee = (fee: bigint): Result<bigint, TransactDataError> =>
   fee >= 0n && fee < U128_LIMIT
     ? Result.ok(fee)
@@ -110,8 +119,9 @@ const checkData = (data: PrivateSendData): Result<PrivateSendData, TransactDataE
     const token = yield* checkToken(data.token);
     const asset = yield* checkAsset(data.asset);
     const fee = yield* checkFee(data.fee);
+    const memoHash = yield* checkMemoHash(bare(data.memoHash));
     const memos = yield* memoPair(data.memos);
-    return Result.ok({ roots, nullifiers, commitments, token, asset, fee, memos });
+    return Result.ok({ roots, nullifiers, commitments, token, asset, fee, memoHash, memos });
   });
 
 export type PrivateSendDataParameters = {
@@ -130,8 +140,9 @@ export const privateSendData = (
     const token = yield* checkToken(parameters.token);
     const asset = yield* checkAsset(parameters.statement.asset);
     const fee = yield* checkFee(BigInt(parameters.statement.fee));
+    const memoHash = yield* checkMemoHash(parameters.statement.memoHash);
     const memos = yield* memoPair(parameters.memos);
-    return Result.ok({ roots, nullifiers, commitments, token, asset, fee, memos });
+    return Result.ok({ roots, nullifiers, commitments, token, asset, fee, memoHash, memos });
   });
 
 export const encodeTransactData = (data: PrivateSendData): Result<Hex, TransactDataError> =>
@@ -145,6 +156,7 @@ export const encodeTransactData = (data: PrivateSendData): Result<Hex, TransactD
         token: checked.token,
         asset: checked.asset,
         fee: checked.fee,
+        memoHash: checked.memoHash,
         memos: checked.memos,
       },
     ]),

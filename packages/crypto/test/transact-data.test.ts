@@ -24,7 +24,7 @@ const dataOf = (vector: TransferProofVector): PrivateSendData =>
   privateSendData({ statement: vector.statement, token: TOKEN, memos: vector.memos }).unwrap();
 
 const SOLIDITY_TYPE = parseAbiParameters(
-  "uint8 action, (bytes[2] roots, bytes[2] nullifiers, bytes[2] commitments, address token, uint32 asset, uint256 fee, bytes[2] memos) data",
+  "uint8 action, (bytes[2] roots, bytes[2] nullifiers, bytes[2] commitments, address token, uint32 asset, uint256 fee, bytes32 memoHash, bytes[2] memos) data",
 );
 
 describe("transact public data of a private send", () => {
@@ -37,6 +37,7 @@ describe("transact public data of a private send", () => {
     expect(data.asset).toBe(1);
     expect(data.fee).toBe(BigInt(vector.statement.fee));
     expect(data.token).toBe(getAddress(TOKEN));
+    expect(data.memoHash).toBe(vector.memoHash);
     expect(data.memos).toEqual(vector.memos);
   });
 
@@ -51,6 +52,7 @@ describe("transact public data of a private send", () => {
     expect(decoded.token.toLowerCase()).toBe(TOKEN);
     expect(decoded.asset).toBe(1);
     expect(decoded.fee).toBe(2000n);
+    expect(decoded.memoHash).toBe(vector.memoHash);
     expect(decoded.memos).toEqual(vector.memos);
   });
 
