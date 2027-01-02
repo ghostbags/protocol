@@ -2,8 +2,8 @@ import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 import baseline from "./comments-baseline.json" with { type: "json" };
 
-const CORE = ["packages/crypto/src/**", "sdks/ts/src/**"];
-const SHELL = ["sdks/ts/src/shell/**"];
+const CORE = ["packages/crypto/src/**", "sdks/ts/src/**", "tools/deploy/src/**"];
+const SHELL = ["sdks/ts/src/shell/**", "tools/deploy/src/cli.ts"];
 const PUBLIC_BOUNDARY = ["sdks/ts/src/shell/throw-on-error.ts"];
 
 export default defineConfig({
