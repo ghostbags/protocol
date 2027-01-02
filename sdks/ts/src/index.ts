@@ -1,3 +1,7 @@
+export { formatAmount } from "./amounts/format-amount.ts";
+export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
+export { parseAmount } from "./amounts/parse-amount.ts";
+export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
 export { bagBalance } from "./bag/bag-balance.ts";
 export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
 export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
@@ -17,16 +21,20 @@ export type {
 export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { createBagSeed } from "./bag/create-bag-seed.ts";
 export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
-export { formatAmount } from "./amounts/format-amount.ts";
-export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
 export { loadBagSeed } from "./bag/load-bag-seed.ts";
 export type { LoadBagSeedErrorType, LoadBagSeedParameters } from "./bag/load-bag-seed.ts";
 export { mnemonicToBagSeed } from "./bag/mnemonic-to-bag-seed.ts";
 export type { MnemonicToBagSeedErrorType } from "./bag/mnemonic-to-bag-seed.ts";
 export { openBag } from "./bag/open-bag.ts";
 export type { OpenBagErrorType } from "./bag/open-bag.ts";
-export { parseAmount } from "./amounts/parse-amount.ts";
-export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
+export { planMerges } from "./bag/plan-merges.ts";
+export type {
+  Merge,
+  MergeAction,
+  MergeInput,
+  MergePlan,
+  PlanMergesParameters,
+} from "./bag/plan-merges.ts";
 export { saveBagSeed } from "./bag/save-bag-seed.ts";
 export type { SaveBagSeedErrorType, SaveBagSeedParameters } from "./bag/save-bag-seed.ts";
 export type {

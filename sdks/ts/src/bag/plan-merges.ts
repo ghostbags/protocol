@@ -1,0 +1,112 @@
+import { panic } from "better-result";
+import { selectNotes } from "../send/select-notes.ts";
+import type { BagNote } from "./bag-state.ts";
+
+export type MergeAction = "send" | "unshield";
+
+export type PlanMergesParameters = {
+  readonly amount: bigint;
+  readonly fee: bigint;
+  readonly action: MergeAction;
+};
+
+export type MergeInput =
+  | { readonly source: "note"; readonly note: BagNote }
+  | { readonly source: "merge"; readonly merge: number };
+
+export type Merge = {
+  readonly inputs: readonly [MergeInput, MergeInput];
+  readonly value: bigint;
+  readonly fee: bigint;
+};
+
+export type MergePlan =
+  | {
+      readonly status: "planned";
+      readonly merges: ReadonlyArray<Merge>;
+      readonly inputs: ReadonlyArray<MergeInput>;
+      readonly value: bigint;
+    }
+  | { readonly status: "insufficient"; readonly required: bigint; readonly available: bigint };
+
+const INPUTS: Readonly<Record<MergeAction, number>> = { send: 2, unshield: 1 };
+
+const sumOf = (notes: ReadonlyArray<BagNote>): bigint =>
+  notes.reduce((total, note) => total + note.value, 0n);
+
+const largestFirst = (a: BagNote, b: BagNote): number =>
+  a.value === b.value ? a.leafIndex - b.leafIndex : a.value > b.value ? -1 : 1;
+
+const fromNote = (note: BagNote): MergeInput => ({ source: "note", note });
+
+const direct = (
+  notes: ReadonlyArray<BagNote>,
+  parameters: PlanMergesParameters,
+): ReadonlyArray<BagNote> | undefined => {
+  const selection = selectNotes(notes, parameters.amount, parameters.fee);
+  if (selection.status !== "selected") {
+    return undefined;
+  }
+  return selection.notes.length <= INPUTS[parameters.action] ? selection.notes : undefined;
+};
+
+const mergeInput = (notes: ReadonlyArray<BagNote>, at: number): MergeInput => {
+  const note = notes[at + 1];
+  return note === undefined ? panic("A merge joins 2 notes.") : fromNote(note);
+};
+
+const mergeChain = (notes: ReadonlyArray<BagNote>, fee: bigint): ReadonlyArray<Merge> =>
+  notes.slice(1).map((_, at) => ({
+    inputs: [
+      at === 0 ? mergeInput(notes, -1) : { source: "merge", merge: at - 1 },
+      mergeInput(notes, at),
+    ],
+    value: sumOf(notes.slice(0, at + 2)) - BigInt(at + 1) * fee,
+    fee,
+  }));
+
+const withMerges = (
+  notes: ReadonlyArray<BagNote>,
+  parameters: PlanMergesParameters,
+  mergeCount: number,
+): MergePlan => {
+  const inputs = INPUTS[parameters.action];
+  const merged = notes.slice(0, mergeCount + 1);
+  const rest = notes.slice(mergeCount + 1, mergeCount + inputs);
+  const merges = mergeChain(merged, parameters.fee);
+  return {
+    status: "planned",
+    merges,
+    inputs: [{ source: "merge", merge: merges.length - 1 }, ...rest.map(fromNote)],
+    value: sumOf([...merged, ...rest]) - BigInt(mergeCount) * parameters.fee,
+  };
+};
+
+export const planMerges = (
+  notes: ReadonlyArray<BagNote>,
+  parameters: PlanMergesParameters,
+): MergePlan => {
+  const required = parameters.amount + parameters.fee;
+  const spendable = notes.filter((note) => !note.spent && note.value > 0n);
+  const chosen = direct(spendable, parameters);
+  if (chosen !== undefined) {
+    return { status: "planned", merges: [], inputs: chosen.map(fromNote), value: sumOf(chosen) };
+  }
+  const useful = spendable.filter((note) => note.value > parameters.fee).toSorted(largestFirst);
+  const inputs = INPUTS[parameters.action];
+  const mergeCount = Array.from(
+    { length: Math.max(0, useful.length - inputs) },
+    (_, at) => at + 1,
+  ).find(
+    (count) => sumOf(useful.slice(0, count + inputs)) - BigInt(count) * parameters.fee >= required,
+  );
+  if (mergeCount !== undefined) {
+    return withMerges(useful, parameters, mergeCount);
+  }
+  const allMerges = BigInt(Math.max(0, useful.length - inputs));
+  return {
+    status: "insufficient",
+    required: required + allMerges * parameters.fee,
+    available: sumOf(useful),
+  };
+};
