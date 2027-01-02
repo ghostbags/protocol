@@ -25,3 +25,19 @@ export {
   type ReverifyProofParameters,
 } from "./reverify-proof.ts";
 export { type TransactAction, transactAction, UnknownActionError } from "./transact-action.ts";
+export {
+  type CommittedNotes,
+  type CommittedShield,
+  decodePoolLogs,
+  POOL_NOTE_EVENTS,
+  type PoolLogs,
+  type QueuedShield,
+  type RawPoolLog,
+} from "./pool-logs.ts";
+export {
+  type NotesCheck,
+  type NotesReport,
+  recomputeNotes,
+  type RecomputeNotesParameters,
+  type ShieldCheck,
+} from "./recompute-notes.ts";
