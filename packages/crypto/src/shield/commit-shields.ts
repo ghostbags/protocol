@@ -3,11 +3,11 @@ import { Result, TaggedError } from "better-result";
 import { decodeAbiParameters, encodeAbiParameters, encodePacked, keccak256 } from "viem";
 import { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import type { ProofChain, SignedResultFields } from "../digest/result-digest.ts";
-import { isDigest } from "../field/digest.ts";
+import { FIELD_MODULUS, isDigest } from "../field/digest.ts";
 import { appendLeaves, noteTreeRoot } from "../tree/note-tree.ts";
 import type { AppendLeavesError, NoteTree } from "../tree/note-tree.ts";
 import type { Hex } from "../vectors/file.ts";
-import { FIELD_PRIME, MAX_NOTE_VALUE } from "./shield-note.ts";
+import { MAX_NOTE_VALUE } from "./shield-note.ts";
 
 const UINT256_MAX = 2n ** 256n - 1n;
 
@@ -101,9 +101,9 @@ const checkShield = (
   if (shield.shieldId < 1n || shield.shieldId > UINT256_MAX) {
     return Result.err(invalid(shield, "shieldId", "A shield ID is from 1 to 2^256 - 1."));
   }
-  if (!Number.isInteger(shield.asset) || shield.asset < 1 || shield.asset >= FIELD_PRIME) {
+  if (!Number.isInteger(shield.asset) || shield.asset < 1 || shield.asset >= FIELD_MODULUS) {
     return Result.err(
-      invalid(shield, "asset", `An asset is a whole number from 1 to ${FIELD_PRIME - 1}.`),
+      invalid(shield, "asset", `An asset is a whole number from 1 to ${FIELD_MODULUS - 1}.`),
     );
   }
   if (shield.netAmount < 1n || shield.netAmount > MAX_NOTE_VALUE) {
