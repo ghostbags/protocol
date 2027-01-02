@@ -4,6 +4,10 @@ export type {
   GhostClientConfig,
   GhostClientData,
 } from "./client/create-ghost-client.ts";
+export { RpcRequestError } from "./errors/rpc-request-error.ts";
+export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
+export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
+export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { custom } from "./transports/custom.ts";
 export { fallback } from "./transports/fallback.ts";
 export { http } from "./transports/http.ts";
