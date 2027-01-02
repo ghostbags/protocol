@@ -52,7 +52,15 @@ export const runRelayer = (
       sent: relayer.sent(),
       lastLandedNonce: relayer.lastLandedNonce(),
     });
+    const retries = setInterval(() => {
+      void relayer.retry().then((outcome) => {
+        if (outcome !== undefined) {
+          onOutcome(outcome);
+        }
+      });
+    }, settings.retryMs);
     const closeFeeds = async (): Promise<void> => {
+      clearInterval(retries);
       await Promise.all(feeds.map((feed) => feed.close()));
     };
     const app = createServiceApp().route(

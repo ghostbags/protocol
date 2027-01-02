@@ -193,6 +193,23 @@ describe("the relayer", () => {
     expect(nonces(chain)).toEqual([0n, 0n]);
   });
 
+  it("sends a failed result again after the retry time, with no new copy from a feed", async () => {
+    const { leader, nodes } = await startCommittee({
+      land: () =>
+        Promise.resolve(
+          Result.err(new ResultNotLandedError({ nonce: 0n, message: "Not yet on chain." })),
+        ),
+    });
+    const chain = fakeChain(2);
+    const relayer = await relay([urlOf(leader.port), urlOf(nodes[2]?.port ?? 0)], chain);
+    await connected(relayer, 2);
+    await leader.submit({ kind: "commitShields", input: { value: "shield-1" } });
+    await eventually(() => relayer.status().lastLandedNonce === 0n, "nonce 0 landed");
+    expect(nonces(chain)).toEqual([0n, 0n, 0n]);
+    await sleep(200);
+    expect(nonces(chain)).toEqual([0n, 0n, 0n]);
+  });
+
   it("does not send a result for another pool", async () => {
     const { leader, nodes } = await startCommittee();
     const chain = fakeChain();

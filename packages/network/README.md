@@ -120,11 +120,11 @@ For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the ad
 
 ## Relayer
 
-The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed result to the chain at once. It pays the gas with its own key. It needs no **Committee** key, because the feed gives the public keys with the signatures.
+The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed result to the chain at once. When a send fails, the relayer sends the result again every `RELAYER_RETRY_MS`, until a send succeeds or a result with the same or a higher nonce lands. It does not wait for a new copy from a feed. It pays the gas with its own key. It needs no **Committee** key, because the feed gives the public keys with the signatures.
 
 - It reads both feeds at the same time. If one feed is down, or stops, it gets the results from the other one, and it connects again every `RELAYER_RETRY_MS`.
 - It sends one transaction at a time, in the order the results arrive.
-- It sends each result once. When a result has landed, it does not send a result with that nonce or a lower nonce again, from any feed. If a send fails, it sends the result again when a feed gives it again.
+- It sends each result once. When a result has landed, it does not send a result with that nonce or a lower nonce again, from any feed. If a send fails, it sends the result again every `RELAYER_RETRY_MS`, and also when a feed gives it again.
 - It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
 - Before it sends, viem estimates the gas. A result that the chain would refuse fails there, and costs no gas.
 

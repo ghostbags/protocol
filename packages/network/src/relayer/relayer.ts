@@ -39,6 +39,7 @@ export type ReceiveOutcome =
 
 export type Relayer = {
   readonly receive: (result: PendingResult) => Promise<ReceiveOutcome>;
+  readonly retry: () => Promise<ReceiveOutcome | undefined>;
   readonly sent: () => number;
   readonly lastLandedNonce: () => bigint | undefined;
 };
@@ -53,6 +54,7 @@ const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toL
 export const createRelayer = (deps: RelayerDeps): Relayer => {
   const exclusive = oneAtATime();
   let lastLanded: bigint | undefined;
+  let retrying: PendingResult | undefined;
   let sent = 0;
 
   const skipReason = (result: PendingResult): SkipReason | undefined => {
@@ -68,6 +70,18 @@ export const createRelayer = (deps: RelayerDeps): Relayer => {
     return { status: "sent", nonce: result.fields.nonce, txHash };
   };
 
+  const fail = (result: PendingResult, error: Readonly<SendError>): ReceiveOutcome => {
+    if (error._tag !== "NoPoolFunctionError") {
+      retrying = result;
+    }
+    return {
+      status: "failed",
+      nonce: result.fields.nonce,
+      reason: error._tag,
+      message: error.message,
+    };
+  };
+
   const sendOnce = async (result: PendingResult): Promise<ReceiveOutcome> => {
     const reason = skipReason(result);
     if (reason !== undefined) {
@@ -75,17 +89,31 @@ export const createRelayer = (deps: RelayerDeps): Relayer => {
     }
     return (await deps.send(result)).match({
       ok: ({ txHash }): ReceiveOutcome => land(result, txHash),
-      err: (error): ReceiveOutcome => ({
-        status: "failed",
-        nonce: result.fields.nonce,
-        reason: error._tag,
-        message: error.message,
-      }),
+      err: (error): ReceiveOutcome => fail(result, error),
     });
   };
 
+  const dropLanded = (): void => {
+    if (retrying !== undefined && skipReason(retrying) !== undefined) {
+      retrying = undefined;
+    }
+  };
+
+  const sendThenTrack = async (result: PendingResult): Promise<ReceiveOutcome> => {
+    const outcome = await sendOnce(result);
+    dropLanded();
+    return outcome;
+  };
+
+  const retryFailed = (): Promise<ReceiveOutcome | undefined> => {
+    const result = retrying;
+    retrying = undefined;
+    return result === undefined ? Promise.resolve(undefined) : sendThenTrack(result);
+  };
+
   return {
-    receive: (result) => exclusive(() => sendOnce(result)),
+    receive: (result) => exclusive(() => sendThenTrack(result)),
+    retry: () => exclusive(retryFailed),
     sent: () => sent,
     lastLandedNonce: () => lastLanded,
   };
