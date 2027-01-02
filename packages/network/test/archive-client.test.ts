@@ -2,16 +2,18 @@ import type { SignedResultFields } from "@ghostbags/crypto";
 import { Hono } from "hono";
 import type { Hex } from "viem";
 import { keccak256 } from "viem";
-import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   archiveSignedProofs,
+  encodePendingResult,
   fileUploadQueue,
   loadCryptoLibrary,
   memoryUploadQueue,
   readArchiveUrl,
   serveApp,
+  toPendingResult,
   transactRequest,
 } from "../src/index.ts";
 import type {
@@ -130,6 +132,62 @@ const archiveOnce = (
     }
   });
 
+const nothing = (): void => undefined;
+
+type GatedQueue = UploadQueue & { readonly open: () => void };
+
+const gatedQueue = (): GatedQueue => {
+  const inner = memoryUploadQueue();
+  let open = nothing;
+  const gate = new Promise<void>((done) => {
+    open = done;
+  });
+  return {
+    ...inner,
+    add: async (queued) => {
+      await gate;
+      return inner.add(queued);
+    },
+    open: () => {
+      open();
+    },
+  };
+};
+
+const NEVER = new Promise<void>(() => {});
+
+const waitingArchiver = (
+  url: string,
+  queue: UploadQueue,
+  onOutcome: (outcome: ArchiveOutcome) => void,
+): Archiver =>
+  archiveSignedProofs({
+    url,
+    committee: TEST_COMMITTEE,
+    attempts: 3,
+    retryMs: 1,
+    timeoutMs: 2000,
+    sleep: () => NEVER,
+    onOutcome,
+    queue,
+  });
+
+const settled = (start: () => Promise<void>) => {
+  let done = false;
+  const promise = start().then(() => {
+    done = true;
+  });
+  return { promise, done: () => done };
+};
+
+const nextTurns = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn++) {
+    await new Promise<void>((done) => {
+      setImmediate(done);
+    });
+  }
+};
+
 describe("the archive client of the Leader", () => {
   it("sends the proof with the signed result and the public keys of the signers", async () => {
     const archive = await archiveAnswering([200]);
@@ -199,6 +257,66 @@ describe("the archive client of the Leader", () => {
     expect(outcomes).toEqual([{ status: "archived", proofHash: keccak256(PROOF) }]);
     expect(archive.bodies()[0]).toMatchObject({ proof: PROOF });
     expect(await readdir(folder)).toEqual([]);
+  });
+
+  it("waits at close until the signed proof is in its queue, and then sends nothing", async () => {
+    const archive = await archiveAnswering([200]);
+    const queue = gatedQueue();
+    const outcomes: Array<ArchiveOutcome> = [];
+    const archiver = waitingArchiver(archive.url, queue, (outcome) => outcomes.push(outcome));
+
+    archiver.onSigned(verifyInput, transactResult());
+    const closed = settled(archiver.close);
+    await nextTurns();
+    const closedBeforeQueued = closed.done();
+    queue.open();
+    await closed.promise;
+    await nextTurns();
+
+    expect(closedBeforeQueued).toBe(false);
+    expect((await queue.list()).unwrap().map((queued) => queued.proofHash)).toEqual([
+      keccak256(PROOF),
+    ]);
+    expect(archive.bodies()).toHaveLength(0);
+    expect(outcomes).toMatchObject([{ status: "queued", proofHash: keccak256(PROOF) }]);
+  });
+
+  it("stops waiting to try again when it closes, and keeps the proof in its queue", async () => {
+    const archive = await archiveAnswering([503, 503, 503]);
+    const queue = memoryUploadQueue();
+    const outcomes: Array<ArchiveOutcome> = [];
+    const archiver = waitingArchiver(archive.url, queue, (outcome) => outcomes.push(outcome));
+
+    archiver.onSigned(verifyInput, transactResult());
+    await vi.waitFor(() => {
+      expect(archive.bodies()).toHaveLength(1);
+    });
+    await archiver.close();
+
+    expect(archive.bodies()).toHaveLength(1);
+    expect(outcomes).toMatchObject([{ status: "queued", proofHash: keccak256(PROOF) }]);
+    expect((await queue.list()).unwrap()).toHaveLength(1);
+  });
+
+  it("sends nothing from its queue after it closes", async () => {
+    const archive = await archiveAnswering([200]);
+    const queue = memoryUploadQueue();
+    (
+      await queue.add({
+        proofHash: keccak256(PROOF),
+        upload: {
+          proof: PROOF,
+          result: encodePendingResult(toPendingResult(TEST_COMMITTEE, transactResult())),
+        },
+      })
+    ).unwrap();
+    const archiver = waitingArchiver(archive.url, queue, nothing);
+
+    await archiver.close();
+    await archiver.retryQueued();
+
+    expect(archive.bodies()).toHaveLength(0);
+    expect((await queue.list()).unwrap()).toHaveLength(1);
   });
 
   it("does not try again when the archive refuses the proof", async () => {

@@ -206,6 +206,7 @@ export const startVerifier = (
       close: async () => {
         stopRetries();
         await service.close();
+        await archiver?.close();
       },
     });
   });

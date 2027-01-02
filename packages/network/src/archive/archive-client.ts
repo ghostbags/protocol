@@ -27,6 +27,7 @@ export type OnSigned = (request: ResultRequest, result: CommitteeResult) => void
 export type Archiver = {
   readonly onSigned: OnSigned;
   readonly retryQueued: () => Promise<void>;
+  readonly close: () => Promise<void>;
 };
 
 export type ArchiveClientDeps = {
@@ -52,6 +53,7 @@ const isRetryStatus = (status: number): boolean => status === 429 || status >= 5
 
 const putUpload = async (
   deps: ArchiveClientDeps,
+  closing: Closing,
   proofHash: Hex,
   upload: WireProofUpload,
 ): Promise<Attempt> =>
@@ -61,7 +63,7 @@ const putUpload = async (
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(upload),
-        signal: AbortSignal.timeout(deps.timeoutMs),
+        signal: AbortSignal.any([closing.signal(), AbortSignal.timeout(deps.timeoutMs)]),
       }),
     )
   ).match<Attempt>({
@@ -83,23 +85,55 @@ type Sent =
   | { readonly status: "refused"; readonly reason: string }
   | { readonly status: "unavailable"; readonly reason: string };
 
+const CLOSED_REASON = "the node closed before the archive stored the proof";
+
+const nothing = (): void => undefined;
+
+type Closing = {
+  readonly isClosed: () => boolean;
+  readonly signal: () => AbortSignal;
+  readonly pause: (ms: number) => Promise<void>;
+  readonly close: () => void;
+};
+
+const createClosing = (sleep: ArchiveClientDeps["sleep"]): Closing => {
+  const controller = new AbortController();
+  return {
+    isClosed: () => controller.signal.aborted,
+    signal: () => controller.signal,
+    pause: async (ms) => {
+      let onClose = nothing;
+      const closed = new Promise<void>((done) => {
+        onClose = done;
+      });
+      controller.signal.addEventListener("abort", onClose, { once: true });
+      await Promise.race([sleep(ms), closed]);
+      controller.signal.removeEventListener("abort", onClose);
+    },
+    close: () => {
+      controller.abort();
+    },
+  };
+};
+
 const sendUpload = async (
   deps: ArchiveClientDeps,
+  closing: Closing,
   queued: QueuedUpload,
   attempts: number,
 ): Promise<Sent> => {
   let reason = "no attempt was made";
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    const sent = await putUpload(deps, queued.proofHash, queued.upload);
+  for (let attempt = 1; attempt <= attempts && !closing.isClosed(); attempt++) {
+    const sent = await putUpload(deps, closing, queued.proofHash, queued.upload);
     if (sent.status !== "retry") {
       return sent;
     }
     reason = sent.reason;
     if (attempt < attempts) {
-      await deps.sleep(deps.retryMs * attempt);
+      await closing.pause(deps.retryMs * attempt);
     }
   }
-  return { status: "unavailable", reason };
+  return { status: "unavailable", reason: closing.isClosed() ? CLOSED_REASON : reason };
 };
 
 const settle = async (
@@ -149,10 +183,19 @@ const queuedUpload = (
 
 export const archiveSignedProofs = (deps: ArchiveClientDeps): Archiver => {
   const inFlight = new Set<Hex>();
+  const work = new Set<Promise<void>>();
+  const closing = createClosing(deps.sleep);
+
+  const track = (start: () => Promise<void>): Promise<void> => {
+    const task = start();
+    work.add(task);
+    void task.finally(() => work.delete(task));
+    return task;
+  };
 
   const upload = async (queued: QueuedUpload, kept: boolean, attempts: number) => {
     inFlight.add(queued.proofHash);
-    const sent = await sendUpload(deps, queued, attempts);
+    const sent = await sendUpload(deps, closing, queued, attempts);
     const outcome = await settle(deps, queued, kept, sent);
     inFlight.delete(queued.proofHash);
     deps.onOutcome(outcome);
@@ -163,22 +206,34 @@ export const archiveSignedProofs = (deps: ArchiveClientDeps): Archiver => {
     await upload(queued, kept.isOk(), deps.attempts);
   };
 
-  const retryQueued = async (): Promise<void> => {
+  const retryWaiting = async (): Promise<void> => {
     const listed = await deps.queue.list();
     const waiting = listed.unwrapOr([]).filter((queued) => !inFlight.has(queued.proofHash));
     for (const queued of waiting) {
+      if (closing.isClosed()) {
+        return;
+      }
       await upload(queued, true, 1);
     }
+  };
+
+  const retryQueued = (): Promise<void> =>
+    closing.isClosed() ? Promise.resolve() : track(retryWaiting);
+
+  const close = async (): Promise<void> => {
+    closing.close();
+    await Promise.all(work);
   };
 
   return {
     onSigned: (request, result) => {
       const queued = queuedUpload(deps, request, result);
-      if (queued !== undefined) {
-        void archiveNew(queued);
+      if (queued !== undefined && !closing.isClosed()) {
+        void track(() => archiveNew(queued));
       }
     },
     retryQueued,
+    close,
   };
 };
 

@@ -2,8 +2,15 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { bytesToHex, keccak256 } from "viem";
-import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { decodePendingResult, loadCryptoLibrary, startRole } from "../src/index.ts";
+import { Hono } from "hono";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import {
+  ARCHIVE_RETRY_MS,
+  decodePendingResult,
+  loadCryptoLibrary,
+  serveApp,
+  startRole,
+} from "../src/index.ts";
 import type { RunningService, VerifyRequest } from "../src/index.ts";
 import { committeeEnvValue } from "./committee-keys.ts";
 import { stopped } from "./committee-nodes.ts";
@@ -73,6 +80,22 @@ const servedCopy = async (url: string, copy: number, attempts = 50): Promise<Uin
   return expect.fail(`Copy ${copy} never served the proof.`);
 };
 
+type DownArchive = { readonly url: string; readonly puts: () => number };
+
+const archiveThatIsDown = async (): Promise<DownArchive> => {
+  let puts = 0;
+  const app = new Hono().put("/proof/:proofHash", (c) => {
+    puts += 1;
+    return c.json({}, 503);
+  });
+  const served = await serveApp(app, { hostname: "127.0.0.1", port: 0 });
+  if (served.isErr()) {
+    return expect.fail(served.error.message);
+  }
+  running.push(served.value);
+  return { url: `http://127.0.0.1:${served.value.port}`, puts: () => puts };
+};
+
 describe("a Leader with an archive", () => {
   it("stores each signed proof in both archive copies, under the proof hash that it signed", async () => {
     const archiveUrl = await startArchive();
@@ -91,6 +114,24 @@ describe("a Leader with an archive", () => {
       expect(bytesToHex(proof)).toBe(send(0).proof);
       expect(keccak256(proof)).toBe(proofHash);
     }
+  }, 60_000);
+
+  it("sends nothing to the archive after the Leader closes", async () => {
+    const archive = await archiveThatIsDown();
+    const committee = await startVerifyCommittee(fakeTransactChain(sends), {
+      VERIFIER_ARCHIVE_URL: archive.url,
+    });
+
+    const reply = await postVerify(committee.urls[0], send(0));
+    await vi.waitFor(() => {
+      expect(archive.puts()).toBeGreaterThan(0);
+    });
+    await stopNodes();
+    const putsAtClose = archive.puts();
+    await sleep(ARCHIVE_RETRY_MS * 1.5);
+
+    expect(reply.status).toBe(200);
+    expect(archive.puts()).toBe(putsAtClose);
   }, 60_000);
 
   it("still signs a proof when the archive does not answer", async () => {
