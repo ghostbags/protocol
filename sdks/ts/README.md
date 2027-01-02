@@ -4,7 +4,7 @@ The TypeScript SDK for Ghost Bags: post-quantum privacy for stablecoins on X Lay
 
 The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. It is ESM with types, and it runs in browsers and in Node.js.
 
-> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). They contain the client, the transports, the chains, the App key and the App registration. The other actions come in later versions. The API can change in each `0.0.x` version.
+> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). They contain the client, the transports, the chains, the **Bag** helpers, the App key and the App registration. The other actions come in later versions. The API can change in each `0.0.x` version.
 
 ## Install
 
@@ -16,11 +16,11 @@ npm install --save-exact @ghostbags/sdk
 
 ## Entry points
 
-| Import                   | Contents                                                                                                                                     |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ghostbags/sdk`         | `createGhostClient`, the transports `http`, `custom` and `fallback`, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
-| `@ghostbags/sdk/actions` | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                      |
-| `@ghostbags/sdk/chains`  | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                        |
+| Import                   | Contents                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ghostbags/sdk`         | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
+| `@ghostbags/sdk/actions` | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                       |
+| `@ghostbags/sdk/chains`  | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                         |
 
 Each action is a separate export. A bundler removes the actions that your app does not import.
 
@@ -46,6 +46,40 @@ const withMethods = client.extend(ghostActions);
 - `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
 - `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
+
+## Bag
+
+A **Bag** comes from one **Bag seed**: 32 random bytes on the device. The seed never comes from a wallet signature. The 24-word backup restores the whole **Bag**.
+
+```ts
+import {
+  bagSeedToMnemonic,
+  createBagSeed,
+  loadBagSeed,
+  loadCrypto,
+  mnemonicToBagSeed,
+  openBag,
+  saveBagSeed,
+} from "@ghostbags/sdk";
+
+await loadCrypto();
+
+const seed = createBagSeed();
+const words = bagSeedToMnemonic(seed);
+await saveBagSeed({ storage: window.localStorage, seed, password });
+
+const bag = openBag(await loadBagSeed({ storage: window.localStorage, password }));
+const restored = openBag(mnemonicToBagSeed(words));
+```
+
+- `loadCrypto()` loads the `@orbinum/crypto` WASM module one time. Call it before `openBag`. In a browser, the bundler serves the `.wasm` file. In Node.js, pass the bytes: `loadCrypto({ wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) })`.
+- `createBagSeed()` takes 32 bytes from `crypto.getRandomValues`. Pass `randomBytes` to use another secure source.
+- `bagSeedToMnemonic(seed)` gives the 24 BIP-39 English words. `mnemonicToBagSeed(words)` gives the seed back. It accepts capital letters and extra spaces, and it throws an `InvalidMnemonicError` with `reason` (`word-count`, `unknown-word` or `checksum`) and `position` for an unknown word.
+- `openBag(seed)` is pure. It returns the **Bag** as frozen, readonly data with no methods: `account` (0), `owner`, `keyBundle`, `seed`, `spendingKey` and `selfChannel`. The last 3 are secrets, so they are not enumerable: `console.log(bag)` and `JSON.stringify(bag)` do not show them, and a spread (`{ ...bag }`) does not copy them. Pass the **Bag** itself to the SDK.
+- `saveBagSeed` and `loadBagSeed` keep the seed encrypted with the user's password: Argon2id (64 MiB, 3 passes, 4 lanes) and XChaCha20-Poly1305. Each call takes about 0.8 seconds in Node.js on a server CPU, and can take longer on a phone. The SDK does no I/O itself. `storage` is any object with `getItem(key)` and `setItem(key, value)`, sync or async, for example `window.localStorage` or a file in Node.js. The default key is `ghostbags.bag-seed`. Pass `key` to keep more than one seed.
+- `saveBagSeed` does not replace a stored seed: it throws a `BagSeedExistsError`. Pass `overwrite: true` only when the user has the 24-word backup of the old seed.
+- `loadBagSeed` throws a `WrongPasswordError` for a wrong password or a changed record, `BagSeedNotFoundError` when no seed is stored, and `InvalidEncryptedBagSeedError` when the stored text is not a seed record.
+- The SDK never logs the seed, the words or the password, and no error holds them.
 
 ## Amounts
 
@@ -125,7 +159,7 @@ try {
 
 ## Dependencies
 
-The package depends on [`viem`](https://viem.sh/), [`better-result`](https://github.com/dmmulroy/better-result), [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) and [`@orbinum/crypto`](https://github.com/orbinum/crypto), each at an exact version.
+The package depends on [`viem`](https://viem.sh/), [`better-result`](https://github.com/dmmulroy/better-result), [`@orbinum/crypto`](https://github.com/orbinum/crypto), [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers), [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) and [`@scure/bip39`](https://github.com/paulmillr/scure-bip39), each at an exact version.
 
 ## Source
 

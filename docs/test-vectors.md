@@ -89,6 +89,47 @@ The key with number `n` is made in 2 steps:
 
 The TypeScript test checks each seed against the HKDF of Node.js, and each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`).
 
+## Suite `bag-seeds`
+
+**Bag seeds**, their 24-word backup, the keys that `openBag` gives, and the encrypted seed store. An SDK in another language must give the same words and keys, and must decrypt `encrypted` with `password`.
+
+- A **Bag seed** is 32 random bytes. It is the `@orbinum/crypto` wallet root. A **Bag** uses account 0 of that root.
+- The backup is the BIP-39 English mnemonic of the 32 bytes as entropy (24 words). The words encode the seed itself. There is no BIP-39 passphrase and no PBKDF2 step.
+- The encrypted seed store is one JSON record:
+  1. `key = Argon2id(password = UTF-8(NFKC(password)), salt, m = memoryKiB, t = iterations, p = parallelism, version = 0x13, length = 32)` (RFC 9106). The default costs are the RFC 9106 second recommended option: 64 MiB, 3 passes, 4 lanes.
+  2. `ciphertext = XChaCha20-Poly1305(key, nonce, associated data = UTF-8("ghostbags-encrypted-bag-seed/1")).encrypt(seed)`: 32 bytes of seed and a 16-byte tag.
+  3. The salt (16 bytes) and the nonce (24 bytes) are new random bytes for each encryption. The vectors use fixed values, so the output is stable.
+
+| Field           | Bytes | Value                                                                                          |
+| --------------- | ----- | ---------------------------------------------------------------------------------------------- |
+| `name`          |       | A unique sentence                                                                              |
+| `seed`          | 32    | The **Bag seed**. It is a public test seed. Never use it for real funds.                       |
+| `mnemonic`      |       | The 24 words, with one space between words                                                     |
+| `account`       |       | `0`, the `@orbinum/crypto` account of the **Bag**                                              |
+| `spendingKey`   | 48    | `spendingKey(seed, 0)`: 96 hex characters, no `0x` (the library form)                          |
+| `owner`         | 48    | `owner(spendingKey)`: 96 hex characters, no `0x`                                               |
+| `selfChannel`   | 32    | `selfChannel(seed, 0)`: 64 hex characters, no `0x`                                             |
+| `keyBundle`     | 1265  | The **Key bundle** of `accountAddress(seed, 0)`                                                |
+| `password`      |       | The password, as the user types it                                                             |
+| `passwordBytes` | any   | The Argon2id password input: UTF-8 of the NFKC form of `password`                              |
+| `encrypted`     |       | The encrypted seed store record: `format`, `version`, `kdf`, `cipher` and `ciphertext` (below) |
+
+| `encrypted` field | Value                                           |
+| ----------------- | ----------------------------------------------- |
+| `format`          | `ghostbags-encrypted-bag-seed`                  |
+| `version`         | `1`                                             |
+| `kdf.name`        | `argon2id`                                      |
+| `kdf.version`     | `19` (Argon2 version `0x13`)                    |
+| `kdf.memoryKiB`   | Memory in KiB, from `8 × parallelism` to 262144 |
+| `kdf.iterations`  | Passes, from 1 to 16                            |
+| `kdf.parallelism` | Lanes, from 1 to 16                             |
+| `kdf.salt`        | 16 bytes                                        |
+| `cipher.name`     | `xchacha20-poly1305`                            |
+| `cipher.nonce`    | 24 bytes                                        |
+| `ciphertext`      | 48 bytes: the encrypted seed and the tag        |
+
+The TypeScript test checks the first backup against the BIP-39 reference vectors, each key against `@orbinum/crypto`, and each record with the Argon2id of Node.js and XChaCha20-Poly1305. The second case uses the seed of the `app-keys` suite and a password in decomposed Unicode form.
+
 ## Suite `result-digests`
 
 Signed result digests and proof chain domains. [`interfaces.md`](interfaces.md) gives the formats.

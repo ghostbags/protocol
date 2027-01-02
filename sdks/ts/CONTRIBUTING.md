@@ -4,23 +4,24 @@ Read the SDK rules in the repository README first. This file tells you where the
 
 ## Layout
 
-| Path                           | Contents                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `src/index.ts`                 | The `@ghostbags/sdk` entry point: the client, the transports, the errors and their types          |
-| `src/actions/index.ts`         | The `@ghostbags/sdk/actions` entry point                                                          |
-| `src/actions/<action-name>.ts` | One action, for example `src/actions/prepare-send.ts`                                             |
-| `src/actions/ghost-actions.ts` | `ghostActions`, which `client.extend(ghostActions)` uses to add every action as a method          |
-| `src/chains/index.ts`          | The `@ghostbags/sdk/chains` entry point                                                           |
-| `src/chains/<chain-name>.ts`   | One chain, with its RPC URL, explorer and contract addresses                                      |
-| `src/amounts/`                 | `parseAmount` and `formatAmount`, which convert decimal text and base units                       |
-| `src/client/`                  | `createGhostClient` and the client types                                                          |
-| `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                                  |
-| `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                        |
-| `src/errors/registry.ts`       | Every Ghost Bags error class. `isGhostBagsError` accepts only the classes in this list            |
-| `src/shell/`                   | Code that reads the clock, randomness or globals. `throw-on-error.ts` is the only `throw`         |
-| `test/`                        | Tests of the source (`vp run test`)                                                               |
-| `package-test/`                | Tests of the packed tarball (`vp run test:package`). See `docs/publishing.md`                     |
-| `chain-test/`                  | Tests against a local anvil node with the contracts and the precompile stub (`vp run test:chain`) |
+| Path                           | Contents                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`                 | The `@ghostbags/sdk` entry point: the client, the transports, the errors and their types                    |
+| `src/actions/index.ts`         | The `@ghostbags/sdk/actions` entry point                                                                    |
+| `src/actions/<action-name>.ts` | One action, for example `src/actions/prepare-send.ts`                                                       |
+| `src/actions/ghost-actions.ts` | `ghostActions`, which `client.extend(ghostActions)` uses to add every action as a method                    |
+| `src/chains/index.ts`          | The `@ghostbags/sdk/chains` entry point                                                                     |
+| `src/chains/<chain-name>.ts`   | One chain, with its RPC URL, explorer and contract addresses                                                |
+| `src/amounts/`                 | `parseAmount` and `formatAmount`, which convert decimal text and base units                                 |
+| `src/bag/<helper-name>.ts`     | One pure Bag helper, for example `src/bag/open-bag.ts`, and the seed storage adapter type                   |
+| `src/client/`                  | `createGhostClient` and the client types                                                                    |
+| `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                                            |
+| `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                                  |
+| `src/errors/registry.ts`       | Every Ghost Bags error class. `isGhostBagsError` accepts only the classes in this list                      |
+| `src/shell/`                   | Code that reads the clock, randomness or globals, and `loadCrypto`. `throw-on-error.ts` is the only `throw` |
+| `test/`                        | Tests of the source (`vp run test`)                                                                         |
+| `package-test/`                | Tests of the packed tarball (`vp run test:package`). See `docs/publishing.md`                               |
+| `chain-test/`                  | Tests against a local anvil node with the contracts and the precompile stub (`vp run test:chain`)           |
 
 ## Add an action
 
@@ -33,6 +34,12 @@ Read the SDK rules in the repository README first. This file tells you where the
 
 1. Make `src/errors/<error-name>.ts` with one `class <Name>Error extends TaggedError("<Name>Error")<{ ... }> {}`.
 2. Add it to `src/errors/registry.ts` and export it from `src/index.ts`, each in alphabetical order.
+
+An error class that `@ghostbags/crypto` defines (for example `InvalidMnemonicError`) gets a file `src/errors/<error-name>.ts` with only `export { <Name>Error } from "@ghostbags/crypto";`. Add it to `src/errors/registry.ts` and `src/index.ts` like any other error.
+
+## Add a Bag helper
+
+A Bag helper takes only data and needs no client. Make `src/bag/<helper-name>.ts`, and export it from `src/index.ts`. A helper that can fail is its inner function through `throwOnErrorSync` (sync) or `throwOnError` (async), and it exports `<HelperName>ErrorType`.
 
 Put each new item on its own line in alphabetical order. Then 2 pull requests that add different items change different lines, and git can merge them.
 

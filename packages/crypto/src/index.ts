@@ -87,3 +87,47 @@ export {
   appRegistrationVectorFile,
   parseAppRegistrationVectors,
 } from "./vectors/app-registrations.ts";
+export {
+  bagSeedToMnemonic,
+  InvalidMnemonicError,
+  type InvalidMnemonicReason,
+  MNEMONIC_WORD_COUNT,
+  mnemonicToBagSeed,
+} from "./bag/mnemonic.ts";
+export { createBagSeed, type RandomBytes } from "./bag/bag-seed.ts";
+export {
+  ARGON2_VERSION,
+  DEFAULT_SEED_STORE_KDF,
+  decryptBagSeed,
+  type DecryptBagSeedError,
+  type DecryptBagSeedParameters,
+  ENCRYPTED_BAG_SEED_FORMAT,
+  ENCRYPTED_BAG_SEED_VERSION,
+  type EncryptBagSeedError,
+  type EncryptBagSeedParameters,
+  type EncryptedBagSeed,
+  encryptBagSeed,
+  formatEncryptedBagSeed,
+  InvalidEncryptedBagSeedError,
+  InvalidPasswordError,
+  InvalidSeedStoreKdfError,
+  parseEncryptedBagSeed,
+  type SeedStoreKdfCost,
+  WrongPasswordError,
+} from "./bag/seed-store.ts";
+export {
+  type Bag,
+  BAG_ACCOUNT,
+  BAG_SECRET_FIELDS,
+  CryptoNotLoadedError,
+  openBag,
+  type OpenBagError,
+} from "./bag/open-bag.ts";
+export {
+  BAG_SEED_CASES,
+  BAG_SEEDS_SUITE,
+  type BagSeedCase,
+  type BagSeedVector,
+  bagSeedVectorFile,
+  parseBagSeedVectors,
+} from "./vectors/bag-seeds.ts";

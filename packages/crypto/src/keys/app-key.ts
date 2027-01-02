@@ -37,7 +37,7 @@ const ML_DSA_65_SEED_LENGTH = 32;
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-const checkBagSeed = (bagSeed: Uint8Array): Result<Uint8Array, InvalidBagSeedError> =>
+export const checkBagSeed = (bagSeed: Uint8Array): Result<Uint8Array, InvalidBagSeedError> =>
   bagSeed.length === BAG_SEED_LENGTH
     ? Result.ok(bagSeed)
     : Result.err(

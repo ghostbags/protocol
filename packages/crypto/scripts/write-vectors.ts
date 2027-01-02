@@ -1,4 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { initSync } from "@orbinum/crypto";
 import {
   APP_KEY_CASES,
   APP_KEYS_SUITE,
@@ -6,6 +8,9 @@ import {
   APP_REGISTRATIONS_SUITE,
   appKeyVectorFile,
   appRegistrationVectorFile,
+  BAG_SEED_CASES,
+  BAG_SEEDS_SUITE,
+  bagSeedVectorFile,
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
@@ -20,6 +25,9 @@ import {
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
 
+const require = createRequire(import.meta.url);
+initSync({ module: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) });
+
 const files = [
   {
     name: `${APP_KEYS_SUITE}.json`,
@@ -28,6 +36,10 @@ const files = [
   {
     name: `${APP_REGISTRATIONS_SUITE}.json`,
     text: formatVectorFile(appRegistrationVectorFile(APP_REGISTRATION_CASES)),
+  },
+  {
+    name: `${BAG_SEEDS_SUITE}.json`,
+    text: formatVectorFile(await bagSeedVectorFile(BAG_SEED_CASES)),
   },
   {
     name: `${COMMITTEE_SIGNATURES_SUITE}.json`,
