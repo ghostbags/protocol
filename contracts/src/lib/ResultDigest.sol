@@ -12,8 +12,8 @@ library ResultDigest {
 
     error InvalidRootLength(uint256 length);
 
-    function domain(uint256 chainId, address pool) internal pure returns (bytes32) {
-        return keccak256(abi.encodePacked(TAG, chainId, pool));
+    function domain(uint256 chainId, address verifyingContract) internal pure returns (bytes32) {
+        return keccak256(abi.encodePacked(TAG, chainId, verifyingContract));
     }
 
     function digest(
