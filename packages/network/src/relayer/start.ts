@@ -6,7 +6,7 @@ import type { Env, EnvError } from "../shared/env.ts";
 import type { ResultCall } from "./calls.ts";
 import { poolCall } from "./calls.ts";
 import { loadRelayerConfig } from "./config.ts";
-import { subscribePending } from "./feed-client.ts";
+import { DEFAULT_FEED_IDLE_MS, subscribePending } from "./feed-client.ts";
 import { chainSender } from "./send.ts";
 import type { RelayerStatus } from "./health.ts";
 import { relayerHealthRoutes } from "./health.ts";
@@ -20,6 +20,7 @@ export type RelayerSettings = {
   readonly feedUrls: FeedUrls;
   readonly pool: Address;
   readonly retryMs: number;
+  readonly idleMs?: number;
   readonly http: ListenConfig;
 };
 
@@ -42,6 +43,7 @@ export const runRelayer = (
       subscribePending({
         url,
         retryMs: settings.retryMs,
+        idleMs: settings.idleMs ?? DEFAULT_FEED_IDLE_MS,
         onResult: (result) => {
           void relayer.receive(result).then(onOutcome);
         },

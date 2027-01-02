@@ -184,6 +184,7 @@ export {
   type SkipReason,
 } from "./relayer/relayer.ts";
 export {
+  DEFAULT_FEED_IDLE_MS,
   type FeedSubscription,
   type FeedSubscriptionDeps,
   pendingFeedUrl,

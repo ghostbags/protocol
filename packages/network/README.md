@@ -203,6 +203,7 @@ For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the ad
 The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed result to the chain at once. When a send fails, the relayer sends the result again every `RELAYER_RETRY_MS`, until a send succeeds or a result with the same or a higher nonce lands. It does not wait for a new copy from a feed. It pays the gas with its own key. It needs no **Committee** key, because the feed gives the public keys with the signatures.
 
 - It reads both feeds at the same time. If one feed is down, or stops, it gets the results from the other one, and it connects again every `RELAYER_RETRY_MS`.
+- A node sends a keep-alive line on the feed every 15 seconds. When a feed sends nothing for `RELAYER_FEED_IDLE_MS` (45 seconds by default), the relayer closes that connection and connects again. So a connection that is open on the relayer side only (for example after a network failure) does not show as connected for long.
 - It sends one transaction at a time, in the order the results arrive.
 - It sends each result once. When a result has landed, it does not send a result with that nonce or a lower nonce again, from any feed. If a send fails, it sends the result again every `RELAYER_RETRY_MS`, and also when a feed gives it again.
 - It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
@@ -218,6 +219,7 @@ Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` m
 | `RELAYER_FEED_URLS`     | yes        | The base URLs (`http` or `https`) of 2 **Verifier nodes**, split by a comma. The relayer reads `/pending` on each                                  |
 | `RELAYER_POOL_ADDRESS`  | yes        | The address of the **Pool** contract                                                                                                               |
 | `RELAYER_RETRY_MS`      | no         | How long the relayer waits before it connects to a feed again, in milliseconds, from 1 to 60000. The default is `1000`                             |
+| `RELAYER_FEED_IDLE_MS`  | no         | How long a feed can send nothing before the relayer connects again, in milliseconds, from 1000 to 600000. The default is `45000`                   |
 | `RPC_URL`               | yes        | The `http` or `https` RPC URL of the chain                                                                                                         |
 | `PORT`                  | yes        | The TCP port of the health route. `0` takes a free port                                                                                            |
 | `RELAYER_KEY_LOCK_FILE` | image only | The lock file of the relayer key. The container image locks it before it starts the relayer. See [Relayer in a container](#relayer-in-a-container) |

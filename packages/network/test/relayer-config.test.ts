@@ -27,6 +27,7 @@ describe("loadRelayerConfig", () => {
     expect(config.value.pool.toLowerCase()).toBe("0x00000000000000000000000000000000000000aa");
     expect(config.value.rpcUrl).toBe("http://127.0.0.1:2");
     expect(config.value.retryMs).toBe(1000);
+    expect(config.value.idleMs).toBe(45_000);
     expect(config.value.http).toEqual({ hostname: "127.0.0.1", port: 0 });
     return undefined;
   });
@@ -34,6 +35,11 @@ describe("loadRelayerConfig", () => {
   it("reads the retry time", () => {
     const config = loadRelayerConfig(relayerEnv({ RELAYER_RETRY_MS: "250" }));
     expect(config.isOk() && config.value.retryMs).toBe(250);
+  });
+
+  it("reads the feed idle time", () => {
+    const config = loadRelayerConfig(relayerEnv({ RELAYER_FEED_IDLE_MS: "2000" }));
+    expect(config.isOk() && config.value.idleMs).toBe(2000);
   });
 
   it.each([
@@ -53,6 +59,7 @@ describe("loadRelayerConfig", () => {
     [RELAYER_ENV.feedUrls, "http://127.0.0.1:1,ftp://node-2.example"],
     [RELAYER_ENV.pool, "0x1234"],
     [RELAYER_ENV.retryMs, "0"],
+    [RELAYER_ENV.idleMs, "999"],
   ])("refuses a bad %s", (variable, value) => {
     const config = loadRelayerConfig(relayerEnv({ [variable]: value }));
     expect(config.isErr() && config.error).toMatchObject({ _tag: "EnvVarInvalidError", variable });

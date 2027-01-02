@@ -6,10 +6,12 @@ import type { SseEvent } from "../shared/sse.ts";
 import { EMPTY_SSE_BUFFER, readSseEvents } from "../shared/sse.ts";
 
 export const PENDING_FEED_PATH = "/pending";
+export const DEFAULT_FEED_IDLE_MS = 45_000;
 
 export type FeedSubscriptionDeps = {
   readonly url: string;
   readonly retryMs: number;
+  readonly idleMs: number;
   readonly onResult: (result: PendingResult) => void;
 };
 
@@ -34,7 +36,10 @@ type ChunkReader = {
   readonly read: () => Promise<Chunk>;
 };
 
-const openStream = async (fetchFeed: () => Promise<Response>): Promise<ChunkReader | undefined> => {
+const openStream = async (
+  fetchFeed: () => Promise<Response>,
+  onChunk: () => void,
+): Promise<ChunkReader | undefined> => {
   const response = await fetchFeed();
   const { body } = response;
   if (response.status !== 200 || body === null) {
@@ -46,6 +51,7 @@ const openStream = async (fetchFeed: () => Promise<Response>): Promise<ChunkRead
   return {
     read: async () => {
       const chunk = await reader.read();
+      onChunk();
       return chunk.done
         ? { done: true, text: "" }
         : { done: false, text: decoder.decode(chunk.value, { stream: true }) };
@@ -83,17 +89,28 @@ export const subscribePending = (deps: FeedSubscriptionDeps): FeedSubscription =
   };
 
   const readOnce = async (): Promise<void> => {
-    const reader = await openStream(() =>
-      fetch(pendingFeedUrl(deps.url), {
-        headers: { accept: "text/event-stream" },
-        signal: controller.signal,
-      }),
-    );
-    if (reader === undefined) {
-      return;
-    }
-    connected = true;
-    await readUntilEnd(reader, onEvent);
+    const connection = new AbortController();
+    let idle = setTimeout(() => connection.abort(), deps.idleMs);
+    const onChunk = (): void => {
+      clearTimeout(idle);
+      idle = setTimeout(() => connection.abort(), deps.idleMs);
+    };
+    const readFeed = async (): Promise<void> => {
+      const reader = await openStream(
+        () =>
+          fetch(pendingFeedUrl(deps.url), {
+            headers: { accept: "text/event-stream" },
+            signal: AbortSignal.any([controller.signal, connection.signal]),
+          }),
+        onChunk,
+      );
+      if (reader === undefined) {
+        return;
+      }
+      connected = true;
+      await readUntilEnd(reader, onEvent);
+    };
+    await readFeed().finally(() => clearTimeout(idle));
   };
 
   const run = async (): Promise<void> => {
