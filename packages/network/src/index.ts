@@ -33,11 +33,11 @@ export {
   type SignResultError,
   StaleNonceError,
 } from "./verifier/signer.ts";
-export { createVerifierApp, type VerifierAppDeps } from "./verifier/app.ts";
+export { createVerifierApp, type VerifierAppDeps, type VerifyAppDeps } from "./verifier/app.ts";
 export { type VerifierHealth } from "./verifier/health.ts";
 export { type ErrorBody } from "./shared/http.ts";
 export { ListenError, type RunningService } from "./shared/http.ts";
-export { startVerifier, type VerifierStartError } from "./verifier/start.ts";
+export { startVerifier, type VerifierOptions, type VerifierStartError } from "./verifier/start.ts";
 export {
   type BuildResult,
   buildNoResults,
@@ -451,3 +451,61 @@ export {
   VerifyRequestFormatError,
   verifyTransact,
 } from "./verifier/transact.ts";
+export {
+  addNotes,
+  decodeNotesPage,
+  emptyHistory,
+  type IndexedNote,
+  indexerNotes,
+  type NoteHistory,
+  type NotesPage,
+  type NotesSource,
+  type OnChainPool,
+  POOL_SETTINGS_ABI,
+  type PoolChainDeps,
+  type PoolReads,
+  poolReads,
+  poolTransactChain,
+  RECENT_ROOTS,
+  syncHistory,
+  TRANSACT_POOL_ABI,
+} from "./verifier/pool-chain.ts";
+export {
+  createProofStatuses,
+  MAX_PROOF_STATUSES,
+  type ProofStatus,
+  type ProofStatuses,
+  type Refusal,
+} from "./verifier/proof-status.ts";
+export {
+  DEFAULT_MAX_PROOF_BYTES,
+  DEFAULT_NETWORK_FEE,
+  DEFAULT_RATE_LIMIT,
+  DEFAULT_RATE_WINDOW_MS,
+  DEFAULT_VERIFY_WAIT_MS,
+  loadVerifyConfig,
+  type TransactPool,
+  type VerifyConfig,
+  VERIFY_ENV,
+} from "./verifier/verify-config.ts";
+export {
+  checkRefusal,
+  FORWARD_SIGNATURE_HEADER,
+  FORWARD_TAG,
+  FORWARDED_BY_HEADER,
+  forwardMessage,
+  maxVerifyBodyBytes,
+  STATUS_PATH,
+  submitRefusal,
+  VERIFY_PATH,
+  type VerifyRouteDeps,
+  verifyRoutes,
+  type WireProofStatus,
+  wireProofStatus,
+} from "./verifier/verify-route.ts";
+export {
+  createRateLimiter,
+  type RateDecision,
+  type RateLimiter,
+  type RateLimitSettings,
+} from "./shared/rate-limit.ts";
