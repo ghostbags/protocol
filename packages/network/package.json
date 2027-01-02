@@ -20,7 +20,6 @@
   "scripts": {
     "build": "vp pack",
     "test": "vp test run --project unit",
-    "test:chain": "forge build --root ../../contracts && vp test run --project chain",
     "test:storage": "vp test run --project storage"
   },
   "dependencies": {

@@ -7,6 +7,14 @@ export default defineConfig({
     },
     exports: { devExports: true },
   },
+  run: {
+    tasks: {
+      "test:chain": {
+        command: ["forge build --root ../../contracts", "vp test run --project chain"],
+        cache: false,
+      },
+    },
+  },
   test: {
     projects: [
       {
