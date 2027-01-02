@@ -94,7 +94,11 @@ const chainOf = (
   const chain = poolTransactChain({
     chainId: 1952n,
     pool: POOL,
-    chain: reads,
+    chain: {
+      ...reads,
+      quoteUnshield: () => expect.fail("This test reads no unshield fees."),
+      poolCanPay: () => expect.fail("This test checks no token transfers."),
+    },
     view,
     retries,
     retryMs: 1,

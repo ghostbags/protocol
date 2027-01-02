@@ -1,6 +1,8 @@
 import {
   appendLeaves,
   decodeTransactData,
+  decodeUnshieldData,
+  transactAction,
   emptySubtrees,
   noteTree,
   noteTreePath,
@@ -14,7 +16,13 @@ import type { Address, Hex } from "viem";
 import { bytesToHex, getAddress } from "viem";
 import { expect } from "vite-plus/test";
 import { ChainReadError } from "../src/index.ts";
-import type { PoolSnapshot, TransactChain, VerifyRequest } from "../src/index.ts";
+import type {
+  PoolSnapshot,
+  PrivateSendRequest,
+  TokenTransfer,
+  TransactChain,
+  UnshieldQuote,
+} from "../src/index.ts";
 
 export const SEND_CHAIN_ID = 1952n;
 export const SEND_POOL: Address = getAddress("0x5eed00000000000000000000000000000000a001");
@@ -40,7 +48,7 @@ export type PrivateSends = {
   readonly tree: NoteTree;
   readonly leaves: ReadonlyArray<Hex>;
   readonly root: Hex;
-  readonly requests: ReadonlyArray<VerifyRequest>;
+  readonly requests: ReadonlyArray<PrivateSendRequest>;
 };
 
 const prefixed = (value: string): Hex => `0x${value}`;
@@ -49,7 +57,12 @@ export type SendChain = { readonly chainId: bigint; readonly pool: Address };
 
 const TEST_CHAIN: SendChain = { chainId: SEND_CHAIN_ID, pool: SEND_POOL };
 
-const sendFrom = (tree: NoteTree, leaf: number, fee: bigint, chain: SendChain): VerifyRequest => {
+const sendFrom = (
+  tree: NoteTree,
+  leaf: number,
+  fee: bigint,
+  chain: SendChain,
+): PrivateSendRequest => {
   const sk = spendingKey(SENDER_SEED, 0);
   const sender = owner(sk);
   const receiver = owner(spendingKey(RECEIVER_SEED, 0));
@@ -116,6 +129,46 @@ export type FakeTransactChain = {
   readonly spend: (nullifier: Hex) => void;
   readonly land: (fields: SignedResultFields) => void;
   readonly breakReads: (broken: boolean) => void;
+  readonly setAppFee: (appId: bigint, feeBps: number) => void;
+  readonly refuseTransfersTo: (to: Address) => void;
+  readonly transfersChecked: () => ReadonlyArray<TokenTransfer>;
+};
+
+export const PROTOCOL_FEE_BPS = 10;
+export const PROTOCOL_FEE_RECIPIENT: Address = getAddress(
+  "0x00000000000000000000000000000000000fee01",
+);
+export const APP_FEE_RECIPIENT: Address = getAddress("0x00000000000000000000000000000000000fee02");
+const NO_ADDRESS: Address = getAddress("0x0000000000000000000000000000000000000000");
+
+const feeOf = (amount: bigint, bps: number): bigint => (amount * BigInt(bps)) / 10_000n;
+
+const quoteOf = (amount: bigint, appFeeBps: number): UnshieldQuote => {
+  const protocolFee = feeOf(amount, PROTOCOL_FEE_BPS);
+  const appFee = feeOf(amount, appFeeBps);
+  return {
+    protocolFeeBps: PROTOCOL_FEE_BPS,
+    appFeeBps,
+    protocolFee,
+    appFee,
+    netAmount: amount - protocolFee - appFee,
+    protocolFeeRecipient: PROTOCOL_FEE_RECIPIENT,
+    appFeeRecipient: appFeeBps === 0 ? NO_ADDRESS : APP_FEE_RECIPIENT,
+  };
+};
+
+const landedNotes = (
+  publicData: Hex,
+): { readonly nullifiers: ReadonlyArray<Hex>; readonly commitments: ReadonlyArray<Hex> } => {
+  if (transactAction(publicData).unwrap() === "privateSend") {
+    const data = decodeTransactData(publicData).unwrap();
+    return { nullifiers: data.nullifiers, commitments: data.commitments };
+  }
+  const data = decodeUnshieldData(publicData).unwrap();
+  return {
+    nullifiers: [data.nullifier],
+    commitments: data.changeCommitment === "0x" ? [] : [data.changeCommitment],
+  };
 };
 
 const same = (left: Hex, right: Hex): boolean => left.toLowerCase() === right.toLowerCase();
@@ -137,6 +190,9 @@ export const fakeTransactChain = (
   };
   let spent: ReadonlyArray<Hex> = [];
   let broken = false;
+  let appFees: ReadonlyMap<bigint, number> = new Map([[1n, 20]]);
+  let refused: ReadonlyArray<Address> = [];
+  let checked: ReadonlyArray<TokenTransfer> = [];
   const chain: TransactChain = {
     chainId: SEND_CHAIN_ID,
     pool: SEND_POOL,
@@ -154,6 +210,20 @@ export const fakeTransactChain = (
       Promise.resolve(
         broken ? Result.err(unavailable()) : Result.ok(same(token, SEND_TOKEN) ? SEND_ASSET : 0),
       ),
+    quoteUnshield: (_token, amount, appId) =>
+      Promise.resolve(
+        broken
+          ? Result.err(unavailable())
+          : Result.ok(quoteOf(amount, appId === 0n ? 0 : (appFees.get(appId) ?? 0))),
+      ),
+    poolCanPay: (transfer) => {
+      checked = [...checked, transfer];
+      return Promise.resolve(
+        broken
+          ? Result.err(unavailable())
+          : Result.ok(!refused.some((address) => same(address, transfer.to))),
+      );
+    },
   };
   return {
     chain,
@@ -162,7 +232,7 @@ export const fakeTransactChain = (
       spent = [...spent, nullifier];
     },
     land: (fields) => {
-      const data = decodeTransactData(fields.publicData).unwrap();
+      const data = landedNotes(fields.publicData);
       const tree = appendLeaves(
         view.tree,
         data.commitments.map((commitment) => commitment.slice(2)),
@@ -178,5 +248,12 @@ export const fakeTransactChain = (
     breakReads: (value) => {
       broken = value;
     },
+    setAppFee: (appId, feeBps) => {
+      appFees = new Map([...appFees, [appId, feeBps]]);
+    },
+    refuseTransfersTo: (to) => {
+      refused = [...refused, to];
+    },
+    transfersChecked: () => checked,
   };
 };

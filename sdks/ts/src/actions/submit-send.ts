@@ -2,7 +2,6 @@ import type { TransferProof } from "@ghostbags/crypto";
 import { Result } from "better-result";
 import { bytesToHex, hexToBytes } from "viem";
 import type { Hash, Hex } from "viem";
-import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolAddress } from "../contracts/ghost-pool-address.ts";
 import { SendNotLandedError } from "../errors/send-not-landed-error.ts";
@@ -11,22 +10,20 @@ import type { ServiceNotConfiguredError } from "../errors/service-not-configured
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
 import { findCommittedNotes, latestBlock } from "../pool/committed-notes.ts";
-import type { CommittedNotes } from "../pool/committed-notes.ts";
-import { getProofStatus, postProof } from "../services/proof-status.ts";
-import type { ProofStatusReply } from "../services/proof-status.ts";
+import {
+  DEFAULT_PROOF_TIMEOUT_MS,
+  postUntilTaken,
+  waitForLanded,
+  waitUntilFound,
+} from "../services/proof-watch.ts";
+import type { ProofStatus, ProofWatch, WatchErrors } from "../services/proof-watch.ts";
 import { verifiersOf } from "../services/verifiers-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
-import type { ServiceTransport } from "../transports/types.ts";
 import type { SendPlan } from "./prepare-send.ts";
 import { provePrivateSendResult } from "./prove-private-send.ts";
 import type { ProvePrivateSendErrorType } from "./prove-private-send.ts";
 
-export const DEFAULT_SEND_TIMEOUT_MS = 120_000;
-export const SEND_POLL_MS = 500;
-
-export type SendStatus =
-  | { readonly status: "proving" }
-  | { readonly status: "checking" | "signed" | "landed"; readonly proofHash: Hex };
+export type SendStatus = ProofStatus;
 
 export type SubmitSendParameters = SendPlan & {
   readonly onStatus?: (status: SendStatus) => void;
@@ -48,20 +45,6 @@ export type SubmitSendErrorType =
   | ServiceNotConfiguredError
   | VerifierUnavailableError;
 
-type Waiting = "checking" | "signed" | "landed";
-
-type Watch = {
-  readonly client: GhostClientData;
-  readonly verifiers: ServiceTransport;
-  readonly pool: Address;
-  readonly proof: TransferProof;
-  readonly body: string;
-  readonly fromBlock: bigint;
-  readonly deadline: number;
-  readonly timeoutMs: number;
-  readonly onStatus: (status: SendStatus) => void;
-};
-
 const verifyBody = (plan: SendPlan, proof: TransferProof): string =>
   JSON.stringify({
     proof: bytesToHex(proof.proof),
@@ -70,110 +53,24 @@ const verifyBody = (plan: SendPlan, proof: TransferProof): string =>
     token: plan.token,
   });
 
-const rejected = (
+const sendErrors = (
   proofHash: Hex,
-  reply: Extract<ProofStatusReply, { status: "rejected" }>,
-): SendRejectedError =>
-  new SendRejectedError({
-    proofHash,
-    code: reply.code,
-    message: `The verifier nodes refused the send (${reply.code}: ${reply.message}). The notes are not spent. Scan the Bag and prepare the send again.`,
-  });
-
-const notLanded = (watch: Watch, status: Waiting): SendNotLandedError =>
-  new SendNotLandedError({
-    proofHash: watch.proof.proofHash,
-    status,
-    timeoutMs: watch.timeoutMs,
-    message: `The send was not in a block after ${watch.timeoutMs} ms (last status: ${status}). A signed result can still land later, so scan the Bag before you spend these notes again.`,
-  });
-
-const RETRY_CODES: ReadonlySet<string> = new Set([
-  "ChainUnavailable",
-  "LeaderUnavailable",
-  "NotEnoughSignatures",
-  "NotLeader",
-  "PreviousResultNotLanded",
-  "Unavailable",
-]);
-
-const isFinalRefusal = (
-  reply: ProofStatusReply,
-): reply is Extract<ProofStatusReply, { status: "rejected" }> =>
-  reply.status === "rejected" && !RETRY_CODES.has(reply.code);
-
-const needsProofAgain = (
-  reply: ProofStatusReply,
-): reply is Extract<ProofStatusReply, { status: "unknown" | "rejected" }> =>
-  reply.status === "unknown" || reply.status === "rejected";
-
-const nextReply = async (watch: Watch, reply: ProofStatusReply): Promise<ProofStatusReply> => {
-  const next = needsProofAgain(reply)
-    ? await postProof(watch.verifiers, watch.body)
-    : await getProofStatus(watch.verifiers, watch.proof.proofHash);
-  return next.isOk() ? next.value : reply;
-};
-
-const postUntilTaken = async (
-  watch: Watch,
-): Promise<Result<ProofStatusReply, VerifierUnavailableError>> => {
-  for (;;) {
-    const posted = await postProof(watch.verifiers, watch.body);
-    if (posted.isOk() || watch.client.now() >= watch.deadline) {
-      return posted;
-    }
-    await watch.client.sleep(SEND_POLL_MS);
-  }
-};
-
-const waitForLanded = async (
-  watch: Watch,
-  first: ProofStatusReply,
-): Promise<Result<bigint, SendRejectedError | SendNotLandedError>> => {
-  let reply = first;
-  let shown: Waiting | undefined;
-  for (;;) {
-    if (isFinalRefusal(reply)) {
-      return Result.err(rejected(watch.proof.proofHash, reply));
-    }
-    if (!needsProofAgain(reply) && (reply.status !== shown || reply.status === "landed")) {
-      shown = reply.status;
-      watch.onStatus({ status: reply.status, proofHash: watch.proof.proofHash });
-    }
-    if (reply.status === "landed") {
-      return Result.ok(reply.nonce);
-    }
-    if (watch.client.now() >= watch.deadline) {
-      return Result.err(notLanded(watch, shown ?? "checking"));
-    }
-    await watch.client.sleep(SEND_POLL_MS);
-    reply = await nextReply(watch, reply);
-  }
-};
-
-const findTransaction = async (
-  watch: Watch,
-): Promise<Result<CommittedNotes, ChainError | SendNotLandedError>> => {
-  const [commitment] = watch.proof.statement.commitments;
-  for (;;) {
-    const found = await findCommittedNotes(
-      watch.client,
-      watch.pool,
-      watch.fromBlock,
-      `0x${commitment ?? ""}`,
-    );
-    if (found.isErr()) {
-      return Result.err(found.error);
-    }
-    if (found.value !== undefined) {
-      return Result.ok(found.value);
-    }
-    if (watch.client.now() >= watch.deadline) {
-      return Result.err(notLanded(watch, "landed"));
-    }
-    await watch.client.sleep(SEND_POLL_MS);
-  }
-};
+  timeoutMs: number,
+): WatchErrors<SendRejectedError, SendNotLandedError> => ({
+  rejected: (refusal) =>
+    new SendRejectedError({
+      proofHash,
+      code: refusal.code,
+      message: `The verifier nodes refused the send (${refusal.code}: ${refusal.message}). The notes are not spent. Scan the Bag and prepare the send again.`,
+    }),
+  notLanded: (status) =>
+    new SendNotLandedError({
+      proofHash,
+      status,
+      timeoutMs,
+      message: `The send was not in a block after ${timeoutMs} ms (last status: ${status}). A signed result can still land later, so scan the Bag before you spend these notes again.`,
+    }),
+});
 
 const noStatus = (): void => undefined;
 
@@ -183,7 +80,7 @@ const submit = async (
 ): Promise<Result<SubmitSendReturnType, SubmitSendErrorType>> =>
   Result.gen(async function* () {
     const onStatus = parameters.onStatus ?? noStatus;
-    const timeoutMs = parameters.timeoutMs ?? DEFAULT_SEND_TIMEOUT_MS;
+    const timeoutMs = parameters.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS;
     const verifiers = yield* verifiersOf(client);
     const pool = yield* ghostPoolAddress(client);
     onStatus({ status: "proving" });
@@ -202,20 +99,25 @@ const submit = async (
       }),
     );
     const fromBlock = yield* Result.await(latestBlock(client));
-    const watch: Watch = {
+    const errors = sendErrors(proof.proofHash, timeoutMs);
+    const watch: ProofWatch = {
       client,
       verifiers,
-      pool,
-      proof,
+      proofHash: proof.proofHash,
       body: verifyBody(parameters, proof),
-      fromBlock,
       deadline: client.now() + timeoutMs,
-      timeoutMs,
       onStatus,
     };
     const first = yield* Result.await(postUntilTaken(watch));
-    const nonce = yield* Result.await(waitForLanded(watch, first));
-    const committed = yield* Result.await(findTransaction(watch));
+    const nonce = yield* Result.await(waitForLanded(watch, first, errors));
+    const [commitment] = proof.statement.commitments;
+    const committed = yield* Result.await(
+      waitUntilFound(
+        watch,
+        () => findCommittedNotes(client, pool, fromBlock, `0x${commitment ?? ""}`),
+        errors.notLanded,
+      ),
+    );
     return Result.ok({
       proofHash: proof.proofHash,
       nonce,

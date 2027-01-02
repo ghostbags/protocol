@@ -223,6 +223,8 @@ const UNREADABLE_CHAIN: TransactChain = {
   view: unreadable,
   spent: unreadable,
   assetOf: unreadable,
+  quoteUnshield: unreadable,
+  poolCanPay: unreadable,
 };
 
 const TRANSACT: TransactDeps = {

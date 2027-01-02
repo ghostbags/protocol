@@ -206,4 +206,41 @@ export const ghostPoolAbi = [
       { name: "newRoot", type: "bytes", indexed: false },
     ],
   },
+  {
+    type: "function",
+    name: "quoteUnshield",
+    stateMutability: "view",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+      { name: "appId", type: "uint256" },
+    ],
+    outputs: [
+      {
+        name: "quote",
+        type: "tuple",
+        components: [
+          { name: "protocolFeeBps", type: "uint16" },
+          { name: "appFeeBps", type: "uint16" },
+          { name: "protocolFee", type: "uint256" },
+          { name: "appFee", type: "uint256" },
+          { name: "netAmount", type: "uint256" },
+          { name: "protocolFeeRecipient", type: "address" },
+          { name: "appFeeRecipient", type: "address" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "event",
+    name: "Unshielded",
+    anonymous: false,
+    inputs: [
+      { name: "nullifierHash", type: "bytes32", indexed: true },
+      { name: "recipient", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+      { name: "netAmount", type: "uint256", indexed: false },
+    ],
+  },
 ] as const;

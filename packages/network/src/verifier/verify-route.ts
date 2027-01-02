@@ -91,6 +91,8 @@ export const checkRefusal = (error: Readonly<TransactCheckError>): Refusal =>
     UnknownRootError: (e) => refusal(422, "UnknownRoot", e.message),
     DuplicateNullifierError: (e) => refusal(422, "DuplicateNullifier", e.message),
     NullifierSpentError: (e) => refusal(409, "NullifierSpent", e.message),
+    AppFeeTooHighError: (e) => refusal(422, "AppFeeTooHigh", e.message),
+    TokenTransferRefusedError: (e) => refusal(422, "TokenTransferRefused", e.message),
     InvalidProofError: (e) => refusal(422, "InvalidProof", e.message),
     ChainReadError: () =>
       refusal(503, "ChainUnavailable", "This node cannot read the Pool now. Try again later."),

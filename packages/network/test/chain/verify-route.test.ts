@@ -17,7 +17,7 @@ import type {
   PendingResult,
   PoolVerifierDeps,
   RunningPoolVerifier,
-  VerifyRequest,
+  PrivateSendRequest,
 } from "../../src/index.ts";
 import { TEST_NODES, verifierEnv } from "../committee-keys.ts";
 import { stopped } from "../committee-nodes.ts";
@@ -228,10 +228,10 @@ afterAll(async () => {
   await rm(SCRATCH, { recursive: true, force: true });
 });
 
-const send = (at: number): VerifyRequest =>
+const send = (at: number): PrivateSendRequest =>
   ready().sends.requests[at] ?? expect.fail(`No send ${at}.`);
 
-const postVerify = async (url: string, request: VerifyRequest) => {
+const postVerify = async (url: string, request: PrivateSendRequest) => {
   const response = await fetch(`${url}/verify`, {
     method: "POST",
     headers: { "content-type": "application/json" },

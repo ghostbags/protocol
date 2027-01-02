@@ -11,7 +11,7 @@ import {
   serveApp,
   startRole,
 } from "../src/index.ts";
-import type { RunningService, VerifyRequest } from "../src/index.ts";
+import type { RunningService, PrivateSendRequest } from "../src/index.ts";
 import { committeeEnvValue } from "./committee-keys.ts";
 import { stopped } from "./committee-nodes.ts";
 import { fakeTransactChain, makePrivateSends, NETWORK_FEE } from "./private-sends.ts";
@@ -35,7 +35,8 @@ afterEach(async () => {
   await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true })));
 });
 
-const send = (at: number): VerifyRequest => sends.requests[at] ?? expect.fail(`No send ${at}.`);
+const send = (at: number): PrivateSendRequest =>
+  sends.requests[at] ?? expect.fail(`No send ${at}.`);
 
 const newFolder = async (): Promise<string> => {
   await mkdir(SCRATCH, { recursive: true });

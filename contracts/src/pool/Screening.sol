@@ -3,12 +3,11 @@ pragma solidity 0.8.39;
 
 import {MlDsa65} from "../lib/MlDsa65.sol";
 import {ResultDigest} from "../lib/ResultDigest.sol";
-import {SafeTransfer} from "../lib/SafeTransfer.sol";
+import {FeePayments} from "./FeePayments.sol";
 import {Fees} from "./Fees.sol";
 import {ScreeningSettings} from "./PoolSettings.sol";
-import {ShieldQueue} from "./ShieldQueue.sol";
 
-abstract contract Screening is ShieldQueue {
+abstract contract Screening is FeePayments {
     enum Decision {
         None,
         Approve,
@@ -20,8 +19,6 @@ abstract contract Screening is ShieldQueue {
     event ShieldApproved(uint256 indexed shieldId);
     event ShieldRejected(uint256 indexed shieldId);
     event ShieldRefunded(uint256 indexed shieldId, address indexed depositor, address indexed token, uint256 amount);
-    event AppFeePaid(uint256 indexed appId, address indexed token, address feeRecipient, uint256 amount);
-    event ProtocolFeePaid(address indexed token, address feeRecipient, uint256 amount);
 
     error EmptyBatch();
     error MixedBatch(uint256 shieldId);
@@ -47,7 +44,16 @@ abstract contract Screening is ShieldQueue {
             emit ShieldApproved(batch[i]);
         }
         totalValue -= protocolFees + appFees;
-        payFees(token, appId, protocolFees, appFees, screening.protocolFeeRecipient);
+        payFees(
+            FeeSplit({
+                token: token,
+                appId: appId,
+                protocolFee: protocolFees,
+                appFee: appFees,
+                protocolFeeRecipient: screening.protocolFeeRecipient,
+                appFeeRecipient: appFees == 0 ? address(0) : ghostPass.app(appId).feeRecipient
+            })
+        );
     }
 
     function reject(uint256[] calldata batch, bytes calldata signature) external {
@@ -99,24 +105,10 @@ abstract contract Screening is ShieldQueue {
         queued.status = next;
     }
 
-    function payFees(address token, uint256 appId, uint256 protocolFees, uint256 appFees, address protocolFeeRecipient)
-        private
-    {
-        address appFeeRecipient = appFees == 0 ? address(0) : ghostPass.app(appId).feeRecipient;
-        if (protocolFees > 0) emit ProtocolFeePaid(token, protocolFeeRecipient, protocolFees);
-        if (appFees > 0) emit AppFeePaid(appId, token, appFeeRecipient, appFees);
-        if (protocolFees > 0) pay(token, protocolFeeRecipient, protocolFees);
-        if (appFees > 0) pay(token, appFeeRecipient, appFees);
-    }
-
     function requireRefundable(uint256 shieldId, Shield storage queued) private view {
         if (queued.status == ShieldStatus.Rejected) return;
         if (queued.status != ShieldStatus.Queued) revert ShieldNotRefundable(shieldId, queued.status);
         uint256 availableAt = uint256(queued.queuedAt) + settings.screeningSettings().refundDelay;
         if (block.timestamp < availableAt) revert RefundNotAvailable(shieldId, availableAt);
-    }
-
-    function pay(address token, address to, uint256 amount) private {
-        if (!SafeTransfer.transfer(token, to, amount)) revert TokenTransferFailed(token);
     }
 }

@@ -3,7 +3,7 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { hexToBytes, keccak256 } from "viem";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { decodePendingResult, loadCryptoLibrary } from "../src/index.ts";
-import type { PendingResult, VerifyRequest } from "../src/index.ts";
+import type { PendingResult, PrivateSendRequest } from "../src/index.ts";
 import { TEST_NODES } from "./committee-keys.ts";
 import { fakeTransactChain, makePrivateSends, NETWORK_FEE } from "./private-sends.ts";
 import type { PrivateSends } from "./private-sends.ts";
@@ -11,7 +11,7 @@ import { getStatus, postRaw, postVerify, startVerifyCommittee, stopNodes } from 
 import type { Reply } from "./verify-nodes.ts";
 
 let sends: PrivateSends = { tree: { size: 0, levels: [] }, leaves: [], root: "0x", requests: [] };
-let stranger: VerifyRequest | undefined;
+let stranger: PrivateSendRequest | undefined;
 
 beforeAll(async () => {
   (await loadCryptoLibrary()).unwrap();
@@ -25,7 +25,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const send = (at: number): VerifyRequest => sends.requests[at] ?? expect.fail(`No send ${at}.`);
+const send = (at: number): PrivateSendRequest =>
+  sends.requests[at] ?? expect.fail(`No send ${at}.`);
 
 const entry = (body: unknown, name: string): ReadonlyArray<unknown> =>
   typeof body === "object" && body !== null
@@ -43,7 +44,7 @@ const resultOf = (reply: Reply): PendingResult =>
     err: (error) => expect.fail(`${error.message} ${JSON.stringify(reply.body).slice(0, 300)}`),
   });
 
-const checkCommitteeResult = (result: PendingResult, request: VerifyRequest): void => {
+const checkCommitteeResult = (result: PendingResult, request: PrivateSendRequest): void => {
   expect(result.fields.kind).toBe("transact");
   expect(result.fields.proofHash).toBe(keccak256(request.proof));
   expect(result.digest).toBe(resultDigest(result.fields).unwrap());
@@ -116,7 +117,7 @@ describe("POST /verify", () => {
 
 const refusedOnEveryNode = async (
   prepare: (fake: ReturnType<typeof fakeTransactChain>) => void,
-  request: VerifyRequest,
+  request: PrivateSendRequest,
   status: number,
   error: string,
 ): Promise<void> => {

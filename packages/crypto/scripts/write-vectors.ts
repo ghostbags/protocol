@@ -50,6 +50,9 @@ import {
   TRANSFER_PROOF_CASES,
   TRANSFER_PROOFS_SUITE,
   transferProofVectorFile,
+  UNSHIELD_PROOF_CASES,
+  UNSHIELD_PROOFS_SUITE,
+  unshieldProofVectorFile,
 } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
@@ -121,6 +124,10 @@ const files = [
   {
     name: `${TRANSFER_PROOFS_SUITE}.json`,
     text: formatVectorFile(transferProofVectorFile(TRANSFER_PROOF_CASES)),
+  },
+  {
+    name: `${UNSHIELD_PROOFS_SUITE}.json`,
+    text: formatVectorFile(unshieldProofVectorFile(UNSHIELD_PROOF_CASES)),
   },
 ];
 

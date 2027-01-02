@@ -9,7 +9,7 @@ import {
   loadCryptoLibrary,
   transactRequest,
 } from "../src/index.ts";
-import type { ResultRequest, TransactDeps, VerifyProof, VerifyRequest } from "../src/index.ts";
+import type { ResultRequest, TransactDeps, VerifyProof, PrivateSendRequest } from "../src/index.ts";
 import {
   fakeTransactChain,
   makePrivateSends,
@@ -27,7 +27,7 @@ beforeAll(async () => {
   sends = makePrivateSends([NETWORK_FEE, NETWORK_FEE, 1000n]);
 }, 30_000);
 
-const requestAt = (at: number): VerifyRequest =>
+const requestAt = (at: number): PrivateSendRequest =>
   sends.requests[at] ?? expect.fail(`No private send ${at}.`);
 
 type Counted = { readonly verifyProof: VerifyProof; readonly calls: () => number };

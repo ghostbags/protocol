@@ -1,5 +1,4 @@
 import {
-  airIds,
   proveTransfer as libraryProveTransfer,
   verifyTransfer as libraryVerifyTransfer,
 } from "@orbinum/crypto";
@@ -7,21 +6,20 @@ import { Result, TaggedError } from "better-result";
 import { concatHex, keccak256 } from "viem";
 import { randomExactly } from "../bag/bag-seed.ts";
 import type { RandomBytes } from "../bag/bag-seed.ts";
-import { CryptoNotLoadedError } from "../bag/open-bag.ts";
+import type { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import { proofChainDomain } from "../digest/result-digest.ts";
 import type { DigestFieldError, ProofChain } from "../digest/result-digest.ts";
-import { FIELD_MODULUS, isDigest, randomDigest } from "../field/digest.ts";
-import { NOTE_TREE_DEPTH } from "../tree/note-tree.ts";
+import { isDigest, randomDigest } from "../field/digest.ts";
 import type { MerklePath } from "../tree/note-tree.ts";
 import type { Hex } from "../vectors/file.ts";
+import { parseStatement, proveAir, U128_LIMIT, verifyAir, witnessChecks } from "./air-proof.ts";
+import type { AirLibrary, ProveErrors } from "./air-proof.ts";
 
 export const TRANSFER_AIR_ID = "orbinum/transfer/v1-n2";
 
 export const TRANSFER_NOTES = 2;
 
 export const PROVER_ENTROPY_BYTES = 64;
-
-const U128_LIMIT = 2n ** 128n;
 
 export type PrivateSendMemos = readonly [Uint8Array, Uint8Array];
 
@@ -140,23 +138,12 @@ const checkCount = <T>(
     ? Result.ok(items)
     : Result.err(invalid(field, `a list of 1 or ${TRANSFER_NOTES} notes, not ${items.length}`));
 
-const checkValue = (field: string, value: bigint): Result<bigint, InvalidPrivateSendError> =>
-  value >= 0n && value < U128_LIMIT
-    ? Result.ok(value)
-    : Result.err(invalid(field, "an amount from 0 to 2^128 - 1 base units"));
-
-const checkDigestField = (field: string, value: string): Result<string, InvalidPrivateSendError> =>
-  isDigest(value) ? Result.ok(value) : Result.err(invalid(field, "a canonical 48-byte digest"));
-
-const checkAsset = (asset: number): Result<number, InvalidPrivateSendError> =>
-  Number.isInteger(asset) && asset >= 0 && asset < FIELD_MODULUS
-    ? Result.ok(asset)
-    : Result.err(invalid("asset", `a whole number from 0 to ${FIELD_MODULUS - 1}`));
-
-const checkPath = (field: string, path: MerklePath): Result<MerklePath, InvalidPrivateSendError> =>
-  path.length === NOTE_TREE_DEPTH && path.every((step) => isDigest(step.sibling))
-    ? Result.ok(path)
-    : Result.err(invalid(field, `a Merkle path of ${NOTE_TREE_DEPTH} steps with digest siblings`));
+const {
+  value: checkValue,
+  digest: checkDigestField,
+  asset: checkAsset,
+  path: checkPath,
+} = witnessChecks(invalid);
 
 const checkInput = (
   sk: string,
@@ -257,16 +244,6 @@ export const transferWitness = (
     });
   });
 
-const notLoaded = (cause: unknown): CryptoNotLoadedError =>
-  new CryptoNotLoadedError({
-    message:
-      "The @orbinum/crypto WASM module is not loaded, so the transfer proof cannot be made or checked. Load the module first, then try again.",
-    cause,
-  });
-
-const checkLoaded = (): Result<string, CryptoNotLoadedError> =>
-  Result.try({ try: () => airIds(), catch: notLoaded });
-
 const isDigestList = (value: unknown): value is ReadonlyArray<string> =>
   Array.isArray(value) && value.length === TRANSFER_NOTES && value.every(isDigest);
 
@@ -290,8 +267,6 @@ export const isTransferStatement = (value: unknown): value is TransferStatement 
   typeof value.memoHash === "string" &&
   /^[0-9a-f]{64}$/.test(value.memoHash);
 
-type ParsedJson = { readonly value: unknown };
-
 const badStatement = (cause?: unknown): InvalidTransferProofError =>
   new InvalidTransferProofError({
     reason: "statement",
@@ -302,56 +277,35 @@ const badStatement = (cause?: unknown): InvalidTransferProofError =>
 export const parseTransferStatement = (
   json: string,
 ): Result<TransferStatement, InvalidTransferProofError> =>
-  Result.try({
-    try: (): ParsedJson => ({ value: JSON.parse(json) }),
-    catch: badStatement,
-  }).andThen(({ value }) =>
-    isTransferStatement(value) ? Result.ok(value) : Result.err(badStatement()),
-  );
+  parseStatement(json, isTransferStatement, badStatement);
 
-type LibraryProof = { readonly proof: Uint8Array; readonly statement: string };
+const TRANSFER_LIBRARY: AirLibrary<TransferStatement> = {
+  proofName: "transfer",
+  isStatement: isTransferStatement,
+  prove: libraryProveTransfer,
+  verify: libraryVerifyTransfer,
+};
 
-const runProver = (
-  witness: TransferWitness,
-  entropy: Uint8Array,
-): Result<LibraryProof, TransferProveError> =>
-  Result.try({
-    try: (): LibraryProof => {
-      const proved = libraryProveTransfer(JSON.stringify(witness), entropy);
-      const copy = { proof: Uint8Array.from(proved.proof), statement: proved.statement };
-      proved.free();
-      return copy;
-    },
-    catch: (cause) =>
-      new TransferProveError({
-        message:
-          "@orbinum/crypto refused the transfer witness, for example because it spends the same note twice or a path does not match. Check the notes, then try again.",
-        cause,
-      }),
-  });
-
-const toTransferProof = (proved: LibraryProof): Result<TransferProof, TransferProveError> =>
-  parseTransferStatement(proved.statement)
-    .map((statement) => ({
-      proof: proved.proof,
-      proofHash: keccak256(proved.proof),
-      statement,
-    }))
-    .mapError(
-      (cause) =>
-        new TransferProveError({
-          message: "@orbinum/crypto gave a transfer statement of an unknown shape.",
-          cause,
-        }),
-    );
+const PROVE_ERRORS: ProveErrors<InvalidTransferProofError, TransferProveError> = {
+  refused: (cause) =>
+    new TransferProveError({
+      message:
+        "@orbinum/crypto refused the transfer witness, for example because it spends the same note twice or a path does not match. Check the notes, then try again.",
+      cause,
+    }),
+  unknownShape: (cause) =>
+    new TransferProveError({
+      message: "@orbinum/crypto gave a transfer statement of an unknown shape.",
+      cause,
+    }),
+  badStatement,
+};
 
 export const proveTransfer = (
   witness: TransferWitness,
   entropy: Uint8Array,
 ): Result<TransferProof, ProveTransferError> =>
-  checkLoaded()
-    .andThen(() => runProver(witness, entropy))
-    .andThen(toTransferProof);
+  proveAir(TRANSFER_LIBRARY, PROVE_ERRORS, witness, entropy);
 
 export const proverEntropy = (randomBytes: RandomBytes): Uint8Array =>
   randomExactly(randomBytes, PROVER_ENTROPY_BYTES, "the prover entropy");
@@ -367,19 +321,16 @@ export const verifyTransferProof = (
   statement: TransferStatement,
   proof: Uint8Array,
 ): Result<TransferStatement, VerifyTransferError> =>
-  checkLoaded().andThen(() =>
-    Result.try({
-      try: () => {
-        libraryVerifyTransfer(JSON.stringify(statement), proof);
-        return statement;
-      },
-      catch: (cause) =>
-        new InvalidTransferProofError({
-          reason: "proof",
-          message: "The transfer proof does not verify for this statement.",
-          cause,
-        }),
-    }),
+  verifyAir(
+    TRANSFER_LIBRARY,
+    statement,
+    proof,
+    (cause) =>
+      new InvalidTransferProofError({
+        reason: "proof",
+        message: "The transfer proof does not verify for this statement.",
+        cause,
+      }),
   );
 
 export type VerifyPrivateSendParameters = ProofChain & {

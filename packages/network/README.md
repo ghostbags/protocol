@@ -79,15 +79,15 @@ For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_M
 
 ### Routes
 
-| Route                     | Response                                                                                                                      |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
-| `POST /internal/cosign`   | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
-| `GET /pending`            | The **Pending feed**: server-sent events with the signed results that wait for a **Relayer**                                  |
-| `POST /internal/pending`  | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                         |
-| `POST /verify`            | Takes the proof of a **Private send** and answers with the signed `transact` result. See [Verify route](#verify-route)        |
-| `GET /status/{proofHash}` | The state of a proof: `checking`, `signed`, `landed` or `rejected`                                                            |
-| `GET /network-fee`        | `{ "networkFee": "2000" }`: the lowest fee that this node takes for a **Private send**, in base units                         |
+| Route                     | Response                                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature             |
+| `POST /internal/cosign`   | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)                      |
+| `GET /pending`            | The **Pending feed**: server-sent events with the signed results that wait for a **Relayer**                                              |
+| `POST /internal/pending`  | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                                     |
+| `POST /verify`            | Takes the proof of a **Private send** or an **Unshield** and answers with the signed `transact` result. See [Verify route](#verify-route) |
+| `GET /status/{proofHash}` | The state of a proof: `checking`, `signed`, `landed` or `rejected`                                                                        |
+| `GET /network-fee`        | `{ "networkFee": "2000" }`: the lowest fee that this node takes for a **Private send** or an **Unshield**, in base units                  |
 
 `status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root.
 
@@ -98,7 +98,7 @@ An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }
 `POST /verify` takes the proof of a **Private send** from the SDK. Any node takes it:
 
 1. The node checks the rate limit of the client IP (`VERIFIER_RATE_LIMIT` in each `VERIFIER_RATE_WINDOW_MS`). It keeps the counts in memory only, and it never logs an IP.
-2. It runs the cheap checks: the size of the body and the proof, the 2 memos, the **Network fee**, the memo hash for this chain and **Pool**, the token and its asset, the roots (each one must be one of the last 100 roots of the **Pool**), and the nullifiers (different and not spent).
+2. It runs the cheap checks: the size of the body and the proof, the 2 memos, the **Network fee**, the memo hash for this chain and **Pool**, the token and its asset, the roots (each one must be one of the last 100 roots of the **Pool**), and the nullifiers (different and not spent). An **Unshield** (`src/verifier/unshield.ts`) has 1 root, 1 nullifier and an optional change memo. Its checks also read `quoteUnshield` of the **Pool** (the **App fee** must be at most the max **App fee** of the proof), and make an `eth_call` of the token `transfer` from the **Pool** to each payee, so a result whose transfer would revert is never signed.
 3. Node 2 and node 3 then forward the proof to the **Leader**. They sign the forward with their committee key, so the **Leader** does not count it against the IP of the node.
 4. The **Leader** builds the `transact` result: it checks the STARK proof, adds the 2 new commitments to its note tree and takes the nonce of the **Pool**. The co-signers build the same result on their own, with their own STARK check, before they sign.
 
@@ -213,7 +213,7 @@ The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed resu
 - It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
 - Before it sends, viem estimates the gas. A result that the chain would refuse fails there, and costs no gas.
 
-Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. `commitShields` pays no fee. `transact` pays the **Network fee** of the **Private send** to the sender of the transaction, so the relayer gets it. A `ResultCall` can return `NoPoolFunctionError` for a kind that it does not send. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
+Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. `commitShields` pays no fee. `transact` pays the **Network fee** of the **Private send** or the **Unshield** to the sender of the transaction, so the relayer gets it. An **Unshield** has the same result kind, so the relayer needs nothing more for it. A `ResultCall` can return `NoPoolFunctionError` for a kind that it does not send. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
 
 ### Relayer environment
 
