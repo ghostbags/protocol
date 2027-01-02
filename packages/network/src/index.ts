@@ -257,3 +257,39 @@ export {
   shieldLogReader,
   type ShieldLogReader,
 } from "./indexer/shield-logs.ts";
+  isSanctioned,
+  parseSanctionsList,
+  type SanctionsList,
+  SanctionsListFormatError,
+  withDenyList,
+} from "./screener/sanctions-list.ts";
+export { planBatches, type QueuedShield, type ScreeningPlan } from "./screener/batches.ts";
+export {
+  type BatchSignerDeps,
+  batchSigner,
+  encodeScreenerSignature,
+  type ScreenerKey,
+  screenerKeyFromSeed,
+  type SignScreeningBatch,
+} from "./screener/signer.ts";
+export {
+  type ReadShieldError,
+  type ScreenedShield,
+  type ScreeningPoolReader,
+  ScreeningRevertedError,
+  ScreeningSendError,
+  type ScreeningSent,
+  type ScreeningTxError,
+  type SendScreeningBatch,
+  SHIELD_STATES,
+  type ShieldState,
+  UnknownShieldError,
+} from "./screener/pool.ts";
+export {
+  createScreener,
+  type Decided,
+  type RoundReport,
+  type Screener,
+  type ScreenerDeps,
+  type ScreeningOutcome,
+} from "./screener/screener.ts";
