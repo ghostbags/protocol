@@ -18,6 +18,7 @@ import type { ServiceNotConfiguredError } from "../errors/service-not-configured
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
 import { bagSendMemos } from "../send/payment-memo.ts";
+import type { PaymentMemoPlan } from "../memos/plan-payment-memos.ts";
 import type { BagSendMemosError, PlanSendMemos } from "../send/payment-memo.ts";
 import { spendPaths } from "../send/spend-paths.ts";
 import type { SendInput, SpendPathsError } from "../send/spend-paths.ts";
@@ -152,6 +153,38 @@ const notesOf = (inputs: ReadonlyArray<MergeInput>): ReadonlyArray<BagNote> =>
 const mergeFeesOf = (merges: ReadonlyArray<Merge>): bigint =>
   merges.reduce((total, merge) => total + merge.fee, 0n);
 
+type PlanCosts = {
+  readonly fee: bigint;
+  readonly mergeFees: bigint;
+  readonly change: bigint;
+  readonly merges: ReadonlyArray<Merge>;
+};
+
+type PlannedSend = Pick<SendPlanBase, "bag" | "to" | "token" | "asset" | "amount">;
+
+const planBase = (
+  client: GhostClientData,
+  pool: Address,
+  send: PlannedSend,
+  costs: PlanCosts,
+  memos: PaymentMemoPlan,
+): SendPlanBase => ({
+  bag: send.bag,
+  chainId: client.chain.id,
+  pool,
+  to: send.to,
+  token: send.token,
+  asset: send.asset,
+  amount: send.amount,
+  fees: { network: costs.fee, merges: costs.mergeFees },
+  total: send.amount + costs.fee + costs.mergeFees,
+  change: costs.change,
+  merges: costs.merges,
+  outputs: memos.outputs,
+  memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
+  state: memos.state,
+});
+
 export type FixedSend = {
   readonly bag: Bag;
   readonly state: BagState;
@@ -184,23 +217,16 @@ export const prepareFixedSend = async <E>(
       }),
     );
     const plan: ReadySendPlan = {
+      ...planBase(
+        client,
+        pool.address,
+        send,
+        { fee: send.fee, mergeFees: 0n, change, merges: [] },
+        memos,
+      ),
       status: "ready",
-      bag: send.bag,
-      chainId: client.chain.id,
-      pool: pool.address,
-      to: send.to,
-      token: send.token,
-      asset: send.asset,
-      amount: send.amount,
-      fees: { network: send.fee, merges: 0n },
-      total: send.amount + send.fee,
-      change,
-      merges: [],
       root: spend.root,
       inputs: spend.inputs,
-      outputs: memos.outputs,
-      memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
-      state: memos.state,
     };
     return Result.ok(plan);
   });
@@ -215,24 +241,12 @@ export const completeSend = async (
   Result.gen(async function* () {
     const indexer = yield* indexerOf(client);
     const spend = yield* Result.await(spendPaths(client, indexer, plan.pool, notes));
+    const { spends: _spends, ...base } = plan;
     const ready: ReadySendPlan = {
+      ...base,
       status: "ready",
-      bag: plan.bag,
-      chainId: plan.chainId,
-      pool: plan.pool,
-      to: plan.to,
-      token: plan.token,
-      asset: plan.asset,
-      amount: plan.amount,
-      fees: plan.fees,
-      total: plan.total,
-      change: plan.change,
-      merges: plan.merges,
       root: spend.root,
       inputs: spend.inputs,
-      outputs: plan.outputs,
-      memos: plan.memos,
-      state: plan.state,
     };
     return Result.ok(ready);
   });
@@ -276,24 +290,21 @@ export const prepareSendWith =
           change: channelNote(client, asset, change),
         }),
       );
-      const mergeFees = mergeFeesOf(spends.merges);
       const plan: MergeFirstSendPlan = {
+        ...planBase(
+          client,
+          pool.address,
+          { bag, to: parameters.to, token, asset, amount },
+          {
+            fee,
+            mergeFees: mergeFeesOf(spends.merges),
+            change,
+            merges: spends.merges,
+          },
+          memos,
+        ),
         status: "merge-first",
-        bag,
-        chainId: client.chain.id,
-        pool: pool.address,
-        to: parameters.to,
-        token,
-        asset,
-        amount,
-        fees: { network: fee, merges: mergeFees },
-        total: amount + fee + mergeFees,
-        change,
-        merges: spends.merges,
         spends: spends.inputs,
-        outputs: memos.outputs,
-        memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
-        state: memos.state,
       };
       return Result.ok(plan);
     });
