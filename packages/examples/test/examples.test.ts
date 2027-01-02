@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
-const EXAMPLES = ["open-bag.ts", "shield.ts", "send.ts", "unshield.ts"];
+const EXAMPLES = ["open-bag.ts", "shield.ts", "send.ts", "unshield.ts", "view-key.ts"];
 const SOURCE = new URL("../src/", import.meta.url);
 
 const sourceOf = (file: string): string => readFileSync(new URL(file, SOURCE), "utf8");
