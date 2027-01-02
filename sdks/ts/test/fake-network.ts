@@ -52,7 +52,15 @@ const chainAbi = parseAbi([
   "function assetOf(address token) view returns (uint32)",
   "function registeredBlock(bytes32 commitment) view returns (uint256)",
   "function quoteShield(address token, uint256 amount, uint256 appId) view returns ((uint32 asset, uint16 protocolFeeBps, uint16 appFeeBps, uint256 protocolFee, uint256 appFee, uint256 netAmount))",
+  "function quoteUnshield(address token, uint256 amount, uint256 appId) view returns ((uint16 protocolFeeBps, uint16 appFeeBps, uint256 protocolFee, uint256 appFee, uint256 netAmount, address protocolFeeRecipient, address appFeeRecipient))",
 ]);
+
+export const PROTOCOL_FEE_BPS = 10;
+export const TREASURY = getAddress("0x00000000000000000000000000000000000fee01");
+
+const unshieldedEvent = parseAbiItem(
+  "event Unshielded(bytes32 indexed nullifierHash, address indexed recipient, address indexed token, uint256 amount, uint256 netAmount)",
+);
 
 const notesCommitted = parseAbiItem(
   "event NotesCommitted(uint256 indexed firstLeafIndex, bytes[] commitments, bytes[] memos, bytes newRoot)",
@@ -68,6 +76,21 @@ export type CommittedLog = {
   readonly transactionHash: Hex;
 };
 
+export type UnshieldedLog = {
+  readonly nullifierHash: Hex;
+  readonly recipient: Hex;
+  readonly token: Hex;
+  readonly amount: bigint;
+  readonly netAmount: bigint;
+  readonly blockNumber: bigint;
+  readonly transactionHash: Hex;
+};
+
+export type Unshield = Omit<UnshieldedLog, "nullifierHash" | "blockNumber" | "transactionHash"> & {
+  readonly nullifier: Hex;
+  readonly change: Leaf | undefined;
+};
+
 export type FakePool = {
   readonly shieldMemos: () => ReadonlyArray<Hex>;
   readonly queueShield: (memo: Hex) => bigint;
@@ -76,9 +99,13 @@ export type FakePool = {
   readonly leaves: () => ReadonlyArray<Leaf>;
   readonly isSpent: (nullifier: Hex) => boolean;
   readonly logs: () => ReadonlyArray<CommittedLog>;
+  readonly unshields: () => ReadonlyArray<UnshieldedLog>;
   readonly block: () => bigint;
   readonly commit: (leaves: ReadonlyArray<Leaf>, nullifiers: ReadonlyArray<Hex>) => CommittedLog;
+  readonly unshield: (unshield: Unshield) => UnshieldedLog;
 };
+
+const txOf = (at: bigint): Hex => `0x${at.toString(16).padStart(64, "0")}`;
 
 export const fakePool = (initial: ReadonlyArray<Leaf>): FakePool => {
   const leaves = [...initial];
@@ -86,6 +113,7 @@ export const fakePool = (initial: ReadonlyArray<Leaf>): FakePool => {
   const logs: Array<CommittedLog> = [];
   const shieldMemos: Array<Hex> = [];
   const shieldMemoReads: Array<string> = [];
+  const unshields: Array<UnshieldedLog> = [];
   let block = FIRST_BLOCK + 10n;
   return {
     shieldMemos: () => shieldMemos,
@@ -100,6 +128,29 @@ export const fakePool = (initial: ReadonlyArray<Leaf>): FakePool => {
     leaves: () => leaves,
     isSpent: (nullifier) => spent.has(nullifier.toLowerCase()),
     logs: () => logs,
+    unshields: () => unshields,
+    unshield: ({ nullifier, change, ...paid }) => {
+      block += 1n;
+      spent.add(nullifier.toLowerCase());
+      if (change !== undefined) {
+        logs.push({
+          firstLeafIndex: leaves.length,
+          commitments: [change.commitment],
+          memos: [change.memo],
+          blockNumber: block,
+          transactionHash: txOf(block),
+        });
+        leaves.push(change);
+      }
+      const log: UnshieldedLog = {
+        ...paid,
+        nullifierHash: keccak256(nullifier),
+        blockNumber: block,
+        transactionHash: txOf(block),
+      };
+      unshields.push(log);
+      return log;
+    },
     block: () => {
       block += 1n;
       return block;
@@ -185,6 +236,23 @@ const answerCall = (pool: FakePool, bundles: ReadonlyArray<Bag>, data: Hex): Hex
         functionName: "assetOf",
         result: call.args[0] === TOKEN ? 1 : 2,
       });
+    case "quoteUnshield": {
+      const amount = call.args[1];
+      const protocolFee = (amount * BigInt(PROTOCOL_FEE_BPS)) / 10_000n;
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "quoteUnshield",
+        result: {
+          protocolFeeBps: PROTOCOL_FEE_BPS,
+          appFeeBps: 0,
+          protocolFee,
+          appFee: 0n,
+          netAmount: amount - protocolFee,
+          protocolFeeRecipient: TREASURY,
+          appFeeRecipient: TREASURY,
+        },
+      });
+    }
     case "registeredBlock":
       return encodeFunctionResult({
         abi: chainAbi,
@@ -229,7 +297,33 @@ const logFilter = (params: unknown) => {
 
 const NOTES_COMMITTED_TOPIC = encodeEventTopics({ abi: [notesCommitted] })[0];
 
+const UNSHIELDED_TOPIC = encodeEventTopics({ abi: [unshieldedEvent] })[0];
+
 type WireLog = ReturnType<typeof wireLog>;
+
+const wireUnshieldedLog = (log: UnshieldedLog): WireLog => ({
+  address: POOL,
+  topics: encodeEventTopics({
+    abi: [unshieldedEvent],
+    args: { nullifierHash: log.nullifierHash, recipient: log.recipient, token: log.token },
+  }),
+  data: encodeAbiParameters(
+    [{ type: "uint256" }, { type: "uint256" }],
+    [log.amount, log.netAmount],
+  ),
+  blockNumber: toHex(log.blockNumber),
+  transactionHash: log.transactionHash,
+  transactionIndex: "0x0",
+  blockHash: `0x${"cd".repeat(32)}`,
+  logIndex: "0x0",
+  removed: false,
+});
+
+type Filter = ReturnType<typeof logFilter>;
+
+const inRange = (filter: Readonly<Filter>, blockNumber: bigint): boolean =>
+  (filter.fromBlock === undefined || blockNumber >= filter.fromBlock) &&
+  (filter.toBlock === undefined || blockNumber <= filter.toBlock);
 
 const wireLog = (log: CommittedLog) => ({
   address: POOL,
@@ -252,16 +346,22 @@ const wireLog = (log: CommittedLog) => ({
 const answerLogs = (pool: FakePool, params: unknown): ReadonlyArray<WireLog> => {
   const filter = logFilter(params);
   const topics: ReadonlyArray<unknown> = Array.isArray(filter.topics) ? filter.topics : [];
+  if (topics[0] === UNSHIELDED_TOPIC) {
+    return pool
+      .unshields()
+      .filter(
+        (log) =>
+          inRange(filter, log.blockNumber) &&
+          (topics[1] === undefined || topics[1] === null || topics[1] === log.nullifierHash),
+      )
+      .map(wireUnshieldedLog);
+  }
   if (topics[0] !== NOTES_COMMITTED_TOPIC) {
     return [];
   }
   return pool
     .logs()
-    .filter(
-      (log) =>
-        (filter.fromBlock === undefined || log.blockNumber >= filter.fromBlock) &&
-        (filter.toBlock === undefined || log.blockNumber <= filter.toBlock),
-    )
+    .filter((log) => inRange(filter, log.blockNumber))
     .map(wireLog);
 };
 
