@@ -26,7 +26,12 @@ const logOf = (vector: BundleCommitmentVector, blockNumber: bigint): BundleRegis
 });
 
 const appWith = (bundles: BundleIndex, directoryBlock?: bigint) =>
-  createIndexerApp({ bundles: () => bundles, directoryBlock: () => directoryBlock });
+  createIndexerApp({
+    bundles: () => bundles,
+    directoryBlock: () => directoryBlock,
+    notes: () => undefined,
+    poolBlock: () => undefined,
+  });
 
 const NON_CANONICAL_OWNER_WORD = "ffffffff";
 
@@ -128,6 +133,8 @@ describe("GET /health", () => {
       service: "indexer",
       status: "ok",
       directoryBlock: "1152921504606846976",
+      poolBlock: null,
+      notes: null,
     });
   });
 

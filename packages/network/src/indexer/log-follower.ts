@@ -92,3 +92,11 @@ export const followLogs = <Log>(deps: LogFollowerDeps<Log>): LogFollower => {
     },
   };
 };
+
+export const confirmedHead =
+  (
+    head: () => Promise<Result<bigint, ChainReadError>>,
+    confirmations: number,
+  ): (() => Promise<Result<bigint, ChainReadError>>) =>
+  async () =>
+    (await head()).map((block) => block - BigInt(confirmations));

@@ -108,6 +108,7 @@ export { type IndexerHealth } from "./indexer/health.ts";
 export { createIndexerApp, type IndexerAppDeps } from "./indexer/app.ts";
 export {
   type ContractSource,
+  DEFAULT_CONFIRMATIONS,
   DEFAULT_LOG_RANGE,
   DEFAULT_POLL_MS,
   INDEXER_ENV,
@@ -123,6 +124,7 @@ export {
   type LogFollowerDeps,
   nextRange,
   type ReadFailure,
+  confirmedHead,
 } from "./indexer/log-follower.ts";
 export {
   BUNDLE_REGISTERED_EVENT,
@@ -202,3 +204,34 @@ export {
 } from "./relayer/config.ts";
 export { chainSender, type ChainSenderDeps } from "./relayer/send.ts";
 export { logOutcome, type RelayerStartError, startRelayer } from "./relayer/start.ts";
+export { CryptoLibraryLoadError, loadCryptoLibrary } from "./shared/crypto-library.ts";
+export {
+  addNoteLogs,
+  type DivergedNoteIndex,
+  emptyNoteIndex,
+  type NoteDivergence,
+  type NoteDivergenceReason,
+  noteCount,
+  type NoteIndex,
+  type NoteRecord,
+  type NotesCommittedLog,
+  type SyncedNoteIndex,
+} from "./indexer/notes.ts";
+export {
+  encodeNote,
+  InvalidLeafIndexError,
+  LeafNotFoundError,
+  notePath,
+  NOTES_PAGE_SIZE,
+  NOTES_PATH,
+  notesPage,
+  type NotesRouteDeps,
+  parseLeafIndex,
+  PATH_PATH,
+  type WireNote,
+  type WireNotePath,
+  type WireNotesPage,
+  type WirePathStep,
+} from "./indexer/notes-route.ts";
+export { type IndexerNotesHealth } from "./indexer/health.ts";
+export { NOTES_COMMITTED_EVENT, poolReader, type PoolReader } from "./indexer/pool-logs.ts";

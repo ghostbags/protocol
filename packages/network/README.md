@@ -2,14 +2,14 @@
 
 The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer and the proof archive. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
 
-| Folder          | Contents                                                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server                                                           |
-| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index, the bundle route and the health route                                           |
-| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route |
-| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                              |
-| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                       |
-| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                         |
+| Folder          | Contents                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server. `crypto-library.ts` loads the `@orbinum/crypto` WASM module |
+| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route      |
+| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route    |
+| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                 |
+| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                          |
+| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                            |
 
 ## Verifier node
 
@@ -83,15 +83,28 @@ Before the **Leader** calls `land(result)`, it puts the signed result on its **P
 
 ## Indexer
 
-The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves each **Key bundle** by its **Ghost address**. It keeps its data in memory, so after a restart it reads the logs again from `INDEXER_DIRECTORY_FROM_BLOCK`.
+The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves each **Key bundle** by its **Ghost address**. When `INDEXER_POOL_ADDRESS` is set, it also reads the `NotesCommitted` logs of the **Pool**, keeps a copy of the note tree, and serves the notes and their Merkle paths. It keeps its data in memory, so after a restart it reads the logs again from `INDEXER_DIRECTORY_FROM_BLOCK` and `INDEXER_POOL_FROM_BLOCK`.
 
 - It asks for logs in ranges of `INDEXER_LOG_RANGE` blocks, from the first block up to the chain head, and then waits `INDEXER_POLL_MS` before it asks for the new blocks.
 - When a read fails, it writes one line to stderr without the RPC URL, and it reads the same range again at the next poll. It does not skip a block.
 - It computes the **Ghost address** of each bundle itself. It skips a bundle that has no valid address, and it keeps the first bundle of each address.
 - A sender must not trust the answer. The SDK checks each bundle against the address and against `GhostDirectory` (see [`docs/interfaces.md`](../../docs/interfaces.md)).
 - It writes no client IP address to its logs or its output.
+- It reads only the blocks that are `INDEXER_CONFIRMATIONS` blocks or more below the chain head.
 
-Other indexer data (for example notes and Merkle paths) goes in new files in `src/indexer/`. Each one has its own log follower (`followLogs`) and its own routes, which `createIndexerApp` adds next to the bundle route.
+Each data source has its own files in `src/indexer/`, its own log follower (`followLogs`) and its own routes, which `createIndexerApp` puts together: `bundles.ts` and `bundle-route.ts` for the **Key bundles**, and `notes.ts`, `notes-route.ts` and `pool-logs.ts` for the notes.
+
+### Notes and reorgs
+
+The note follower loads the `@orbinum/crypto` WASM module at the start, and it adds the leaves of each `NotesCommitted` log to its note tree (`appendLeaves` of `@ghostbags/crypto`). It checks each log before it serves the new notes:
+
+- `firstLeafIndex` must be the next free leaf, and the log must have 1 or more commitments and one memo for each commitment.
+- Each commitment must be a digest, and the new root of its tree must be `newRoot` of the log.
+- A log for leaves that the indexer has already is the same log in a new block, after a reorg. If the commitments and the memos are the same, the indexer keeps the notes and takes the new block and transaction. If they are different, the check fails.
+
+When a check fails, the indexer stops adding notes, writes one line to stderr, and answers `/notes` and `/path` with status 503 and the code `NotesOutOfSync`. A restart reads the logs again from the first block.
+
+The default `INDEXER_CONFIRMATIONS` is 0, so a new note is served as soon as its block is the chain head. A reorg cannot give other leaves at the same place: each result binds the old root and the **Pool** nonce, and a **Verifier node** signs at most one result for each nonce. So a reorg can only move a result to a later block (the indexer keeps the notes) or drop it until a **Relayer** sends it again (the indexer serves the notes before the **Pool** has them, and a proof with that root fails until then). Set a higher value when the indexer must serve only notes that the chain is not likely to drop.
 
 ### Environment
 
@@ -102,6 +115,9 @@ Other indexer data (for example notes and Merkle paths) goes in new files in `sr
 | `INDEXER_DIRECTORY_FROM_BLOCK` | yes      | The block in which `GhostDirectory` was deployed (`blockNumber` in its deployments file)                        |
 | `INDEXER_LOG_RANGE`            | no       | The most blocks in one log request, from 1 to 100000. The default is `100`, the limit of the public X Layer RPC |
 | `INDEXER_POLL_MS`              | no       | The wait between 2 polls of the chain head, in milliseconds, from 1 to 600000. The default is `2000`            |
+| `INDEXER_POOL_ADDRESS`         | no       | The **Pool** address. Set it and `INDEXER_POOL_FROM_BLOCK` together, or neither                                 |
+| `INDEXER_POOL_FROM_BLOCK`      | no       | The block in which the **Pool** was deployed                                                                    |
+| `INDEXER_CONFIRMATIONS`        | no       | The indexer reads a block only when the head is this many blocks after it, from 0 to 1000. The default is `0`   |
 | `PORT`                         | yes      | The TCP port of the HTTP server. `0` takes a free port                                                          |
 | `HOST`                         | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                |
 
@@ -111,12 +127,14 @@ For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the ad
 
 | Route                        | Response                                                                                                                            |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580" }`. `directoryBlock` is `null` before the first read          |
+| `GET /health`                | The last block of each log follower (`null` before the first read), and the state of the note tree (`null` with no **Pool**)        |
 | `GET /bundle/{ghostAddress}` | The **Key bundle** of the address, with its commitment, block and transaction. See [`docs/interfaces.md`](../../docs/interfaces.md) |
+| `GET /notes?from={leaf}`     | Up to 1000 notes from a leaf index, with their memos and the current root                                                           |
+| `GET /path/{leaf}`           | The Merkle path of a leaf to the current root                                                                                       |
 
 ### Start
 
-`startIndexer(env)` reads the config, starts the HTTP server and then the log follower. It returns a `Result` with the port, `directoryBlock()` and a `close` function that stops the follower and the server, or the error that stopped the start.
+`startIndexer(env)` reads the config, loads the crypto library when it follows a **Pool**, starts the log followers and then the HTTP server. It returns a `Result` with the port, `directoryBlock()`, `poolBlock()`, `notes()` and a `close` function that stops the followers and the server, or the error that stopped the start (`CryptoLibraryLoadError` when the WASM module does not load).
 
 ## Relayer
 

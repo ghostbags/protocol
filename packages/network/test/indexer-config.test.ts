@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { loadIndexerConfig } from "../src/index.ts";
 
 const DIRECTORY = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+const POOL = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 
 const indexerEnv = (overrides: Readonly<Record<string, string | undefined>> = {}) => ({
   RPC_URL: "https://rpc.example/v1",
@@ -23,9 +24,36 @@ describe("loadIndexerConfig", () => {
     expect(result.isOk() && result.value).toStrictEqual({
       rpcUrl: "https://rpc.example/v1",
       directory: { address: DIRECTORY, fromBlock: 50_420_000n },
+      pool: undefined,
       logRange: 100,
       pollIntervalMs: 2000,
+      confirmations: 0,
       http: { hostname: "127.0.0.1", port: 20_150 },
+    });
+  });
+
+  it("reads the Pool, its first block and the confirmation depth when they are set", () => {
+    const result = loadIndexerConfig(
+      indexerEnv({
+        INDEXER_POOL_ADDRESS: POOL.toLowerCase(),
+        INDEXER_POOL_FROM_BLOCK: "50420001",
+        INDEXER_CONFIRMATIONS: "12",
+      }),
+    );
+
+    expect(result.isOk() && result.value).toMatchObject({
+      pool: { address: POOL, fromBlock: 50_420_001n },
+      confirmations: 12,
+    });
+  });
+
+  it.each([
+    ["INDEXER_POOL_ADDRESS", "INDEXER_POOL_FROM_BLOCK", { INDEXER_POOL_FROM_BLOCK: "1" }],
+    ["INDEXER_POOL_FROM_BLOCK", "INDEXER_POOL_ADDRESS", { INDEXER_POOL_ADDRESS: POOL }],
+  ])("needs %s when %s is set", (variable, _, overrides) => {
+    expect(errorOf(indexerEnv(overrides))).toMatchObject({
+      _tag: "EnvVarMissingError",
+      variable,
     });
   });
 
@@ -56,6 +84,8 @@ describe("loadIndexerConfig", () => {
     ["INDEXER_LOG_RANGE", "0"],
     ["INDEXER_POLL_MS", "600001"],
     ["RPC_URL", "ws://rpc.example"],
+    ["INDEXER_CONFIRMATIONS", "-1"],
+    ["INDEXER_CONFIRMATIONS", "1001"],
   ])("refuses %s=%s and names the variable", (variable, value) => {
     expect(errorOf(indexerEnv({ [variable]: value }))).toMatchObject({
       _tag: "EnvVarInvalidError",
