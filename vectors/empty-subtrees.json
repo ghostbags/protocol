@@ -1,0 +1,113 @@
+{
+  "format": "ghostbags-test-vectors",
+  "version": 1,
+  "suite": "empty-subtrees",
+  "description": "The roots e_0 to e_20 of the empty subtrees of the depth-20 note tree. e_0 is the zero digest (48 zero bytes). e_(k+1) = C(e_k, e_k), where C is the @orbinum/crypto 0.3.1 compression (hiddenOwner(left, right)). e_20 is the root of the empty tree.",
+  "vectors": [
+    {
+      "name": "e_0, the empty leaf",
+      "height": 0,
+      "root": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "e_1, the root of an empty subtree of height 1",
+      "height": 1,
+      "root": "0x5640481b4795cb3cafc8ef05eef5915f7a88c85370484a0657e6c03494f235480d995b2469cd821d98f14707f4c39b5b"
+    },
+    {
+      "name": "e_2, the root of an empty subtree of height 2",
+      "height": 2,
+      "root": "0xc1776b713d2a630dcbb504344a9ef522968f4a5ca1b3e86f1009c87694534259df85120c3054556c36aa1d7a48cf4769"
+    },
+    {
+      "name": "e_3, the root of an empty subtree of height 3",
+      "height": 3,
+      "root": "0xfef77d4c579ea7216f1a38601edcfa5eee003a088051b37b0bb8b2409f709d16f16ae946f805816ff15cd42b946a7277"
+    },
+    {
+      "name": "e_4, the root of an empty subtree of height 4",
+      "height": 4,
+      "root": "0x8e00ea3fb7a3da40e9893d2785073632ddb5de7392bed30c59290367b6f35a5e815961389db2fe3f8009ec2acb744d60"
+    },
+    {
+      "name": "e_5, the root of an empty subtree of height 5",
+      "height": 5,
+      "root": "0xe3ba2340ef11af71b2085c5f54ef0d2efdfded123c7d82636a33474ea6cce774d238d76873531026912d413de86c5721"
+    },
+    {
+      "name": "e_6, the root of an empty subtree of height 6",
+      "height": 6,
+      "root": "0xe118d06b4609df475a82ac4d76b7715c01e3d820a447034b1d50ce59b807320d4cfe726ee2a62479ba0d2a42bb31f152"
+    },
+    {
+      "name": "e_7, the root of an empty subtree of height 7",
+      "height": 7,
+      "root": "0x9a18d272a81ba01b03e0fc0b39b1254961a1ca26f6d4b7392a13902912b19f7a9577bc2105f5ad6977f56b4023af435c"
+    },
+    {
+      "name": "e_8, the root of an empty subtree of height 8",
+      "height": 8,
+      "root": "0xffc75f79f7372263f5e1b03c750b501c3c050d643ea18a3ef239f958ace1c00cb3ce08510048dd5a85461d7e90407e30"
+    },
+    {
+      "name": "e_9, the root of an empty subtree of height 9",
+      "height": 9,
+      "root": "0x1c6d071d4218af1c9ea6b71e67f8ed5417d96e12fe47ca61920cb013ab09c933c3bc1c50ed91961ac9de1a1dcef3794a"
+    },
+    {
+      "name": "e_10, the root of an empty subtree of height 10",
+      "height": 10,
+      "root": "0xdc6a3c6417da1b4f66bc36324f2e427d5b528d3a43e8593b871e075d05cb3f008174ac172a3bde5d1e0fdb4405ee7718"
+    },
+    {
+      "name": "e_11, the root of an empty subtree of height 11",
+      "height": 11,
+      "root": "0xb008615e1f34455647f95c58b0adc67d5240ee076c77bc7dfff89249b811ad423e9b4c700319420e84ad0b27865b795e"
+    },
+    {
+      "name": "e_12, the root of an empty subtree of height 12",
+      "height": 12,
+      "root": "0xdae1fb258527193218fc503466eded7eebfbce558d9ead77a1816b4d40d39f52b2d80675ee5f934ff2c9e02f68ec6077"
+    },
+    {
+      "name": "e_13, the root of an empty subtree of height 13",
+      "height": 13,
+      "root": "0xe2c15a254ccdb90806bca3398a30d961faa28c0b948405343d971c4d35b5556f97bff753b770ff74e55876239772f770"
+    },
+    {
+      "name": "e_14, the root of an empty subtree of height 14",
+      "height": 14,
+      "root": "0x43eae832df077b542139bd4b76563d1aa2f2073d7a2b9b1e7d5e1145a819186a88e2fc2e5a1849294f4f8d161a08b044"
+    },
+    {
+      "name": "e_15, the root of an empty subtree of height 15",
+      "height": 15,
+      "root": "0x44b6d00c7301913261645b234704d02fba000549616baf431592be0628488c530cbc6344241de66a034a30149c244e39"
+    },
+    {
+      "name": "e_16, the root of an empty subtree of height 16",
+      "height": 16,
+      "root": "0x3034000076793518da09182967ec1037794d821439ef28158abb5a7348ad4d7385b1920537b87c5c13dc274da9ec5735"
+    },
+    {
+      "name": "e_17, the root of an empty subtree of height 17",
+      "height": 17,
+      "root": "0x55dcda3f8dbc8d18f42b6547edec991c2172ae09dd4e376e88ff0f4459de6d4719305c223f87d967278ecd6648f55e14"
+    },
+    {
+      "name": "e_18, the root of an empty subtree of height 18",
+      "height": 18,
+      "root": "0x03509134f804616f8b1f372d9d55b81ff3e12b47cafb8f414af2893246460b42ec91366c04560b2f487a64641071055f"
+    },
+    {
+      "name": "e_19, the root of an empty subtree of height 19",
+      "height": 19,
+      "root": "0x3fec4964be46963ea5fcd961f16ca81527207118b637796582b1535d412e7a7a958a525aa3afcb39c9dd0e33883ffd29"
+    },
+    {
+      "name": "e_20, the root of the empty note tree and the first Pool root",
+      "height": 20,
+      "root": "0xd0768e2d25370274bf2518480072d47893002c0d002cf033ae957c3dcf6b1f4bc861c043f43afe759c881a1bd9874d3d"
+    }
+  ]
+}

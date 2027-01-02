@@ -1,4 +1,6 @@
 import type { GhostChain } from "../chains/types.ts";
+import { localProver } from "../prover/local-prover.ts";
+import type { Prover } from "../prover/types.ts";
 import { secureRandomBytes, systemNow } from "../shell/defaults.ts";
 import type { ChainTransport, ServiceTransport } from "../transports/types.ts";
 
@@ -8,6 +10,7 @@ export type GhostClientConfig = {
   readonly transport: ChainTransport;
   readonly verifiers?: ServiceTransport;
   readonly indexer?: ServiceTransport;
+  readonly prover?: Prover;
   readonly now?: () => number;
   readonly randomBytes?: (length: number) => Uint8Array;
 };
@@ -18,6 +21,7 @@ export type GhostClientData = {
   readonly transport: ChainTransport;
   readonly verifiers: ServiceTransport | undefined;
   readonly indexer: ServiceTransport | undefined;
+  readonly prover: Prover;
   readonly now: () => number;
   readonly randomBytes: (length: number) => Uint8Array;
 };
@@ -47,6 +51,7 @@ export const createGhostClient = (config: GhostClientConfig): GhostClient =>
     transport: config.transport,
     verifiers: config.verifiers,
     indexer: config.indexer,
+    prover: config.prover ?? localProver(),
     now: config.now ?? systemNow,
     randomBytes: config.randomBytes ?? secureRandomBytes,
   });

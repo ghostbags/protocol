@@ -6,6 +6,7 @@ export default defineConfig({
       index: "src/index.ts",
       actions: "src/actions/index.ts",
       chains: "src/chains/index.ts",
+      "prover-worker": "src/prover/prover-worker.ts",
     },
     dts: {
       generator: "tsrs",

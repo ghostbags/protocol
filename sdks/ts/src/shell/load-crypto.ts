@@ -9,7 +9,7 @@ export type LoadCryptoParameters = {
 
 export type LoadCryptoErrorType = CryptoLoadError;
 
-const load = async (
+export const loadCryptoResult = async (
   parameters: LoadCryptoParameters = {},
 ): Promise<Result<void, CryptoLoadError>> =>
   (
@@ -25,4 +25,5 @@ const load = async (
     })
   ).map(() => undefined);
 
-export const loadCrypto: (parameters?: LoadCryptoParameters) => Promise<void> = throwOnError(load);
+export const loadCrypto: (parameters?: LoadCryptoParameters) => Promise<void> =
+  throwOnError(loadCryptoResult);

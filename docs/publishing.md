@@ -6,7 +6,7 @@ A maintainer publishes each version by hand. CI does not publish, and it has no 
 
 ## What the package contains
 
-- `vp pack` builds ESM files and type declarations into `sdks/ts/dist` for 3 entry points: `@ghostbags/sdk`, `@ghostbags/sdk/actions` and `@ghostbags/sdk/chains`.
+- `vp pack` builds ESM files and type declarations into `sdks/ts/dist` for 4 entry points: `@ghostbags/sdk`, `@ghostbags/sdk/actions`, `@ghostbags/sdk/chains` and `@ghostbags/sdk/prover-worker`.
 - `"sideEffects": false` lets a bundler remove the exports that an app does not import.
 - The tarball has `package.json`, `README.md` and `dist/` only.
 - Workspace packages, for example `@ghostbags/crypto`, are private and never go to npm. `vp pack` bundles their code into `dist` (`deps.alwaysBundle` in `sdks/ts/vite.config.ts`). So a workspace package is a `devDependency` of the SDK.
@@ -16,9 +16,10 @@ A maintainer publishes each version by hand. CI does not publish, and it has no 
 
 - checks that the version is `0.0.x`, that every dependency has an exact version, and that no `workspace:` or `catalog:` version is left,
 - checks that `dist` imports only the declared dependencies, and no `@ghostbags/*` package and no `node:` module,
-- imports the 3 entry points in Node.js and compares their exports with the source,
+- imports the 4 entry points in Node.js and compares their exports with the source,
 - type-checks a strict TypeScript project that uses the package,
-- bundles the 3 entry points for the browser with Vite, and checks that a bundle that imports only a chain does not contain the client or the errors.
+- bundles `@ghostbags/sdk`, `@ghostbags/sdk/actions` and `@ghostbags/sdk/chains` for the browser with Vite, and checks that a bundle that imports only a chain does not contain the client or the errors,
+- bundles a page and a prover worker that imports `@ghostbags/sdk/prover-worker`, and checks that the worker is a separate file.
 
 CI runs this check on each push to `main`, and on each pull request that changes the TypeScript packages or the lockfile.
 

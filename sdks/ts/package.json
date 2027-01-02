@@ -25,6 +25,7 @@
     ".": "./dist/index.mjs",
     "./actions": "./dist/actions.mjs",
     "./chains": "./dist/chains.mjs",
+    "./prover-worker": "./dist/prover-worker.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {

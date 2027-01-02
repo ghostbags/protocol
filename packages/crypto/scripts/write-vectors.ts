@@ -17,13 +17,21 @@ import {
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
+  EMPTY_SUBTREES_SUITE,
+  emptySubtreeVectorFile,
   formatVectorFile,
+  NOTE_TREE_CASES,
+  NOTE_TREES_SUITE,
+  noteTreeVectorFile,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
   precompileSignatureVectorFile,
   RESULT_DIGEST_CASES,
   RESULT_DIGESTS_SUITE,
   resultDigestVectorFile,
+  TRANSFER_PROOF_CASES,
+  TRANSFER_PROOFS_SUITE,
+  transferProofVectorFile,
 } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
@@ -53,12 +61,24 @@ const files = [
     text: formatVectorFile(committeeSignatureVectorFile(COMMITTEE_SIGNATURE_CASES)),
   },
   {
+    name: `${EMPTY_SUBTREES_SUITE}.json`,
+    text: formatVectorFile(emptySubtreeVectorFile()),
+  },
+  {
+    name: `${NOTE_TREES_SUITE}.json`,
+    text: formatVectorFile(noteTreeVectorFile(NOTE_TREE_CASES)),
+  },
+  {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,
     text: formatVectorFile(precompileSignatureVectorFile(PRECOMPILE_SIGNATURE_CASES)),
   },
   {
     name: `${RESULT_DIGESTS_SUITE}.json`,
     text: formatVectorFile(resultDigestVectorFile(RESULT_DIGEST_CASES)),
+  },
+  {
+    name: `${TRANSFER_PROOFS_SUITE}.json`,
+    text: formatVectorFile(transferProofVectorFile(TRANSFER_PROOF_CASES)),
   },
 ];
 

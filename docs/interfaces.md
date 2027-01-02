@@ -54,6 +54,52 @@ The input is 257 bytes. The first 64 bytes are the same as the input of the proo
 
 The digest itself does not check `proofHash` or `publicData`. The `transact` and `commitShields` calls of the **Pool** give their meaning.
 
+## Note tree
+
+The **Pool** keeps the note commitments in a Merkle tree of depth 20 (2^20 leaves). The `@orbinum/crypto` 0.3.1 proofs use this tree. Every value in it is a library digest of 48 bytes.
+
+- A node is `C(left, right)`, where `C` is the library compression. `hiddenOwner(left, right)` of `@orbinum/crypto` computes `C` for any 2 digests.
+- The empty leaf `e_0` is the zero digest: 48 zero bytes.
+- The root of an empty subtree of height `k + 1` is `e_(k+1) = C(e_k, e_k)`. The root of the empty tree is `e_20`. It is the first root of the **Pool**.
+- Leaves fill from index 0, from left to right. A place with no leaf holds the empty subtree of its height.
+- A Merkle path has 20 steps, from the leaf to the root. Each step is `{ sibling, right }`. `right` is true when the node on the path is the right child, so the next node is `C(sibling, node)`. Otherwise it is `C(node, sibling)`. This is the path format of the library `merkleRoot(leaf, path)`.
+
+The `empty-subtrees` test vectors hold `e_0` to `e_20`. The `note-trees` test vectors hold small trees with their roots and paths.
+
+## Private send memo hash
+
+A **Private send** proof (`orbinum/transfer/v1-n2` of `@orbinum/crypto` 0.3.1) has one free 32-byte public value, `memoHash`. The verifier rejects the proof when `memoHash` changes. Ghost Bags puts the proof chain domain and the 2 memos in it, so a proof is valid for one chain, one **Pool** and one pair of memos:
+
+```
+memoHash = keccak256(domain ‖ keccak256(memo1) ‖ keccak256(memo2))
+```
+
+| Field              | Type      | Bytes | Value                                                   |
+| ------------------ | --------- | ----- | ------------------------------------------------------- |
+| `domain`           | `bytes32` | 32    | The proof chain domain of the chain ID and the **Pool** |
+| `keccak256(memo1)` | `bytes32` | 32    | The hash of the memo of the first output                |
+| `keccak256(memo2)` | `bytes32` | 32    | The hash of the memo of the second output               |
+
+The input is 96 bytes. Each memo is hashed first, so 2 different pairs of memos cannot give the same input. The **Pool** computes `memoHash` from `block.chainid`, `address(this)` and the 2 memos that it gets, and the **Committee** checks the proof with that `memoHash`. The library uses all 256 bits of `memoHash`, so no mask is necessary.
+
+The statement of a **Private send** proof is the library JSON:
+
+```json
+{
+  "air": "orbinum/transfer/v1-n2",
+  "roots": ["<96 hex>", "<96 hex>"],
+  "nullifiers": ["<96 hex>", "<96 hex>"],
+  "commitments": ["<96 hex>", "<96 hex>"],
+  "asset": 1,
+  "fee": "2000",
+  "memoHash": "<64 hex>"
+}
+```
+
+- `fee` is the **Network fee** in base units, a decimal string.
+- A **Private send** always has 2 inputs and 2 outputs. A send with 1 input or 1 output adds a value-0 dummy **Note** with random keys. A dummy input uses the Merkle path of the real input.
+- The proof hash of a **Private send** is `keccak256(proof)`.
+
 ## Committee signatures
 
 The **Committee** has 3 **Verifier nodes**, numbered 1, 2 and 3. Each node has an ML-DSA-65 key. `CommitteeVerifier` stores `keyHash = keccak256(publicKey)` for each node. It accepts a signed result only with valid signatures of at least 2 different nodes over the 32-byte digest.
@@ -152,14 +198,16 @@ In code:
 
 ## Code
 
-| Format               | TypeScript (`@ghostbags/crypto`)                                                        | Solidity (`contracts/src/`)                                                                     |
-| -------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                   | `ResultDigest.domain(chainId, pool)`                                                            |
-| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })` | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)`      |
-| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                          |                                                                                                 |
-| Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                             | `CommitteeVerifier.keyHash(node)`                                                               |
-| Committee signatures |                                                                                         | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
-| App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                        | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
+| Format               | TypeScript (`@ghostbags/crypto`)                                                                                                                 | Solidity (`contracts/src/`)                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                                                                            | `ResultDigest.domain(chainId, pool)`                                                            |
+| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })`                                                          | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)`      |
+| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                                                                                   |                                                                                                 |
+| Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                                                                                      | `CommitteeVerifier.keyHash(node)`                                                               |
+| Committee signatures |                                                                                                                                                  | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
+| App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
+| Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           |                                                                                                 |
+| Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 

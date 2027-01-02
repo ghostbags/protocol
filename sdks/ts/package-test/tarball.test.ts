@@ -8,7 +8,12 @@ const SDK_DIR = join(import.meta.dirname, "..");
 const WORK_DIR = join(SDK_DIR, ".package-test");
 const UNPACKED_DIR = join(WORK_DIR, "unpacked", "package");
 const CONSUMER_DIR = join(WORK_DIR, "consumer");
-const ENTRIES = ["@ghostbags/sdk", "@ghostbags/sdk/actions", "@ghostbags/sdk/chains"];
+const ENTRIES = [
+  "@ghostbags/sdk",
+  "@ghostbags/sdk/actions",
+  "@ghostbags/sdk/chains",
+  "@ghostbags/sdk/prover-worker",
+];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const run = (command: string, args: ReadonlyArray<string>, cwd: string): string =>
@@ -92,7 +97,24 @@ const seed = createBagSeed();
 const words = bagSeedToMnemonic(seed);
 const restored = openBag(mnemonicToBagSeed(words));
 const bag = { wordCount: words.split(" ").length, sameOwner: restored.owner === openBag(seed).owner, account: restored.account };
-console.log(JSON.stringify({ names, chainId: client.chain.id, bag }));
+const { provePrivateSend } = await import("@ghostbags/sdk/actions");
+const { verifyTransfer } = await import("@orbinum/crypto");
+const poolClient = createGhostClient({
+  chain: { ...xLayerTestnet, contracts: { ...xLayerTestnet.contracts, ghostPool: { address: "0x5eed00000000000000000000000000000000a001" } } },
+  transport: http("https://testrpc.xlayer.tech"),
+});
+const path = Array.from({ length: 20 }, () => ({ sibling: "00".repeat(48), right: false }));
+const sent = await provePrivateSend(poolClient, {
+  bag: restored,
+  inputs: [{ value: 10n, blinding: "05".repeat(48), path }],
+  outputs: [{ value: 8n, owner: restored.owner, blinding: "06".repeat(48) }],
+  asset: 1,
+  fee: 2n,
+  memos: [new Uint8Array(101), new Uint8Array(101)],
+});
+verifyTransfer(JSON.stringify(sent.statement), sent.proof);
+const proof = { air: sent.statement.air, verified: true };
+console.log(JSON.stringify({ names, chainId: client.chain.id, bag, proof }));
 `;
 
 const consumerTypes = `
@@ -104,9 +126,12 @@ import {
   isGhostBagsError,
   loadBagSeed,
   openBag,
+  workerProver,
 } from "@ghostbags/sdk";
-import type { Bag, BagSeedStorage } from "@ghostbags/sdk";
-import { ghostActions, prepareRegisterApp } from "@ghostbags/sdk/actions";
+import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
+import { ghostActions, prepareRegisterApp, provePrivateSend } from "@ghostbags/sdk/actions";
+import type { ProvePrivateSendErrorType } from "@ghostbags/sdk/actions";
+import { serveProver } from "@ghostbags/sdk/prover-worker";
 import type { PrepareRegisterAppErrorType, RegisterAppPlan } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 
@@ -129,6 +154,27 @@ export const plan = (bagSeed: Uint8Array): Promise<RegisterAppPlan> =>
   });
 
 export const prepareFailure = (error: PrepareRegisterAppErrorType): string => error._tag;
+
+export const proveInWorker = (bag: Bag, worker: Worker): Promise<TransferProof> =>
+  provePrivateSend(
+    createGhostClient({
+      chain: xLayerTestnet,
+      transport: http("https://testrpc.xlayer.tech"),
+      prover: workerProver(worker),
+    }),
+    {
+      bag,
+      inputs: [],
+      outputs: [],
+      asset: 1,
+      fee: 2000n,
+      memos: [new Uint8Array(101), new Uint8Array(101)],
+    },
+  );
+
+export const proveFailure = (error: ProvePrivateSendErrorType): string => error._tag;
+
+export const serveInWorker = (): void => serveProver(self);
 
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
@@ -154,7 +200,11 @@ export const tagOf = (error: unknown): string => {
     case "InvalidEncryptedBagSeedError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
+    case "InvalidPrivateSendError":
+    case "ProverWorkerError":
     case "RpcRequestError":
+    case "TransferProveError":
+    case "ValueNotConservedError":
     case "WalletRejectedError":
     case "WrongPasswordError":
       return error._tag;
@@ -171,6 +221,9 @@ const sourceExportNames = async (): Promise<Readonly<Record<string, ReadonlyArra
   "@ghostbags/sdk": Object.keys(await import("../src/index.ts")).toSorted(),
   "@ghostbags/sdk/actions": Object.keys(await import("../src/actions/index.ts")).toSorted(),
   "@ghostbags/sdk/chains": Object.keys(await import("../src/chains/index.ts")).toSorted(),
+  "@ghostbags/sdk/prover-worker": Object.keys(
+    await import("../src/prover/prover-worker.ts"),
+  ).toSorted(),
 });
 
 beforeAll(() => {
@@ -223,7 +276,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
     dependencies.forEach(([, version]) => expect(version).toMatch(EXACT_VERSION));
   });
 
-  it("has the 3 entry points, each with types", () => {
+  it("has the 4 entry points, each with types", () => {
     const files = run("find", [".", "-type", "f"], UNPACKED_DIR).trim().split("\n").toSorted();
     const exportsField = manifestField("exports");
 
@@ -231,6 +284,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
       ".",
       "./actions",
       "./chains",
+      "./prover-worker",
       "./package.json",
     ]);
     exportsField
@@ -267,6 +321,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
       names: await sourceExportNames(),
       chainId: 1952,
       bag: { wordCount: 24, sameOwner: true, account: 0 },
+      proof: { air: "orbinum/transfer/v1-n2", verified: true },
     });
   });
 
@@ -274,7 +329,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
     expect(run(join(SDK_DIR, "node_modules", ".bin", "tsc"), ["-p", "."], CONSUMER_DIR)).toBe("");
   });
 
-  it("bundles for the browser from all 3 entry points", async () => {
+  it("bundles for the browser from the main, actions and chains entry points", async () => {
     const { code, assets } = await bundleForBrowser(
       "all",
       `import { createBagSeed, createGhostClient, custom, isGhostBagsError, loadBagSeed, loadCrypto, openBag, saveBagSeed } from "@ghostbags/sdk";
@@ -291,6 +346,29 @@ console.log(openBag(await loadBagSeed({ storage: window.localStorage, password: 
     expect(code).toContain("X Layer Testnet");
     expect(code).toContain("WalletRejectedError");
     expect(code).toContain("xchacha20");
+    expect(code).not.toMatch(/node:|__vite-browser-external/);
+    expect(assets.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
+  });
+
+  it("bundles the prover worker for the browser", async () => {
+    writeFiles(CONSUMER_DIR, {
+      "prover.worker.js": `import { serveProver } from "@ghostbags/sdk/prover-worker";
+serveProver(self);
+`,
+    });
+    const { code, assets } = await bundleForBrowser(
+      "worker",
+      `import { createGhostClient, custom, workerProver } from "@ghostbags/sdk";
+import { provePrivateSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+const worker = new Worker(new URL("./prover.worker.js", import.meta.url), { type: "module" });
+const client = createGhostClient({ chain: xLayerTestnet, transport: custom(window.ethereum), prover: workerProver(worker) });
+console.log(provePrivateSend.name, client.prover.type);
+`,
+    );
+
+    expect(code).toContain("ghostbags/prove-transfer/1");
+    expect(assets.filter((file) => /^prover\.worker-.*\.js$/.test(file))).toHaveLength(1);
     expect(code).not.toMatch(/node:|__vite-browser-external/);
     expect(assets.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
   });
