@@ -88,6 +88,8 @@ For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_M
 | `POST /verify`            | Takes the proof of a **Private send** and answers with the signed `transact` result. See [Verify route](#verify-route)        |
 | `GET /status/{proofHash}` | The state of a proof: `checking`, `signed`, `landed` or `rejected`                                                            |
 
+`status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root.
+
 An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }`.
 
 ### Verify route
@@ -242,7 +244,7 @@ The container image does this for you (see [Container image](#container-image)).
 
 `startRelayer(env, call)` reads the config, starts the health route and connects to the 2 feeds. `call` is `poolCall` unless you give another one. It returns a `Result` with the port, a `close` function and `status()`, or the error that stopped the start. Each sent, skipped or failed result is one line on the standard output, with the nonce and the transaction hash. The relayer never writes its key or the RPC URL.
 
-`GET /health` gives `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": true }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected.
+`GET /health` gives `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": true }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected, or while the last send failed and the relayer tries it again.
 
 ## Screener
 

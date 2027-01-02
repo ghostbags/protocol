@@ -42,6 +42,7 @@ export type Relayer = {
   readonly retry: () => Promise<ReceiveOutcome | undefined>;
   readonly sent: () => number;
   readonly lastLandedNonce: () => bigint | undefined;
+  readonly failing: () => boolean;
 };
 
 export type RelayerDeps = {
@@ -116,5 +117,6 @@ export const createRelayer = (deps: RelayerDeps): Relayer => {
     retry: () => exclusive(retryFailed),
     sent: () => sent,
     lastLandedNonce: () => lastLanded,
+    failing: () => retrying !== undefined,
   };
 };

@@ -53,6 +53,7 @@ export const runRelayer = (
       feeds: feeds.map((feed) => ({ connected: feed.connected() })),
       sent: relayer.sent(),
       lastLandedNonce: relayer.lastLandedNonce(),
+      failing: relayer.failing(),
     });
     const retries = setInterval(() => {
       void relayer.retry().then((outcome) => {

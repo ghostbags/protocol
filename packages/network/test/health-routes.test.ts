@@ -14,6 +14,7 @@ import {
   memoryNonceStore,
   nodeKeyFromSeed,
   openResultSigner,
+  relayerHealth,
   relayerHealthRoutes,
 } from "../src/index.ts";
 import { TEST_COMMITTEE } from "./archive-uploads.ts";
@@ -24,7 +25,7 @@ const ADDRESS = "0xd49B620418D774b15A6b7bA86c3802682e6fBDe2";
 
 const [node] = TEST_NODES;
 
-const verifierApp = async () => {
+const verifierApp = async (healthy?: () => boolean) => {
   const signer = await openResultSigner({
     nodeId: node.nodeId,
     key: nodeKeyFromSeed(hexToBytes(node.seed)),
@@ -44,6 +45,7 @@ const verifierApp = async () => {
     ],
     signer: signer.value,
     build: buildNoResults,
+    healthy,
   });
 };
 
@@ -65,7 +67,12 @@ const apps = {
     "/",
     relayerHealthRoutes({
       address: ADDRESS,
-      status: () => ({ feeds: [{ connected: false }], sent: 0, lastLandedNonce: undefined }),
+      status: () => ({
+        feeds: [{ connected: false }],
+        sent: 0,
+        lastLandedNonce: undefined,
+        failing: false,
+      }),
     }),
   ),
   screener: createScreenerApp({
@@ -93,4 +100,42 @@ describe("the health route of every service", () => {
       });
     },
   );
+});
+
+describe("the verifier health route", () => {
+  it("says degraded when the Pool view of the node is not healthy", async () => {
+    const app = await verifierApp(() => false);
+    const response = await app.request("/health");
+    expect(await response.json()).toMatchObject({ service: "verifier", status: "degraded" });
+  });
+
+  it("says ok when the Pool view of the node is healthy", async () => {
+    const app = await verifierApp(() => true);
+    const response = await app.request("/health");
+    expect(await response.json()).toMatchObject({ service: "verifier", status: "ok" });
+  });
+});
+
+describe("the relayer health", () => {
+  const connected = [{ connected: true }] as const;
+
+  it("says degraded while its last send failed, with a connected feed", () => {
+    const health = relayerHealth(ADDRESS, {
+      feeds: connected,
+      sent: 0,
+      lastLandedNonce: undefined,
+      failing: true,
+    });
+    expect(health.status).toBe("degraded");
+  });
+
+  it("says ok when a feed is connected and no send fails", () => {
+    const health = relayerHealth(ADDRESS, {
+      feeds: connected,
+      sent: 1,
+      lastLandedNonce: 0n,
+      failing: false,
+    });
+    expect(health.status).toBe("ok");
+  });
 });

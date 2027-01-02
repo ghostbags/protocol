@@ -809,6 +809,8 @@ Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integ
 | `POST /verify`            | Takes the proof of a **Private send** and gives back the signed `transact` result. See "Verify route" below                                                       |
 | `GET /status/{proofHash}` | The state of a proof. See "Verify route" below                                                                                                                    |
 
+The verifier `status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root. A node with no **Pool** says `ok`.
+
 An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
 
 A node signs the signed result digest of at most one result for each nonce, and it signs only nonces higher than the last nonce that it signed. The signature is ML-DSA-65 over the 32-byte digest, the same message that `CommitteeVerifier` checks.
@@ -1024,9 +1026,9 @@ The **Leader** sends each signed `transact` proof to its archive (`VERIFIER_ARCH
 
 ## Relayer routes
 
-| Route         | Response                                                                                                                                                                                                                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
+| Route         | Response                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected, or while the last send failed and the relayer tries it again. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
 
 ## Screener routes
 

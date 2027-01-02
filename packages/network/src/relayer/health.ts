@@ -10,6 +10,7 @@ export type RelayerStatus = {
   readonly feeds: ReadonlyArray<FeedStatus>;
   readonly sent: number;
   readonly lastLandedNonce: bigint | undefined;
+  readonly failing: boolean;
 };
 
 export type RelayerHealth = {
@@ -23,7 +24,7 @@ export type RelayerHealth = {
 
 export const relayerHealth = (address: Address, status: RelayerStatus): RelayerHealth => ({
   service: "relayer",
-  status: healthStatus(status.feeds.some((feed) => feed.connected)),
+  status: healthStatus(status.feeds.some((feed) => feed.connected) && !status.failing),
   address,
   feeds: status.feeds,
   sent: status.sent,

@@ -18,12 +18,22 @@ export type VerifierAppDeps = CosignDeps & {
   readonly keepAliveMs?: number | undefined;
   readonly verify?: VerifyAppDeps;
   readonly internalBodyBytes?: number | undefined;
+  readonly healthy?: (() => boolean) | undefined;
 };
+
+const alwaysHealthy = (): boolean => true;
 
 export const createVerifierApp = (deps: VerifierAppDeps) => {
   const internalBodyBytes = deps.internalBodyBytes ?? DEFAULT_INTERNAL_BODY_BYTES;
   const app = createServiceApp()
-    .route("/", healthRoutes({ nodeId: deps.nodeId, lastNonce: deps.signer.lastNonce }))
+    .route(
+      "/",
+      healthRoutes({
+        nodeId: deps.nodeId,
+        lastNonce: deps.signer.lastNonce,
+        healthy: deps.healthy ?? alwaysHealthy,
+      }),
+    )
     .route("/", cosignRoutes(deps, internalBodyBytes))
     .route("/", pendingRoutes(deps, internalBodyBytes));
   return deps.verify === undefined
