@@ -9,7 +9,7 @@ import {INoteTree} from "../../src/INoteTree.sol";
 import {ResultKind} from "../../src/lib/ResultDigest.sol";
 import {FixedPoolSettings} from "../../src/pool/FixedPoolSettings.sol";
 import {NoteTree} from "../../src/pool/NoteTree.sol";
-import {ScreeningSettings} from "../../src/pool/PoolSettings.sol";
+import {IPoolSettings, PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {Screening} from "../../src/pool/Screening.sol";
 import {ShieldCommits} from "../../src/pool/ShieldCommits.sol";
 import {ShieldQueue} from "../../src/pool/ShieldQueue.sol";
@@ -90,6 +90,17 @@ contract GhostPoolCommitShieldsTest is Test {
         for (uint256 i = 0; i < vectorCount(); i++) {
             assertEq(pool.resultDigest(ResultKind.CommitShields, resultOf(vector(i))), vector(i).digest);
         }
+    }
+
+    function test_ApprovedShieldsOfATokenThatIsNoLongerApprovedStillCommit() public {
+        shieldAndApproveTheVectorShields();
+        removeToken(address(token));
+        removeToken(address(secondToken));
+
+        pool.commitShields(resultOf(vector(0)), signedBy(vector(0), 1, 2));
+
+        assertStatus(1, ShieldQueue.ShieldStatus.Committed);
+        assertStatus(2, ShieldQueue.ShieldStatus.Committed);
     }
 
     function test_CommittingKeepsTheFundsAndTheTotalValue() public {
@@ -366,6 +377,13 @@ contract GhostPoolCommitShieldsTest is Test {
         CommitteeVerifier verifier = new CommitteeVerifier(new ChangeableCommitteeKeys(TestCommittee.keyHashes()));
         deployCodeTo("GhostPool.sol:GhostPool", abi.encode(settings, pass, verifier), poolAddress);
         return GhostPool(poolAddress);
+    }
+
+    function removeToken(address removed) private {
+        IPoolSettings settings = pool.settings();
+        PoolSettings memory current = settings.poolSettings(removed);
+        current.asset = 0;
+        vm.mockCall(address(settings), abi.encodeCall(IPoolSettings.poolSettings, (removed)), abi.encode(current));
     }
 
     function fund(ShieldTestToken fundedToken) private {

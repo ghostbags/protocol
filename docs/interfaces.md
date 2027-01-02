@@ -466,16 +466,18 @@ function commitShields(SignedResult calldata result, bytes calldata signatures) 
 
 `signatures` is the committee signature array of [Committee signatures](#committee-signatures). A `transact` result uses the same `SignedResult` struct with its own `publicData`.
 
+A result has at most 64 **Shields**. With 3 signatures, such a call has less than 64,000 bytes of calldata (about 40,000), so it stays under the 64 KB limit of a transaction. `contracts/test/pool/CalldataSize.t.sol` checks this size.
+
 ### Result fields
 
-| Field        | Value                                                                                                                             |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`       | `commitShields` (`0x01` in the signed result digest). It is not in the struct: the **Pool** function gives it                     |
-| `proofHash`  | `keccak256(shieldId_1 ‖ … ‖ shieldId_n)`, each shield ID a 32-byte big-endian word, in result order. No proof is behind this kind |
-| `publicData` | `abi.encode(uint256[] shieldIds, bytes[] commitments, bytes[] memos)`                                                             |
-| `oldRoot`    | The current root of the **Pool** before the result                                                                                |
-| `newRoot`    | The root after the commitments are added as leaves, from leaf `noteCount()`                                                       |
-| `nonce`      | The current **Pool** nonce, `nonce()`                                                                                             |
+| Field        | Value                                                                                                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`       | `commitShields` (`0x01` in the signed result digest). It is not in the struct: the **Pool** function gives it                                                                                                     |
+| `proofHash`  | `keccak256(shieldId_1 ‖ … ‖ shieldId_n)`, each shield ID a 32-byte big-endian word, in result order. No proof is behind this kind. The field keeps its name because both result kinds sign the same digest layout |
+| `publicData` | `abi.encode(uint256[] shieldIds, bytes[] commitments, bytes[] memos)`                                                                                                                                             |
+| `oldRoot`    | The current root of the **Pool** before the result                                                                                                                                                                |
+| `newRoot`    | The root after the commitments are added as leaves, from leaf `noteCount()`                                                                                                                                       |
+| `nonce`      | The current **Pool** nonce, `nonce()`                                                                                                                                                                             |
 
 For each `shieldIds[i]`, `commitments[i]` is the note commitment of the **Shield**, and `memos[i]` is its memo. All 3 come from the `ShieldQueued` event of the **Shield** (see [Shield event and reads](#shield-event-and-reads)):
 
@@ -484,6 +486,8 @@ commitment = commitmentFromHidden(quote.netAmount, quote.asset, hiddenOwner)
 ```
 
 `commitmentFromHidden` is the function of `@orbinum/crypto` 0.3.1, with the amount as a decimal string and `hiddenOwner` as 96 hex digits. So the **Note** has the net amount after the fees. Anybody can recompute every commitment and every root from the `ShieldQueued` and `ShieldCommitted` events alone, and check them against `NotesCommitted` and `currentRoot()`. The `commit-shields` test vectors have worked examples.
+
+`commitShields` does not read the token settings. So an approved **Shield** of a token that the **Admin** removed later still becomes a **Note**.
 
 ### Checks
 
