@@ -417,6 +417,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidMemoNoteError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
+    case "InvalidPrivateKeyError":
     case "InvalidPrivateSendError":
     case "InvalidSendAmountError":
     case "InvalidShieldAmountError":

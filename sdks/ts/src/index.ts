@@ -95,6 +95,7 @@ export { InvalidKeyBundleError } from "./errors/invalid-key-bundle-error.ts";
 export { InvalidMemoNoteError } from "./errors/invalid-memo-note-error.ts";
 export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
 export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
+export { InvalidPrivateKeyError } from "./errors/invalid-private-key-error.ts";
 export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts";
 export { InvalidSendAmountError } from "./errors/invalid-send-amount-error.ts";
 export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.ts";
@@ -156,6 +157,8 @@ export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-cry
 export { custom } from "./transports/custom.ts";
 export { fallback } from "./transports/fallback.ts";
 export { http } from "./transports/http.ts";
+export { privateKeyWallet } from "./transports/private-key-wallet.ts";
+export type { WalletRequest } from "./transports/private-key-wallet.ts";
 export type { HttpTransportOptions } from "./transports/http.ts";
 export type {
   ChainTransport,

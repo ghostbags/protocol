@@ -39,6 +39,7 @@ import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
 import { InvalidMemoNoteError } from "./invalid-memo-note-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
+import { InvalidPrivateKeyError } from "./invalid-private-key-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
 import { InvalidSendAmountError } from "./invalid-send-amount-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
@@ -118,6 +119,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidMemoNoteError,
   InvalidMnemonicError,
   InvalidPasswordError,
+  InvalidPrivateKeyError,
   InvalidPrivateSendError,
   InvalidSendAmountError,
   InvalidShieldAmountError,

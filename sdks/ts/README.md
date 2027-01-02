@@ -16,12 +16,12 @@ npm install --save-exact @ghostbags/sdk
 
 ## Entry points
 
-| Import                         | Contents                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ghostbags/sdk`               | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, `parseAmount` and `formatAmount`, the App key helpers `deriveAppKey` and `signWithAppKey`, the account key helpers `deriveAccountKey` and `signWithAccountKey`, the provers `localProver` and `workerProver`, `loadCrypto`, and the errors |
-| `@ghostbags/sdk/actions`       | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                                                                                                                                                                                          |
-| `@ghostbags/sdk/chains`        | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                                                                                                                                                                                            |
-| `@ghostbags/sdk/prover-worker` | `serveProver`, which runs the prover in a Web Worker                                                                                                                                                                                                                                                                             |
+| Import                         | Contents                                                                                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ghostbags/sdk`               | `createGhostClient`, the transports `http`, `custom` and `fallback`, the script wallet `privateKeyWallet`, the Bag helpers, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
+| `@ghostbags/sdk/actions`       | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                                                             |
+| `@ghostbags/sdk/chains`        | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                                                               |
+| `@ghostbags/sdk/prover-worker` | `serveProver`, which runs the prover in a Web Worker                                                                                                                                                |
 
 Each action is a separate export. A bundler removes the actions that your app does not import.
 
@@ -44,6 +44,7 @@ const withMethods = client.extend(ghostActions);
 ```
 
 - `transport` connects to the chain. `custom(provider)` takes any EIP-1193 wallet. `http(url)` takes an RPC URL.
+- `privateKeyWallet(privateKey, http(url))` is a wallet for scripts and servers in Node.js, for example `custom(privateKeyWallet(process.env.WALLET_KEY, http(rpcUrl)))`. When an action sends a transaction, it fills in the nonce, the gas and the fees, signs the transaction with the key on the machine and sends it to the RPC with `eth_sendRawTransaction`. Its only account is the address of the key, and it refuses a transaction from another address with `NoWalletAccountError`. It sends all other requests to the RPC. It throws an `InvalidPrivateKeyError` for a key that is not `0x` and 64 hex digits, or that is not a valid secp256k1 key, and the error does not show the key. Do not use it with the key of a user in a browser: use the user's wallet there.
 - `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
 - `now`, `sleep` and `randomBytes` are optional. By default, the client uses the system clock, `setTimeout` and `crypto.getRandomValues`.
 - `prover` is optional. By default, proofs run on the calling thread (`localProver()`). `workerProver(worker)` runs them in a Web Worker (see [Private send proof](#private-send-proof)).
