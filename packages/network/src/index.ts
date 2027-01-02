@@ -257,6 +257,7 @@ export {
   shieldLogReader,
   type ShieldLogReader,
 } from "./indexer/shield-logs.ts";
+export {
   isSanctioned,
   parseSanctionsList,
   type SanctionsList,
