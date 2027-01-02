@@ -51,6 +51,17 @@ export const ghostPoolAbi = [
       { name: "memo", type: "bytes", indexed: false },
     ],
   },
+  {
+    type: "event",
+    name: "AppFeePaid",
+    anonymous: false,
+    inputs: [
+      { name: "appId", type: "uint256", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "feeRecipient", type: "address", indexed: false },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
   { type: "error", name: "ShieldsPaused", inputs: [] },
   { type: "error", name: "TokenNotApproved", inputs: [{ name: "token", type: "address" }] },
   {

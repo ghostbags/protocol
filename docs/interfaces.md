@@ -183,6 +183,53 @@ Then `GhostPass` stores the name, the fee recipient, the fee, `keccak256(publicK
 
 The **GhostPass** is soulbound: `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll` revert with `Soulbound()`, and `locked(appId)` is always true. The holder has no other rights.
 
+## App changes
+
+The App key of an **App** changes its fee recipient and its **App fee** with `GhostPass.changeApp(appId, nonce, feeRecipient, feeBps, publicKey, signature)`. `signature` is an ML-DSA-65 signature of this 32-byte digest by the App key `publicKey`:
+
+```
+digest = keccak256(
+  "GhostBags.v1.changeApp" ‖ keccak256("GhostBags.v1" ‖ chainId ‖ ghostPass) ‖ appId ‖ feeRecipient ‖ feeBps ‖ nonce
+)
+```
+
+| Field                                             | Type      | Bytes | Value                                                                                                 |
+| ------------------------------------------------- | --------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| tag                                               | `bytes22` | 22    | The ASCII text `GhostBags.v1.changeApp`                                                               |
+| `keccak256("GhostBags.v1" ‖ chainId ‖ ghostPass)` | `bytes32` | 32    | The domain of the `GhostPass` contract, the same as in the App registration digest                    |
+| `appId`                                           | `uint256` | 32    | The App ID                                                                                            |
+| `feeRecipient`                                    | `address` | 20    | The new fee recipient. Sign the current one to keep it.                                               |
+| `feeBps`                                          | `uint16`  | 2     | The new **App fee** in basis points. Sign the current one to keep it.                                 |
+| `nonce`                                           | `uint256` | 32    | The nonce that `GhostPass` stores for the **App** now: 1 after the registration, +1 after each change |
+
+The input is 140 bytes. The digest has no sender, so any account can send a signed change. The holder of the **GhostPass** has no extra rights: a change without a good signature of the App key reverts, also when the holder sends it.
+
+`changeApp` checks, in this order:
+
+1. The **App** exists, else `UnknownApp(appId)`.
+2. `nonce` is the stored nonce, else `WrongNonce(appId, nonce, expectedNonce)`. A change works one time, so a replay reverts.
+3. `feeBps` is at most 30, else `FeeTooHigh(feeBps, 30)`.
+4. `feeRecipient` is not the zero address, else `ZeroFeeRecipient()`.
+5. `keccak256(publicKey)` is the stored App key hash, else `WrongAppKey(appId)`.
+6. The ML-DSA-65 precompile returns the 32-byte word 1 for `publicKey ‖ signature ‖ digest`, else `InvalidSignature()`.
+
+Then `GhostPass` adds 1 to the nonce and sets the fee recipient at once. The new fee takes effect as follows, where the current fee is the fee that `app(appId)` returns now:
+
+- A fee that is not higher than the current fee takes effect at once. It also cancels a pending fee increase.
+- A higher fee is a pending fee increase. It takes effect 24 hours after the change (`FEE_INCREASE_DELAY`). Until then, `app(appId)` returns the current fee, so a **Shield** in that time records the current fee. A new increase replaces a pending one and starts the 24 hours again. A change that signs the same fee as the pending increase keeps its time, so a change of only the fee recipient does not move the increase.
+
+It emits `AppChanged(uint256 indexed appId, uint64 nonce, address feeRecipient, uint16 feeBps, uint64 feeEffectiveAt)`, where `nonce` is the signed nonce and `feeEffectiveAt` is the time (Unix seconds) at which `feeBps` takes effect. It is the block time for a fee that takes effect at once.
+
+| Read                                               | Returns                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app(appId)`                                       | `App { name, feeRecipient, feeBps, nonce, publicKeyHash }`. `feeBps` is the fee that takes effect now, with a pending increase after its time. |
+| `pendingFeeIncrease(appId)`                        | `PendingFeeIncrease { feeBps, effectiveAt }` of an increase that is not in effect yet, or `{ 0, 0 }` when there is none                        |
+| `changeDigest(appId, feeRecipient, feeBps, nonce)` | The digest that the App key signs                                                                                                              |
+
+### App earnings
+
+The earnings of an **App** are the sum of the `amount` of the `AppFeePaid(appId, token, feeRecipient, amount)` events of the `GhostPool` for that `appId`, for each token. `appId` and `token` are indexed, so a reader asks the chain only for the logs of one **App**. The events have no user address. An **Approval** emits one `AppFeePaid` for each batch. The **App fee** of an **Unshield** uses the same event, so this read also counts it.
+
 ## Ghost address and key bundle
 
 A **Bag** gets paid at its **Ghost address**. The address commits to the **Key bundle**, the public keys that a sender needs. `@orbinum/crypto` 0.3.1 defines both (`accountAddress(seed, 0)`).
@@ -254,7 +301,7 @@ A user shields tokens with `GhostPool.shield(token, amount, hiddenOwner, appId, 
 3. `amount` is at least the minimum, else `ShieldTooSmall(amount, minShield)`.
 4. `amount` is at most the per-shield cap, else `ShieldTooLarge(amount, maxShield)`.
 5. `totalValue + amount` is at most the pool cap, else `PoolCapExceeded(totalValue, amount, poolCap)`. `totalValue` is the sum of the amounts that the **Pool** holds.
-6. The **App fee** is the `feeBps` of the App in `GhostPass`, or 0 when `appId` is 0. An unknown App reverts with `UnknownApp(appId)` from `GhostPass`.
+6. The **App fee** is the `feeBps` that `GhostPass.app(appId)` returns now (see App changes), or 0 when `appId` is 0. An unknown App reverts with `UnknownApp(appId)` from `GhostPass`.
 7. The **App fee** is at most `maxAppFeeBps`, else `AppFeeTooHigh(appFeeBps, maxAppFeeBps)`.
 8. `hiddenOwner` is 48 bytes, and each of its 12 little-endian 32-bit words is smaller than the KoalaBear prime 2,130,706,433, else `InvalidHiddenOwner()`.
 9. `memo` is 101 bytes, else `InvalidMemoLength(length)`, and its first byte is `0x11`, else `InvalidMemoFormat(format)`. The **Pool** checks nothing else in the memo.
@@ -464,6 +511,7 @@ A token that is approved the first time gets the next asset number. A removed to
 | Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                                                                                      | `CommitteeVerifier.keyHash(node)`                                                               |
 | Committee signatures |                                                                                                                                                  | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
 | App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
+| App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                             | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`        |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`                                   |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
 | Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`       | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`  |

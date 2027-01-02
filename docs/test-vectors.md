@@ -201,6 +201,33 @@ One vector has a fee of 31 basis points with a good signature, so a test can sho
 
 The TypeScript test checks each vector against the packed encoding of viem and against the X Layer PQ SDK (`xlayer-pqc`). The Foundry test `contracts/test/GhostPass.t.sol` installs the stub with these inputs (`AppRegistrationVectors.asPrecompileVectors`) and calls `registerApp` with each vector.
 
+## Suite `app-changes`
+
+**App** changes that `GhostPass` accepts. Each vector is one `changeApp` call for App 1, signed with a key of the `app-keys` suite. App 1 is the **App** of the first `app-registrations` vector (App key 0, fee 30). [`interfaces.md`](interfaces.md) gives the change digest. All vectors are for a local chain (chain ID 31337) and a `GhostPass` at `0x5eed0000000000000000000000000000000000a1`.
+
+| Field           | Bytes | Value                                                                     |
+| --------------- | ----- | ------------------------------------------------------------------------- |
+| `name`          |       | A unique sentence                                                         |
+| `chainId`       |       | The EVM chain ID, a decimal string                                        |
+| `ghostPass`     | 20    | The `GhostPass` address                                                   |
+| `appId`         |       | The App ID, a decimal string                                              |
+| `feeRecipient`  | 20    | The new fee recipient                                                     |
+| `feeBps`        |       | The new **App fee** in basis points, a JSON number from 0 to 65535        |
+| `nonce`         |       | The App nonce that `GhostPass` stores before the change, a decimal string |
+| `bagSeed`       | 32    | The **Bag seed** of the App key. It is a public test seed.                |
+| `appKeyIndex`   |       | The App key number `n`                                                    |
+| `appKeySeed`    | 32    | The ML-DSA-65 key generation seed of the App key                          |
+| `publicKey`     | 1952  | The App public key                                                        |
+| `publicKeyHash` | 32    | `keccak256(publicKey)`                                                    |
+| `encoded`       | 140   | The packed change digest input                                            |
+| `digest`        | 32    | `keccak256(encoded)`, the message that the App key signs                  |
+| `signature`     | 3309  | A deterministic signature of `digest`                                     |
+| `precompile`    | 20    | `0x786c617965720000000000000000000000000100` (ML-DSA-65)                  |
+| `input`         | 5293  | The precompile input: `publicKey ‖ signature ‖ digest`                    |
+| `output`        | 32    | The precompile result: `0x00…01`                                          |
+
+The first 4 vectors are 2 paths of changes with nonces 1, 2 and 3: a decrease from 30 to 10, an increase to 20 with a new fee recipient, then either the same fee with the first fee recipient (the pending increase stays) or a decrease to 5 (the pending increase is cancelled). One vector has a fee of 31 with a good signature, so a test can show that the fee check fails. One vector is signed with App key 1, which is not the key of App 1.
+
 ## Suite `committee-signatures`
 
 ML-DSA-65 signatures of a test **Committee** over a signed result digest. Each vector is the signature of one node, and one precompile call that returns 1. The 3 nodes sign the same digest: the `digest` of the `result-digests` vector that `result` names.

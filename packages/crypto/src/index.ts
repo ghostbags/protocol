@@ -97,11 +97,24 @@ export {
   screeningDigest,
 } from "./digest/screening.ts";
 export {
+  APP_CHANGE_TAG,
+  appChangeDigest,
+  type AppChangeFields,
+  encodeAppChange,
+} from "./digest/app-change.ts";
+export {
   APP_REGISTRATION_TAG,
   appRegistrationDigest,
   type AppRegistrationFields,
   encodeAppRegistration,
 } from "./digest/app-registration.ts";
+export {
+  APP_CHANGE_CASES,
+  APP_CHANGES_SUITE,
+  type AppChangeVector,
+  appChangeVectorFile,
+  parseAppChangeVectors,
+} from "./vectors/app-changes.ts";
 export {
   APP_REGISTRATION_CASES,
   APP_REGISTRATIONS_SUITE,

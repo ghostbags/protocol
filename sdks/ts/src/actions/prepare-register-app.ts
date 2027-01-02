@@ -6,18 +6,19 @@ import type { Hex } from "viem";
 import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { toPublicClient } from "../client/viem-clients.ts";
+import { checkAppFee } from "../contracts/app-fee.ts";
 import { ghostPassAbi } from "../contracts/ghost-pass-abi.ts";
 import { ghostPassAddress } from "../contracts/ghost-pass-address.ts";
 import { AppKeyAlreadyRegisteredError } from "../errors/app-key-already-registered-error.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
-import { InvalidAppFeeError } from "../errors/invalid-app-fee-error.ts";
+import type { InvalidAppFeeError } from "../errors/invalid-app-fee-error.ts";
 import type { InvalidAppKeyError } from "../errors/invalid-app-key-error.ts";
 import { InvalidAppRegistrationError } from "../errors/invalid-app-registration-error.ts";
 import { toChainError } from "../errors/to-chain-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 
-export const MAX_APP_FEE_BPS = 30;
+export { MAX_APP_FEE_BPS } from "../contracts/app-fee.ts";
 
 const REGISTRATION_NONCE = 0n;
 
@@ -49,17 +50,6 @@ export type PrepareRegisterAppErrorType =
   | InvalidAppFeeError
   | InvalidAppKeyError
   | InvalidAppRegistrationError;
-
-const checkFee = (feeBps: number): Result<number, InvalidAppFeeError> =>
-  Number.isInteger(feeBps) && feeBps >= 0 && feeBps <= MAX_APP_FEE_BPS
-    ? Result.ok(feeBps)
-    : Result.err(
-        new InvalidAppFeeError({
-          feeBps,
-          maxFeeBps: MAX_APP_FEE_BPS,
-          message: `An App fee is a whole number of basis points from 0 to ${MAX_APP_FEE_BPS}, but it is ${feeBps}.`,
-        }),
-      );
 
 const toRegistrationError = ({
   field,
@@ -99,7 +89,7 @@ const prepare = async (
   parameters: PrepareRegisterAppParameters,
 ): Promise<Result<RegisterAppPlan, PrepareRegisterAppErrorType>> =>
   Result.gen(async function* () {
-    const feeBps = yield* checkFee(parameters.feeBps);
+    const feeBps = yield* checkAppFee(parameters.feeBps);
     const ghostPass = yield* ghostPassAddress(client);
     const digest = yield* appRegistrationDigest({
       chainId: BigInt(client.chain.id),

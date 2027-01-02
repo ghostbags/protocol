@@ -1,3 +1,17 @@
+export { getApp } from "./get-app.ts";
+export type {
+  GetAppErrorType,
+  GetAppParameters,
+  GetAppReturnType,
+  PendingFeeIncrease,
+} from "./get-app.ts";
+export { getAppEarnings } from "./get-app-earnings.ts";
+export type {
+  GetAppEarningsErrorType,
+  GetAppEarningsParameters,
+  GetAppEarningsReturnType,
+  TokenEarnings,
+} from "./get-app-earnings.ts";
 export { getBundle } from "./get-bundle.ts";
 export type { GetBundleErrorType, GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
 export { getShieldStatus } from "./get-shield-status.ts";
@@ -9,6 +23,14 @@ export type {
 } from "./get-shield-status.ts";
 export { ghostActions } from "./ghost-actions.ts";
 export type { GhostActions } from "./ghost-actions.ts";
+export { prepareAppChange } from "./prepare-app-change.ts";
+export type {
+  AppChangePlan,
+  AppFeeTiming,
+  PrepareAppChangeErrorType,
+  PrepareAppChangeParameters,
+  PrepareAppChangeReturnType,
+} from "./prepare-app-change.ts";
 export { MAX_APP_FEE_BPS, prepareRegisterApp } from "./prepare-register-app.ts";
 export type {
   PrepareRegisterAppErrorType,
@@ -43,6 +65,12 @@ export type {
   ProvePrivateSendParameters,
   ProvePrivateSendReturnType,
 } from "./prove-private-send.ts";
+export { submitAppChange } from "./submit-app-change.ts";
+export type {
+  SubmitAppChangeErrorType,
+  SubmitAppChangeParameters,
+  SubmitAppChangeReturnType,
+} from "./submit-app-change.ts";
 export { submitRegisterApp } from "./submit-register-app.ts";
 export type {
   SubmitRegisterAppErrorType,

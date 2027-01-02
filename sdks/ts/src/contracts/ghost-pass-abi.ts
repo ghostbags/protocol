@@ -1,3 +1,22 @@
+const app = {
+  type: "tuple",
+  components: [
+    { name: "name", type: "string" },
+    { name: "feeRecipient", type: "address" },
+    { name: "feeBps", type: "uint16" },
+    { name: "nonce", type: "uint64" },
+    { name: "publicKeyHash", type: "bytes32" },
+  ],
+} as const;
+
+const pendingFeeIncrease = {
+  type: "tuple",
+  components: [
+    { name: "feeBps", type: "uint16" },
+    { name: "effectiveAt", type: "uint64" },
+  ],
+} as const;
+
 export const ghostPassAbi = [
   {
     type: "function",
@@ -21,6 +40,34 @@ export const ghostPassAbi = [
   },
   {
     type: "function",
+    name: "changeApp",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "appId", type: "uint256" },
+      { name: "nonce", type: "uint64" },
+      { name: "feeRecipient", type: "address" },
+      { name: "feeBps", type: "uint16" },
+      { name: "publicKey", type: "bytes" },
+      { name: "signature", type: "bytes" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "app",
+    stateMutability: "view",
+    inputs: [{ name: "appId", type: "uint256" }],
+    outputs: [{ name: "current", ...app }],
+  },
+  {
+    type: "function",
+    name: "pendingFeeIncrease",
+    stateMutability: "view",
+    inputs: [{ name: "appId", type: "uint256" }],
+    outputs: [{ name: "pending", ...pendingFeeIncrease }],
+  },
+  {
+    type: "function",
     name: "ownerOf",
     stateMutability: "view",
     inputs: [{ name: "tokenId", type: "uint256" }],
@@ -40,6 +87,18 @@ export const ghostPassAbi = [
     ],
   },
   {
+    type: "event",
+    name: "AppChanged",
+    anonymous: false,
+    inputs: [
+      { name: "appId", type: "uint256", indexed: true },
+      { name: "nonce", type: "uint64", indexed: false },
+      { name: "feeRecipient", type: "address", indexed: false },
+      { name: "feeBps", type: "uint16", indexed: false },
+      { name: "feeEffectiveAt", type: "uint64", indexed: false },
+    ],
+  },
+  {
     type: "error",
     name: "FeeTooHigh",
     inputs: [
@@ -52,6 +111,17 @@ export const ghostPassAbi = [
     type: "error",
     name: "PublicKeyAlreadyRegistered",
     inputs: [{ name: "appId", type: "uint256" }],
+  },
+  { type: "error", name: "UnknownApp", inputs: [{ name: "appId", type: "uint256" }] },
+  { type: "error", name: "WrongAppKey", inputs: [{ name: "appId", type: "uint256" }] },
+  {
+    type: "error",
+    name: "WrongNonce",
+    inputs: [
+      { name: "appId", type: "uint256" },
+      { name: "nonce", type: "uint64" },
+      { name: "expectedNonce", type: "uint64" },
+    ],
   },
   { type: "error", name: "ZeroFeeRecipient", inputs: [] },
 ] as const;

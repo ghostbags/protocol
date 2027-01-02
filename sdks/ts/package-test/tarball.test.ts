@@ -130,18 +130,25 @@ import {
 } from "@ghostbags/sdk";
 import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
 import {
+  getAppEarnings,
   getBundle,
   getShieldStatus,
   ghostActions,
+  prepareAppChange,
   prepareRegisterApp,
   prepareShield,
   provePrivateSend,
   submitShield,
 } from "@ghostbags/sdk/actions";
 import type {
+  AppChangePlan,
+  GetAppEarningsErrorType,
   GetBundleErrorType,
   GetShieldStatusErrorType,
+  PrepareAppChangeErrorType,
   PrepareRegisterAppErrorType,
+  SubmitAppChangeErrorType,
+  TokenEarnings,
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
   RegisterAppPlan,
@@ -170,6 +177,27 @@ export const plan = (bagSeed: Uint8Array): Promise<RegisterAppPlan> =>
   });
 
 export const prepareFailure = (error: PrepareRegisterAppErrorType): string => error._tag;
+
+export const lowerFee = async (bagSeed: Uint8Array): Promise<bigint> => {
+  const change: AppChangePlan = await prepareAppChange(client, {
+    appKey: deriveAppKey(bagSeed, 0),
+    appId: 7,
+    feeBps: 10,
+  });
+  const pending = (await client.getApp({ appId: 7 })).pendingFeeIncrease;
+  return change.feeTiming === "now" && pending === undefined
+    ? (await client.submitAppChange(change)).feeEffectiveAt
+    : 0n;
+};
+
+export const changeFailure = (
+  error: PrepareAppChangeErrorType | SubmitAppChangeErrorType,
+): string => error._tag;
+
+export const earned = async (): Promise<ReadonlyArray<TokenEarnings>> =>
+  (await getAppEarnings(client, { appId: 7 })).earnings;
+
+export const earningsFailure = (error: GetAppEarningsErrorType): string => error._tag;
 
 export const proveInWorker = (bag: Bag, worker: Worker): Promise<TransferProof> =>
   provePrivateSend(
@@ -228,6 +256,8 @@ export const tagOf = (error: unknown): string => {
     return "other";
   }
   switch (error._tag) {
+    case "AppChangeFailedError":
+    case "AppChangeRejectedError":
     case "AppKeyAlreadyRegisteredError":
     case "AppRegistrationFailedError":
     case "AppRegistrationRejectedError":
@@ -244,6 +274,7 @@ export const tagOf = (error: unknown): string => {
     case "CryptoNotLoadedError":
     case "IndexerUnavailableError":
     case "InvalidAmountTextError":
+    case "InvalidAppChangeError":
     case "InvalidAppFeeError":
     case "InvalidAppKeyError":
     case "InvalidAppKeyIndexError":
@@ -269,9 +300,11 @@ export const tagOf = (error: unknown): string => {
     case "ShieldNotFoundError":
     case "ShieldRejectedError":
     case "TransferProveError":
+    case "UnknownAppError":
     case "UnknownShieldStatusError":
     case "ValueNotConservedError":
     case "WalletRejectedError":
+    case "WrongAppKeyError":
     case "WrongPasswordError":
       return error._tag;
   }

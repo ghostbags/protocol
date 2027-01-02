@@ -18,7 +18,7 @@ export type AppRegistrationFields = {
   readonly nonce: bigint;
 };
 
-const packUint16 = (field: string, value: number): Result<string, DigestFieldError> =>
+export const packUint16 = (field: string, value: number): Result<string, DigestFieldError> =>
   Number.isInteger(value) && value >= 0 && value <= UINT16_MAX
     ? Result.ok(value.toString(16).padStart(4, "0"))
     : Result.err(fieldError(field, `an integer from 0 to ${UINT16_MAX}`));
