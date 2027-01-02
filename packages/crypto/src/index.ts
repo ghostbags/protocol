@@ -294,3 +294,22 @@ export {
   type ShieldNoteVector,
   shieldNoteVectorFile,
 } from "./vectors/shield-notes.ts";
+export {
+  ADMIN_ACTION_TAG,
+  ADMIN_ACTIONS,
+  type AdminAction,
+  adminActionCode,
+  adminActionData,
+  adminActionDigest,
+  type AdminActionFields,
+  type AdminActionKind,
+  encodeAdminAction,
+} from "./admin/admin-action.ts";
+export {
+  ADMIN_SEED_LENGTH,
+  adminPublicKey,
+  type AdminSignature,
+  InvalidAdminSeedError,
+  signAdminAction,
+  type SignAdminActionError,
+} from "./admin/admin-key.ts";
