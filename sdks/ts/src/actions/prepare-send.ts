@@ -5,6 +5,8 @@ import { bytesToHex } from "viem";
 import type { Hex } from "viem";
 import type { BagNote, BagState } from "../bag/bag-state.ts";
 import { checkBagState } from "../bag/check-bag-state.ts";
+import { planMerges } from "../bag/plan-merges.ts";
+import type { Merge, MergeInput, MergePlan } from "../bag/plan-merges.ts";
 import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
@@ -12,13 +14,12 @@ import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.t
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import { InsufficientBalanceError } from "../errors/insufficient-balance-error.ts";
 import { InvalidSendAmountError } from "../errors/invalid-send-amount-error.ts";
-import { MergeNeededError } from "../errors/merge-needed-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
 import { bagSendMemos } from "../send/payment-memo.ts";
+import type { PaymentMemoPlan } from "../memos/plan-payment-memos.ts";
 import type { BagSendMemosError, PlanSendMemos } from "../send/payment-memo.ts";
-import { selectNotes } from "../send/select-notes.ts";
 import { spendPaths } from "../send/spend-paths.ts";
 import type { SendInput, SpendPathsError } from "../send/spend-paths.ts";
 import { indexerOf } from "../services/indexer-of.ts";
@@ -38,9 +39,10 @@ export type PrepareSendParameters = {
 
 export type SendFees = {
   readonly network: bigint;
+  readonly merges: bigint;
 };
 
-export type SendPlan = {
+type SendPlanBase = {
   readonly bag: Bag;
   readonly chainId: number;
   readonly pool: Address;
@@ -51,12 +53,24 @@ export type SendPlan = {
   readonly fees: SendFees;
   readonly total: bigint;
   readonly change: bigint;
-  readonly root: Hex;
-  readonly inputs: ReadonlyArray<SendInput>;
+  readonly merges: ReadonlyArray<Merge>;
   readonly outputs: readonly [NewNote, NewNote];
   readonly memos: readonly [Hex, Hex];
   readonly state: BagState;
 };
+
+export type ReadySendPlan = SendPlanBase & {
+  readonly status: "ready";
+  readonly root: Hex;
+  readonly inputs: ReadonlyArray<SendInput>;
+};
+
+export type MergeFirstSendPlan = SendPlanBase & {
+  readonly status: "merge-first";
+  readonly spends: ReadonlyArray<MergeInput>;
+};
+
+export type SendPlan = ReadySendPlan | MergeFirstSendPlan;
 
 export type PrepareSendReturnType = SendPlan;
 
@@ -67,7 +81,6 @@ type PrepareSendBaseError =
   | CryptoNotLoadedError
   | InsufficientBalanceError
   | InvalidSendAmountError
-  | MergeNeededError
   | ServiceNotConfiguredError
   | SpendPathsError
   | VerifierUnavailableError;
@@ -104,45 +117,28 @@ const assetOf = (
     : Result.ok(known.asset);
 };
 
-const chooseNotes = (
+type PlannedMerges = Extract<MergePlan, { status: "planned" }>;
+
+const planSpends = (
   state: BagState,
   token: Address,
   amount: bigint,
   fee: bigint,
-): Result<ReadonlyArray<BagNote>, InsufficientBalanceError | MergeNeededError> => {
-  const required = amount + fee;
-  const selection = selectNotes(
+): Result<PlannedMerges, InsufficientBalanceError> => {
+  const plan = planMerges(
     state.notes.filter((note) => sameToken(note.token, token)),
-    amount,
-    fee,
+    { amount, fee, action: "send" },
   );
-  switch (selection.status) {
-    case "selected":
-      return Result.ok(selection.notes);
-    case "insufficient":
-      return Result.err(
+  return plan.status === "planned"
+    ? Result.ok(plan)
+    : Result.err(
         new InsufficientBalanceError({
           token,
-          required,
-          available: selection.available,
-          message: `The send needs ${required} base units with the Network fee of ${fee}, but the Bag has ${selection.available}.`,
+          required: plan.required,
+          available: plan.available,
+          message: `The send needs ${plan.required} base units with its Network fees, but the Bag can spend ${plan.available}.`,
         }),
       );
-    case "merge-needed":
-      return Result.err(
-        new MergeNeededError({
-          token,
-          required,
-          available: selection.available,
-          largestSend: selection.largestSend,
-          message: `The Bag has ${selection.available} base units, but no 2 notes hold the ${required} that the send needs. Merge notes first, or send at most ${selection.largestSend}.`,
-        }),
-      );
-    default: {
-      const unknown: never = selection;
-      return unknown;
-    }
-  }
 };
 
 const channelNote = (client: GhostClientData, asset: number, value: bigint): ChannelNote => ({
@@ -150,6 +146,113 @@ const channelNote = (client: GhostClientData, asset: number, value: bigint): Cha
   asset,
   blinding: randomBlinding(client.randomBytes),
 });
+
+const notesOf = (inputs: ReadonlyArray<MergeInput>): ReadonlyArray<BagNote> =>
+  inputs.flatMap((input) => (input.source === "note" ? [input.note] : []));
+
+const mergeFeesOf = (merges: ReadonlyArray<Merge>): bigint =>
+  merges.reduce((total, merge) => total + merge.fee, 0n);
+
+type PlanCosts = {
+  readonly fee: bigint;
+  readonly mergeFees: bigint;
+  readonly change: bigint;
+  readonly merges: ReadonlyArray<Merge>;
+};
+
+type PlannedSend = Pick<SendPlanBase, "bag" | "to" | "token" | "asset" | "amount">;
+
+const planBase = (
+  client: GhostClientData,
+  pool: Address,
+  send: PlannedSend,
+  costs: PlanCosts,
+  memos: PaymentMemoPlan,
+): SendPlanBase => ({
+  bag: send.bag,
+  chainId: client.chain.id,
+  pool,
+  to: send.to,
+  token: send.token,
+  asset: send.asset,
+  amount: send.amount,
+  fees: { network: costs.fee, merges: costs.mergeFees },
+  total: send.amount + costs.fee + costs.mergeFees,
+  change: costs.change,
+  merges: costs.merges,
+  outputs: memos.outputs,
+  memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
+  state: memos.state,
+});
+
+export type FixedSend = {
+  readonly bag: Bag;
+  readonly state: BagState;
+  readonly to: string;
+  readonly token: Address;
+  readonly asset: number;
+  readonly amount: bigint;
+  readonly fee: bigint;
+  readonly notes: ReadonlyArray<BagNote>;
+};
+
+export const prepareFixedSend = async <E>(
+  client: GhostClientData,
+  planSendMemos: PlanSendMemos<E>,
+  send: FixedSend,
+): Promise<Result<ReadySendPlan, PrepareSendBaseError | E>> =>
+  Result.gen(async function* () {
+    const pool = yield* ghostPoolContract(client);
+    const indexer = yield* indexerOf(client);
+    const spend = yield* Result.await(spendPaths(client, indexer, pool.address, send.notes));
+    const inputTotal = send.notes.reduce((total, note) => total + note.value, 0n);
+    const change = inputTotal - send.amount - send.fee;
+    const memos = yield* Result.await(
+      planSendMemos(client, pool, {
+        bag: send.bag,
+        state: send.state,
+        to: send.to,
+        payment: channelNote(client, send.asset, send.amount),
+        change: channelNote(client, send.asset, change),
+      }),
+    );
+    const plan: ReadySendPlan = {
+      ...planBase(
+        client,
+        pool.address,
+        send,
+        { fee: send.fee, mergeFees: 0n, change, merges: [] },
+        memos,
+      ),
+      status: "ready",
+      root: spend.root,
+      inputs: spend.inputs,
+    };
+    return Result.ok(plan);
+  });
+
+export type CompleteSendError =
+  | ContractNotDeployedError
+  | ServiceNotConfiguredError
+  | SpendPathsError;
+
+export const completeSend = async (
+  client: GhostClientData,
+  plan: MergeFirstSendPlan,
+  notes: ReadonlyArray<BagNote>,
+): Promise<Result<ReadySendPlan, CompleteSendError>> =>
+  Result.gen(async function* () {
+    const indexer = yield* indexerOf(client);
+    const spend = yield* Result.await(spendPaths(client, indexer, plan.pool, notes));
+    const { spends: _spends, ...base } = plan;
+    const ready: ReadySendPlan = {
+      ...base,
+      status: "ready",
+      root: spend.root,
+      inputs: spend.inputs,
+    };
+    return Result.ok(ready);
+  });
 
 export const prepareSendWith =
   <E>(planSendMemos: PlanSendMemos<E>) =>
@@ -161,7 +264,7 @@ export const prepareSendWith =
       const { bag, token } = parameters;
       const amount = yield* checkAmount(parameters.amount);
       const pool = yield* ghostPoolContract(client);
-      const indexer = yield* indexerOf(client);
+      yield* indexerOf(client);
       const verifiers = yield* verifiersOf(client);
       const state = yield* checkBagState(parameters.state, {
         chainId: client.chain.id,
@@ -172,10 +275,15 @@ export const prepareSendWith =
       });
       const fee = yield* Result.await(networkFee(verifiers));
       const asset = yield* assetOf(state, token, amount + fee);
-      const notes = yield* chooseNotes(state, token, amount, fee);
-      const spend = yield* Result.await(spendPaths(client, indexer, pool.address, notes));
-      const inputTotal = notes.reduce((total, note) => total + note.value, 0n);
-      const change = inputTotal - amount - fee;
+      const spends = yield* planSpends(state, token, amount, fee);
+      const send = { bag, state, to: parameters.to, token, asset, amount, fee };
+      if (spends.merges.length === 0) {
+        const ready = yield* Result.await(
+          prepareFixedSend(client, planSendMemos, { ...send, notes: notesOf(spends.inputs) }),
+        );
+        return Result.ok(ready);
+      }
+      const change = spends.value - amount - fee;
       const memos = yield* Result.await(
         planSendMemos(client, pool, {
           bag,
@@ -185,22 +293,21 @@ export const prepareSendWith =
           change: channelNote(client, asset, change),
         }),
       );
-      const plan: SendPlan = {
-        bag,
-        chainId: client.chain.id,
-        pool: pool.address,
-        to: parameters.to,
-        token,
-        asset,
-        amount,
-        fees: { network: fee },
-        total: amount + fee,
-        change,
-        root: spend.root,
-        inputs: spend.inputs,
-        outputs: memos.outputs,
-        memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
-        state: memos.state,
+      const plan: MergeFirstSendPlan = {
+        ...planBase(
+          client,
+          pool.address,
+          { bag, to: parameters.to, token, asset, amount },
+          {
+            fee,
+            mergeFees: mergeFeesOf(spends.merges),
+            change,
+            merges: spends.merges,
+          },
+          memos,
+        ),
+        status: "merge-first",
+        spends: spends.inputs,
       };
       return Result.ok(plan);
     });

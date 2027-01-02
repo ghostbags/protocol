@@ -47,7 +47,7 @@ import {
 } from "../../../packages/network/test/chain/screening-pool.ts";
 import type { ScreeningChain } from "../../../packages/network/test/chain/screening-pool.ts";
 import { prepareSend, scanBag, submitSend } from "../src/actions/index.ts";
-import type { SendPlan, SendStatus } from "../src/actions/index.ts";
+import type { ReadySendPlan, SendStatus } from "../src/actions/index.ts";
 import { xLayerTestnet } from "../src/chains/index.ts";
 import type { GhostChain } from "../src/chains/index.ts";
 import {
@@ -320,14 +320,20 @@ const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> 
       isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
   );
 
-const selfSend = async (client: GhostClient, known: BagState, amount: bigint): Promise<SendPlan> =>
-  prepareSend(client, {
+const selfSend = async (
+  client: GhostClient,
+  known: BagState,
+  amount: bigint,
+): Promise<ReadySendPlan> => {
+  const plan = await prepareSend(client, {
     bag: sender(),
     state: known,
     to: sender().ghostAddress,
     token: ready().chain.token,
     amount,
   });
+  return plan.status === "ready" ? plan : expect.fail("the send plan has merges first");
+};
 
 describe("a private send from the SDK on a local chain", () => {
   it("lands with node 2 stopped, through the next node and the same proof", async () => {

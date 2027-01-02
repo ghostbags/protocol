@@ -127,9 +127,17 @@ import {
   isGhostBagsError,
   loadBagSeed,
   openBag,
+  planMerges,
   workerProver,
 } from "@ghostbags/sdk";
-import type { Bag, BagNote, BagSeedStorage, BagState, TransferProof } from "@ghostbags/sdk";
+import type {
+  Bag,
+  BagNote,
+  BagSeedStorage,
+  BagState,
+  MergePlan,
+  TransferProof,
+} from "@ghostbags/sdk";
 import {
   getAppEarnings,
   getBundle,
@@ -158,6 +166,7 @@ import type {
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
   RegisterAppPlan,
+  PlanStep,
   PrepareSendErrorType,
   ScanBagErrorType,
   SendPlan,
@@ -258,8 +267,14 @@ export const unshield = async (bag: Bag, state: BagState): Promise<string> => {
     amount: 100_000n,
     recipient: "0x0000000000000000000000000000000000000003",
   });
-  const fees: bigint = unshieldPlan.protocolFee + unshieldPlan.appFee + unshieldPlan.networkFee;
-  const landed = await submitUnshield(client, { ...unshieldPlan, onStatus: () => undefined });
+  const mergeFees: ReadonlyArray<bigint> = unshieldPlan.merges.map((merge) => merge.fee);
+  const fees: bigint =
+    unshieldPlan.protocolFee + unshieldPlan.appFee + unshieldPlan.networkFee + unshieldPlan.mergeFees;
+  const landed = await submitUnshield(client, {
+    ...unshieldPlan,
+    onStatus: () => undefined,
+    onStep: (step: PlanStep) => mergeFees.at(step.step),
+  });
   return fees >= 0n ? landed.transactionHash : (await client.submitUnshield(unshieldPlan)).proofHash;
 };
 
@@ -291,6 +306,11 @@ export const balance = async (bag: Bag, state?: BagState): Promise<bigint> => {
 };
 
 export const scanFailure = (error: ScanBagErrorType): string => error._tag;
+
+export const mergeCount = (notes: ReadonlyArray<BagNote>): number => {
+  const merges: MergePlan = planMerges(notes, { amount: 40n, fee: 1n, action: "unshield" });
+  return merges.status === "planned" ? merges.merges.length : -1;
+};
 
 export const send = async (bag: Bag, state: BagState, to: string): Promise<bigint> => {
   const plan: SendPlan = await prepareSend(client, {
@@ -353,7 +373,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidShieldAmountError":
     case "InvalidUnshieldError":
     case "KeyBundleMismatchError":
-    case "MergeNeededError":
+    case "MergedNoteNotFoundError":
     case "NoWalletAccountError":
     case "NoteNotInTreeError":
     case "NoteTooSmallError":

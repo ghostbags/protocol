@@ -23,7 +23,7 @@ Read the SDK rules in the repository README first. This file tells you where the
 | `src/errors/registry.ts`       | Every Ghost Bags error class. `isGhostBagsError` accepts only the classes in this list                        |
 | `src/memos/`                   | The memo planner of a send and the one rule for the message numbers of the self channel                       |
 | `src/scan/`                    | The pure core of `scanBag`: it opens the memos of a page of notes and adds them to the Bag state              |
-| `src/send/`                    | The parts of `prepareSend`: the note choice, the Merkle paths and the memos of the receiver                   |
+| `src/send/`                    | The parts of a send: the Merkle paths, the memos of the receiver, the submit of a ready plan and the Merges   |
 | `src/services/`                | Requests to the Ghost Bags network services, with `fallback` to the next URL                                  |
 | `src/shell/`                   | Code that reads the clock, randomness or globals, and `loadCrypto`. `throw-on-error.ts` is the only `throw`   |
 | `test/`                        | Tests of the source (`vp run test`)                                                                           |

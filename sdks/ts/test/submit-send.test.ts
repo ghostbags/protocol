@@ -2,13 +2,15 @@ import { keccak256 } from "viem";
 import type { Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { prepareSend, scanBag, submitSend } from "../src/actions/index.ts";
-import type { SendPlan, SendStatus } from "../src/actions/index.ts";
+import type { PlanStep, ReadySendPlan, SendStatus } from "../src/actions/index.ts";
 import { bagBalance, openBag } from "../src/index.ts";
 import type { Bag } from "../src/index.ts";
 import {
   fakePool,
   loadTestCrypto,
+  NETWORK_FEE,
   networkFeeNode,
+  readySend,
   rejectionOf,
   shieldLeaf,
   testClient,
@@ -74,11 +76,11 @@ const signedBody = (proofHash: Hex, status: string, nonce: bigint) => ({
 const committee = (pool: FakePool, outcome: Outcome): Committee => {
   const known = new Map<string, Proof>();
   let forgotten = false;
-  let landed = false;
+  const landed = new Set<string>();
   const nonce = 7n;
   const land = (proof: Proof): void => {
-    if (!landed) {
-      landed = true;
+    if (!landed.has(proof.proofHash)) {
+      landed.add(proof.proofHash);
       pool.commit(
         proof.commitments.map((commitment, at) => ({
           commitment,
@@ -146,7 +148,7 @@ type Run = {
   readonly requests: ReadonlyArray<NodeRequest>;
   readonly statuses: Array<SendStatus>;
   readonly client: ReturnType<typeof testClient>;
-  readonly plan: SendPlan;
+  readonly plan: ReadySendPlan;
 };
 
 const prepared = async (
@@ -160,13 +162,15 @@ const prepared = async (
     clock: testClock(),
   });
   const state = await scanBag(client, { bag: sender });
-  const plan = await prepareSend(client, {
-    bag: sender,
-    state,
-    to: sender.ghostAddress,
-    token: TOKEN,
-    amount: 30_000n,
-  });
+  const plan = readySend(
+    await prepareSend(client, {
+      bag: sender,
+      state,
+      to: sender.ghostAddress,
+      token: TOKEN,
+      amount: 30_000n,
+    }),
+  );
   return { pool, requests, statuses: [], client, plan };
 };
 
@@ -285,6 +289,43 @@ describe("submitSend", () => {
     );
     const sent = await submitSend(retry.client, retry.plan);
     expect(sent.transactionHash).toBe(pool.logs()[0]?.transactionHash);
+  });
+
+  it("lands the merge first and then the send, and gives each step", async () => {
+    const pool = fakePool(
+      [10_000n, 20_000n, 15_000n].map((value, at) => shieldLeaf(sender, at + 1, value)),
+    );
+    const nodes = committee(pool, "lands");
+    const client = testClient(pool, {
+      nodes: [nodes.node(true), nodes.node(true), nodes.node(true)],
+      clock: testClock(),
+    });
+    const plan = await prepareSend(client, {
+      bag: sender,
+      state: await scanBag(client, { bag: sender }),
+      to: sender.ghostAddress,
+      token: TOKEN,
+      amount: 40_000n,
+    });
+    const steps: Array<PlanStep> = [];
+
+    const sent = await submitSend(client, { ...plan, onStep: (step) => steps.push(step) });
+
+    expect(steps).toStrictEqual([
+      { step: 0, steps: 2, action: "merge" },
+      { step: 1, steps: 2, action: "send" },
+    ]);
+    const [mergeLog, sendLog] = pool.logs();
+    expect(pool.logs()).toHaveLength(2);
+    expect(sent.merges.map((merge) => merge.transactionHash)).toStrictEqual([
+      mergeLog?.transactionHash,
+    ]);
+    expect(sent.transactionHash).toBe(sendLog?.transactionHash);
+    const after = await scanBag(client, { bag: sender, state: plan.state });
+    expect(
+      after.notes.filter((note) => !note.spent && note.value > 0n).map((note) => note.value),
+    ).toStrictEqual([40_000n, 1000n]);
+    expect(bagBalance(after, TOKEN)).toBe(45_000n - 2n * NETWORK_FEE);
   });
 
   it("rejects with a VerifierUnavailableError when no node takes the proof", async () => {

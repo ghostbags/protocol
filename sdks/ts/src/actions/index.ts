@@ -54,9 +54,11 @@ export type {
 } from "./prepare-refund.ts";
 export { prepareSend } from "./prepare-send.ts";
 export type {
+  MergeFirstSendPlan,
   PrepareSendErrorType,
   PrepareSendParameters,
   PrepareSendReturnType,
+  ReadySendPlan,
   SendFees,
   SendInput,
   SendPlan,
@@ -70,9 +72,11 @@ export type {
 } from "./prepare-shield.ts";
 export { prepareUnshield } from "./prepare-unshield.ts";
 export type {
+  MergeFirstUnshieldPlan,
   PrepareUnshieldErrorType,
   PrepareUnshieldParameters,
   PrepareUnshieldReturnType,
+  ReadyUnshieldPlan,
   UnshieldChange,
   UnshieldPlan,
 } from "./prepare-unshield.ts";
@@ -110,6 +114,8 @@ export type {
 } from "./submit-refund.ts";
 export { submitSend } from "./submit-send.ts";
 export type {
+  MergeReceipt,
+  PlanStep,
   SendStatus,
   SubmitSendErrorType,
   SubmitSendParameters,

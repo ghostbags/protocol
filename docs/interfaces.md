@@ -944,7 +944,7 @@ The token of a **Note** is the token whose asset in the pool settings (`tokens()
 Every SDK sends a **Private send** in these steps:
 
 1. Read the **Network fee** with `GET /network-fee` from a **Verifier node**.
-2. Pick 1 or 2 unspent **Notes** of the token that hold the amount and the **Network fee**. The change (the inputs minus the amount and the fee) is a new **Note** of the sender, in its self channel. If no 2 **Notes** hold it, the **Bag** must **Merge** first.
+2. Pick 1 or 2 unspent **Notes** of the token that hold the amount and the **Network fee**. The change (the inputs minus the amount and the fee) is a new **Note** of the sender, in its self channel. If no 2 **Notes** hold it, the **Bag** must **Merge** first (see "Merges" below).
 3. Read all notes from `/notes`, build the note tree, check its root with `isRecentRoot(root)`, and take the Merkle path of each spent **Note** from this tree. Do not ask the indexer for the path, so that it does not learn which **Notes** are spent.
 4. Seal the payment memo and the change memo as in "Payment memos": read the receiver's **Key bundle** from the indexer and check it against `GhostDirectory`, then use a tagged memo in an open channel to the receiver, or else a handshake. The change memo takes its self-channel number with the one rule of that section. A message number is never used for 2 different notes.
 5. Prove the send, then `POST /verify` to a node. When the node does not answer, answers with a 5xx status, `404` or `429`, send the same body to the next node. Do not make a new proof: the proof hash stays the same, and the **Leader** gives the same answer for the same proof.
@@ -952,6 +952,16 @@ Every SDK sends a **Private send** in these steps:
 7. After `landed`, find the `NotesCommitted` event whose first commitment is the first commitment of the statement. Its transaction is the transaction of the send.
 
 The notes are spent only when the result is in a block. A refused proof or a result that reverts spends no **Note**.
+
+### Merges
+
+A **Merge** is a **Private send** from a **Bag** to itself with 2 input **Notes**: the payment is the sum of the inputs minus the **Network fee**, and the change is 0. A send spends at most 2 **Notes** and an **Unshield** spends 1. When no 2 **Notes** (send) or no 1 **Note** (unshield) hold the amount and the **Network fee**, every SDK plans the **Merges** in the same way:
+
+1. Use only the unspent **Notes** of the token with a value above the **Network fee**, from the largest to the smallest (the lower leaf index first for the same value).
+2. Take the fewest **Notes** that hold the amount and all fees: with `k` the inputs of the last step (2 for a send, 1 for an unshield) and `m` **Merges**, the largest `k + m` **Notes** minus `m + 1` **Network fees** must hold the amount. Take the smallest such `m`.
+3. The first **Merge** joins the 2 largest **Notes**. Each next **Merge** joins the new **Note** of the last **Merge** and the next **Note**. A send then spends the last new **Note** and the next **Note**. An unshield spends the last new **Note**.
+4. Before the user agrees, show the fee of each **Merge** and of the last step.
+5. Run the steps in order. Each **Merge** must be in a block, and its new **Note** must be in the indexer's note tree, before the next step makes its proof, because each proof needs a Merkle path to a recent root.
 
 ## Verifier node routes
 
