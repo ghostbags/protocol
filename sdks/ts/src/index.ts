@@ -71,8 +71,14 @@ export { BundleRegistrationRejectedError } from "./errors/bundle-registration-re
 export { ContractNotDeployedError } from "./errors/contract-not-deployed-error.ts";
 export { CryptoLoadError } from "./errors/crypto-load-error.ts";
 export { CryptoNotLoadedError } from "./errors/crypto-not-loaded-error.ts";
+export { GhostAccountAlreadyDeployedError } from "./errors/ghost-account-already-deployed-error.ts";
+export { GhostAccountFailedError } from "./errors/ghost-account-failed-error.ts";
+export { GhostAccountNotDeployedError } from "./errors/ghost-account-not-deployed-error.ts";
+export { GhostAccountRejectedError } from "./errors/ghost-account-rejected-error.ts";
 export { IndexerUnavailableError } from "./errors/indexer-unavailable-error.ts";
 export { InsufficientBalanceError } from "./errors/insufficient-balance-error.ts";
+export { InvalidAccountKeyError } from "./errors/invalid-account-key-error.ts";
+export { InvalidAccountKeyIndexError } from "./errors/invalid-account-key-index-error.ts";
 export { InvalidAmountTextError } from "./errors/invalid-amount-text-error.ts";
 export { InvalidAppChangeError } from "./errors/invalid-app-change-error.ts";
 export { InvalidAppFeeError } from "./errors/invalid-app-fee-error.ts";
@@ -82,6 +88,7 @@ export { InvalidAppRegistrationError } from "./errors/invalid-app-registration-e
 export { InvalidBagSeedError } from "./errors/invalid-bag-seed-error.ts";
 export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
 export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-seed-error.ts";
+export { InvalidGhostAccountCallError } from "./errors/invalid-ghost-account-call-error.ts";
 export { InvalidGhostAddressError } from "./errors/invalid-ghost-address-error.ts";
 export { InvalidIndexerNotesError } from "./errors/invalid-indexer-notes-error.ts";
 export { InvalidKeyBundleError } from "./errors/invalid-key-bundle-error.ts";
@@ -154,6 +161,14 @@ export type {
 } from "./transports/types.ts";
 export { exportViewKey } from "./view/export-view-key.ts";
 export type { ExportViewKeyErrorType } from "./view/export-view-key.ts";
+export { deriveAccountKey, signWithAccountKey } from "./keys/account-key.ts";
+export type {
+  AccountKey,
+  AccountKeySignature,
+  DeriveAccountKeyErrorType,
+  SignWithAccountKeyErrorType,
+} from "./keys/account-key.ts";
+export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
 export type {
   ReceivedViewNote,
   SentViewNote,

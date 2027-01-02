@@ -369,8 +369,14 @@ export const tagOf = (error: unknown): string => {
     case "ContractNotDeployedError":
     case "CryptoLoadError":
     case "CryptoNotLoadedError":
+    case "GhostAccountAlreadyDeployedError":
+    case "GhostAccountFailedError":
+    case "GhostAccountNotDeployedError":
+    case "GhostAccountRejectedError":
     case "IndexerUnavailableError":
     case "InsufficientBalanceError":
+    case "InvalidAccountKeyError":
+    case "InvalidAccountKeyIndexError":
     case "InvalidAmountTextError":
     case "InvalidAppChangeError":
     case "InvalidAppFeeError":
@@ -380,6 +386,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidBagSeedError":
     case "InvalidDecimalsError":
     case "InvalidEncryptedBagSeedError":
+    case "InvalidGhostAccountCallError":
     case "InvalidGhostAddressError":
     case "InvalidIndexerNotesError":
     case "InvalidKeyBundleError":
