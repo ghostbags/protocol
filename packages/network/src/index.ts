@@ -129,3 +129,29 @@ export {
   type DirectoryReader,
 } from "./indexer/directory-logs.ts";
 export { type IndexerStartError, type RunningIndexer, startIndexer } from "./indexer/start.ts";
+export { EMPTY_SSE_BUFFER, readSseEvents, type SseEvent, type SseRead } from "./shared/sse.ts";
+export {
+  decodePendingResult,
+  encodePendingResult,
+  PENDING_EVENT,
+  type PendingResult,
+  PendingResultFormatError,
+  type PendingSignature,
+  toPendingResult,
+  type WirePendingResult,
+} from "./shared/pending-result.ts";
+export {
+  acceptPending,
+  type AcceptPendingError,
+  createPendingFeed,
+  KEEP_ALIVE_COMMENT,
+  PENDING_KEEP_ALIVE_MS,
+  PENDING_PATH,
+  PENDING_PUSH_PATH,
+  PendingDigestMismatchError,
+  type PendingFeed,
+  PendingSignaturesError,
+  pushToPeers,
+  StalePendingResultError,
+} from "./verifier/pending.ts";
+export { serveApp } from "./shared/http.ts";

@@ -5,6 +5,7 @@ import { hexToBytes } from "viem";
 import { describe, expect, it } from "vite-plus/test";
 import { verify } from "xlayer-pqc/ml-dsa";
 import {
+  createPendingFeed,
   createVerifierApp,
   decodeNodeSignature,
   encodeCosignRequest,
@@ -46,6 +47,7 @@ const cosignerApp = async (
 ) => {
   const signer = await signerOf(node);
   const app = createVerifierApp({
+    feed: createPendingFeed(),
     nodeId: node.nodeId,
     leaderId: options.leaderId ?? 1,
     committee,
