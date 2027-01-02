@@ -1,5 +1,4 @@
 export { bagBalance } from "./bag/bag-balance.ts";
-export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
 export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
 export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
