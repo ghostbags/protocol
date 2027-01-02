@@ -3,10 +3,11 @@ import { parseEventLogs } from "viem";
 import type { Address, Hash } from "viem";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { toPublicClient, toWalletClient } from "../client/viem-clients.ts";
+import { walletAccount } from "../client/wallet-account.ts";
 import { erc20Abi } from "../contracts/erc20-abi.ts";
 import { ghostPoolAbi } from "../contracts/ghost-pool-abi.ts";
 import { revertReason } from "../contracts/revert-reason.ts";
-import { NoWalletAccountError } from "../errors/no-wallet-account-error.ts";
+import type { NoWalletAccountError } from "../errors/no-wallet-account-error.ts";
 import { ShieldFailedError } from "../errors/shield-failed-error.ts";
 import { ShieldRejectedError } from "../errors/shield-rejected-error.ts";
 import { toChainError } from "../errors/to-chain-error.ts";
@@ -54,27 +55,6 @@ const failed = (transactionHash: Hash, reason: string): ShieldFailedError =>
     transactionHash,
     message: `The transaction ${transactionHash} ${reason}. No Shield was queued.`,
   });
-
-const walletAccount = (
-  client: GhostClientData,
-  plan: SubmitShieldParameters,
-): Promise<Result<Address, NoWalletAccountError | ChainError>> =>
-  plan.account === undefined
-    ? Result.tryPromise({
-        try: () => toWalletClient(client, plan.pool).getAddresses(),
-        catch: toChainError,
-      }).then((addresses) =>
-        addresses.andThen(([first]) =>
-          first === undefined
-            ? Result.err(
-                new NoWalletAccountError({
-                  message: "The wallet has no account. Connect an account, then submit again.",
-                }),
-              )
-            : Result.ok(first),
-        ),
-      )
-    : Promise.resolve(Result.ok(plan.account));
 
 const waitForReceipt = (
   client: GhostClientData,
@@ -201,7 +181,7 @@ const submit = async (
   plan: SubmitShieldParameters,
 ): Promise<Result<SubmitShieldReturnType, SubmitShieldErrorType>> =>
   Result.gen(async function* () {
-    const account = yield* Result.await(walletAccount(client, plan));
+    const account = yield* Result.await(walletAccount(client, plan.account));
     const approval = yield* Result.await(approveIfNeeded(client, plan, account));
     const hash = yield* Result.await(sendShield(client, plan, account));
     const receipt = yield* Result.await(waitForReceipt(client, hash));
