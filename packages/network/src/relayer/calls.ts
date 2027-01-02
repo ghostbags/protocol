@@ -17,24 +17,20 @@ export class NoPoolFunctionError extends TaggedError("NoPoolFunctionError")<{
 
 export type ResultCall = (result: PendingResult) => Result<ChainCall, NoPoolFunctionError>;
 
-const noPoolFunction = (kind: ResultKind): Result<ChainCall, NoPoolFunctionError> =>
-  Result.err(
-    new NoPoolFunctionError({
-      kind,
-      message: `The Pool has no function for ${kind} results yet, so the relayer does not send them.`,
-    }),
-  );
-
 export const POOL_RESULT_ABI = parseAbi([
   "struct SignedResult { bytes32 proofHash; bytes publicData; bytes oldRoot; bytes newRoot; uint256 nonce; }",
   "function commitShields(SignedResult result, bytes signatures)",
+  "function transact(SignedResult result, bytes signatures)",
 ]);
 
-const commitShieldsCall = (result: PendingResult): ChainCall => ({
+const poolResultCall = (
+  functionName: "commitShields" | "transact",
+  result: PendingResult,
+): ChainCall => ({
   to: result.fields.pool,
   data: encodeFunctionData({
     abi: POOL_RESULT_ABI,
-    functionName: "commitShields",
+    functionName,
     args: [
       {
         proofHash: result.fields.proofHash,
@@ -52,9 +48,9 @@ export const poolCall: ResultCall = (result) => {
   const { kind } = result.fields;
   switch (kind) {
     case "commitShields":
-      return Result.ok(commitShieldsCall(result));
+      return Result.ok(poolResultCall("commitShields", result));
     case "transact":
-      return noPoolFunction(kind);
+      return Result.ok(poolResultCall("transact", result));
     default: {
       const unreachable: never = kind;
       return unreachable;
