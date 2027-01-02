@@ -303,3 +303,12 @@ export {
   sanctionsSource,
   type SanctionsSourceDeps,
 } from "./screener/sanctions-source.ts";
+export {
+  createScreenerApp,
+  parseShieldId,
+  SCREEN_STATUS_PATH,
+  type ScreenerAppDeps,
+  type ScreenerHealth,
+  screenerHealth,
+  type WireShieldStatus,
+} from "./screener/app.ts";
