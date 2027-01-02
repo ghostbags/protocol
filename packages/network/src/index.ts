@@ -501,10 +501,25 @@ export {
   ARCHIVE_COPY_HEADER,
   PROOF_CACHE_CONTROL,
   PROOF_CONTENT_TYPE,
+  maxUploadBodyBytes,
   PROOF_PATH,
   type ProofRouteDeps,
   proofRoutes,
+  UPLOAD_SIGNATURES_BYTES,
 } from "./archive/proof-route.ts";
+export { allStored, type CopyWrite, storeProof } from "./archive/store-proof.ts";
+export {
+  BadUploadError,
+  checkUpload,
+  NotSignedByCommitteeError,
+  NotTransactError,
+  type ProofUpload,
+  ProofHashMismatchError,
+  type UploadError,
+  type UploadLimits,
+  UploadTooLargeError,
+  type WireProofUpload,
+} from "./archive/upload.ts";
 export {
   CopiesUnavailableError,
   type CopyFailure,
