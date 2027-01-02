@@ -298,6 +298,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidGhostAddressError":
     case "InvalidIndexerNotesError":
     case "InvalidKeyBundleError":
+    case "InvalidMemoNoteError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
     case "InvalidPrivateSendError":
