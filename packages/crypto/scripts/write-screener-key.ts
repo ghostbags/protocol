@@ -1,53 +1,50 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { hexToBytes, isHex } from "viem";
+import { Result } from "better-result";
 import { screenerPublicKey } from "../src/index.ts";
+import { isNetwork, NETWORKS, readSeed } from "./networks.ts";
+import type { MissingSeedError } from "./networks.ts";
 
 const LOCAL_TEST_SEED = new Uint8Array(32).fill(0x21);
-
-const NETWORKS = {
-  local: { chainId: 31_337, seedVariable: undefined },
-  testnet: { chainId: 1952, seedVariable: "TESTNET_SCREENER_MLDSA_KEY" },
-  mainnet: { chainId: 196, seedVariable: "MAINNET_SCREENER_MLDSA_KEY" },
-} as const;
+const LOCAL_CHAIN_ID = 31_337;
 
 const CONFIG_DIR = new URL("../../../contracts/config/screener/", import.meta.url);
 
-const isNetwork = (name: string | undefined): name is keyof typeof NETWORKS =>
-  name === "local" || name === "testnet" || name === "mainnet";
+type Target = { readonly chainId: number; readonly seed: Result<Uint8Array, MissingSeedError> };
 
-const readSeed = (name: string | undefined): Uint8Array | string => {
-  if (name === undefined) {
-    return LOCAL_TEST_SEED;
+const targetOf = (network: string | undefined): Target | undefined => {
+  if (network === "local") {
+    return { chainId: LOCAL_CHAIN_ID, seed: Result.ok(LOCAL_TEST_SEED) };
   }
-  const value = process.env[name] ?? "";
-  return isHex(value, { strict: true }) && value.length > 2
-    ? hexToBytes(value)
-    : `${name} must be set to a 0x-prefixed hex seed.`;
+  if (!isNetwork(network)) {
+    return undefined;
+  }
+  const { chainId, envPrefix } = NETWORKS[network];
+  return { chainId, seed: readSeed(`${envPrefix}_SCREENER_MLDSA_KEY`) };
 };
 
-const network = process.argv[2];
-if (isNetwork(network)) {
-  const { chainId, seedVariable } = NETWORKS[network];
-  const seed = readSeed(seedVariable);
-  if (typeof seed === "string") {
-    console.error(seed);
-    process.exitCode = 1;
-  } else {
-    screenerPublicKey(seed).match({
-      ok: (key) => {
-        mkdirSync(CONFIG_DIR, { recursive: true });
-        const file = { chainId, ...key };
-        writeFileSync(new URL(`${chainId}.json`, CONFIG_DIR), `${JSON.stringify(file, null, 2)}\n`);
-        console.log(`Wrote contracts/config/screener/${chainId}.json`);
-        console.log(`screener key hash ${key.keyHash}`);
-      },
-      err: (error) => {
-        console.error(error.message);
-        process.exitCode = 1;
-      },
-    });
+const main = (network: string | undefined): number => {
+  const target = targetOf(network);
+  if (target === undefined) {
+    console.error("Usage: node scripts/write-screener-key.ts <local|testnet|mainnet>");
+    return 2;
   }
-} else {
-  console.error("Usage: node scripts/write-screener-key.ts <local|testnet|mainnet>");
-  process.exitCode = 2;
-}
+  const { chainId } = target;
+  return target.seed.andThen(screenerPublicKey).match({
+    ok: (key) => {
+      mkdirSync(CONFIG_DIR, { recursive: true });
+      writeFileSync(
+        new URL(`${chainId}.json`, CONFIG_DIR),
+        `${JSON.stringify({ chainId, ...key }, null, 2)}\n`,
+      );
+      console.log(`Wrote contracts/config/screener/${chainId}.json`);
+      console.log(`screener key hash ${key.keyHash}`);
+      return 0;
+    },
+    err: (error) => {
+      console.error(error.message);
+      return 1;
+    },
+  });
+};
+
+process.exitCode = main(process.argv[2]);
