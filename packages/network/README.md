@@ -309,7 +309,7 @@ docker build -f packages/network/Dockerfile -t network:local .
 packages/network/scripts/smoke-image.sh network:local
 ```
 
-Run the build from the root of the repository. The smoke test starts a **Verifier node** with public test seeds, checks its health route, waits for a keep-alive comment on the **Pending feed**, checks that the log does not hold the seed, and stops the node. It also checks that an unknown `ROLE` fails. Give a platform (for example `linux/arm64`) and a host port as the 2nd and 3rd arguments. CI runs it for both platforms, and then pushes the image for each commit on `main` and each release tag.
+Run the build from the root of the repository. The smoke test starts a **Verifier node** with public test seeds, checks its health route, waits for a keep-alive comment on the **Pending feed**, checks that the log does not hold the seed, and stops the node. It also checks that an unknown `ROLE` fails. Give a platform (for example `linux/arm64`) and a host port as the 2nd and 3rd arguments. CI runs it for both platforms. After the smoke tests pass, a separate job pushes the image for each commit on `main` and each release tag. Only that job has `packages: write`, so a pull request build cannot push.
 
 ### Add a role
 
