@@ -120,6 +120,36 @@ Then `GhostPass` stores the name, the fee recipient, the fee, `keccak256(publicK
 
 The **GhostPass** is soulbound: `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll` revert with `Soulbound()`, and `locked(appId)` is always true. The holder has no other rights.
 
+## Ghost address and key bundle
+
+A **Bag** gets paid at its **Ghost address**. The address commits to the **Key bundle**, the public keys that a sender needs. `@orbinum/crypto` 0.3.1 defines both (`accountAddress(seed, 0)`).
+
+```
+keyBundle   = version ‖ owner ‖ xWingPublicKey                              1265 bytes
+addressHash = SHA3-256(0x12 ‖ "orbinum/v1/address" ‖ keyBundle)              32 bytes
+ghostAddress = bech32m("gb", 0x01 ‖ addressHash)                              62 characters
+commitment  = keccak256(keyBundle)                                           32 bytes
+```
+
+| Field            | Bytes | Value                                                                                       |
+| ---------------- | ----- | ------------------------------------------------------------------------------------------- |
+| `version`        | 1     | `0x01`                                                                                      |
+| `owner`          | 48    | The owner digest of the **Bag** (12 little-endian 32-bit words, each below 2^31 - 2^24 + 1) |
+| `xWingPublicKey` | 1216  | The X-Wing public key for memos: ML-KEM-768 (1184 bytes) ‖ X25519 (32 bytes)                |
+| `0x12`           | 1     | The length of the label (18)                                                                |
+| label            | 18    | The ASCII text `orbinum/v1/address`                                                         |
+
+- SHA3-256 is FIPS 202 SHA3-256. It is not the Keccak-256 of Ethereum: the padding is different.
+- The bech32m payload is 33 bytes: the version byte `0x01` and `addressHash`. The library encodes the same payload with the prefix `orbpq` (`orbpq1…`, 65 characters). The 2 forms have the same data words and differ only in the prefix and the checksum. Memo functions of the library (for example `sealHandshake`) take only the `orbpq1` form, so convert a `gb1` address before the call.
+- The bech32m checksum finds every change of 1 character. A reader accepts all lower-case or all upper-case text and writes lower case.
+- A sender checks a **Key bundle** before it pays: the bundle is 1265 bytes, starts with `0x01`, has a canonical `owner`, and its `addressHash` is the hash in the **Ghost address**.
+- `GhostDirectory` stores `commitment`, the Keccak-256 of the bundle, because the EVM has no SHA3-256. It emits the full bundle. A reader checks the bundle against the address (SHA3-256) and against the stored `commitment` (Keccak-256).
+
+In code:
+
+- TypeScript (`@ghostbags/crypto`): `ghostAddressOf(keyBundle)`, `parseGhostAddress(address)`, `toOrbinumAddress(ghostAddress)`, `fromOrbinumAddress(orbinumAddress)`, `parseKeyBundle(keyBundle)`, `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleAddressHash(keyBundle)` and `keyBundleCommitment(keyBundle)`. `openBag(seed)` gives the **Bag** with its `ghostAddress` and `keyBundle`.
+- Solidity (`contracts/src/lib/BundleCommitment.sol`): `BundleCommitment.commitment(keyBundle)`.
+
 ## Code
 
 | Format               | TypeScript (`@ghostbags/crypto`)                                                        | Solidity (`contracts/src/`)                                                                     |
@@ -134,6 +164,8 @@ The **GhostPass** is soulbound: `transferFrom`, `safeTransferFrom`, `approve` an
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 
 In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` is 1). A root that is not 48 bytes reverts with `InvalidRootLength(length)`.
+
+A bad **Ghost address** gives an `InvalidGhostAddressError`. Its `reason` is `format` (not bech32m text), `checksum`, `prefix`, `length` (the payload is not 33 bytes) or `version`, and `prefix` is the expected prefix. A bad **Key bundle** gives an `InvalidKeyBundleError` with a `reason` of `hex`, `length`, `version` or `owner`. A bundle that is valid but has another hash gives a `KeyBundleMismatchError`. In Solidity, `BundleCommitment.commitment` reverts with `InvalidKeyBundleLength(length)` or `UnsupportedKeyBundleVersion(version)`.
 
 The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.
 

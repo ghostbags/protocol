@@ -130,6 +130,25 @@ The TypeScript test checks each seed against the HKDF of Node.js, and each key, 
 
 The TypeScript test checks the first backup against the BIP-39 reference vectors, each key against `@orbinum/crypto`, and each record with the Argon2id of Node.js and XChaCha20-Poly1305. The second case uses the seed of the `app-keys` suite and a password in decomposed Unicode form.
 
+## Suite `bundle-commitments`
+
+**Key bundles**, their **Ghost addresses** and their on-chain commitments. [`interfaces.md`](interfaces.md) gives the formats. An SDK in another language must give the same addresses from the bundles, and the contracts must give the same `commitment`.
+
+| Field            | Bytes | Value                                                                          |
+| ---------------- | ----- | ------------------------------------------------------------------------------ |
+| `name`           |       | A unique sentence                                                              |
+| `bagSeed`        | 32    | The **Bag seed**. It is a public test seed. Never use it for real funds.       |
+| `account`        |       | `0`, the `@orbinum/crypto` account of the **Bag**                              |
+| `keyBundle`      | 1265  | The **Key bundle** of `accountAddress(bagSeed, 0)`                             |
+| `owner`          | 48    | Bytes 1 to 48 of `keyBundle`: 96 hex characters, no `0x` (the library form)    |
+| `xWingPublicKey` | 1216  | Bytes 49 to 1264 of `keyBundle`                                                |
+| `addressHash`    | 32    | `SHA3-256(0x12 ‖ "orbinum/v1/address" ‖ keyBundle)`                            |
+| `ghostAddress`   |       | `bech32m("gb", 0x01 ‖ addressHash)`, the `gb1…` **Ghost address**              |
+| `orbinumAddress` |       | The same data words with the prefix `orbpq`: the `address` of `accountAddress` |
+| `commitment`     | 32    | `keccak256(keyBundle)`, the value that `GhostDirectory` stores                 |
+
+The TypeScript test checks each bundle and address against `@orbinum/crypto`, the hash with SHA3-256 of `@noble/hashes`, and both addresses with bech32m of `@scure/base`. The contract test checks `commitment` with `BundleCommitment.commitment`. The cases include the bags of the `bag-seeds` suite.
+
 ## Suite `result-digests`
 
 Signed result digests and proof chain domains. [`interfaces.md`](interfaces.md) gives the formats.
