@@ -595,3 +595,18 @@ export {
   healthStatus,
   type ServiceHealth,
 } from "./shared/health.ts";
+export {
+  type Alert,
+  type BalanceCheck,
+  DEGRADED_REASON,
+  type HealthCheck,
+  initialView,
+  type MonitorRules,
+  type MonitorTarget,
+  type ObservedHealth,
+  type ServiceCheck,
+  type ServiceState,
+  type ServiceStep,
+  type ServiceView,
+  stepService,
+} from "./monitor/checks.ts";
