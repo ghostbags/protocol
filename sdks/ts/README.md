@@ -402,7 +402,7 @@ try {
 ```
 
 - `prepareSend` reads the **Network fee** of the nodes (`GET /network-fee`) and picks the notes: the smallest unspent **Note** of the token that holds `amount` and the fee, or else the 2 **Notes** with the smallest sum that do. `plan.fees.network` is the **Network fee**, `plan.total` is `amount` plus the fee, and `plan.change` goes back to the **Bag** as a new **Note**.
-- A send spends at most 2 **Notes**. If the **Bag balance** is enough but no 2 **Notes** are, `prepareSend` rejects with `MergeNeededError`, and `largestSend` is the largest amount that you can send now.
+- A send spends at most 2 **Notes**. If the **Bag balance** is enough but no 2 **Notes** are, the plan has **Merges** first. See "Merges" below.
 - `prepareSend` reads all notes from the indexer to make the Merkle path of each spent **Note**, so the indexer does not learn which **Notes** the **Bag** spends. It checks the root against the **Pool** (`isRecentRoot`).
 - For another **Bag**, `prepareSend` reads the **Key bundle** of `to` from the indexer and checks it against `GhostDirectory` (as `getBundle` does). The first payment to that **Bag** has a handshake memo. After `scanBag` has found that handshake in a leaf, the next payments to the same **Bag** have tagged memos in its channel. A send to `bag.ghostAddress` uses the self channel and reads no **Key bundle**.
 - The change **Note** uses the self channel of the **Bag**, with the first message number from `state.channels.self.nextMessage` that no queued **Shield** uses. `prepareShield` uses the same rule. `plan.state` is the **Bag** state with this message number and the channel changes used. Keep `plan.state` after `prepareSend`, also when you do not submit, so that the next plan uses a new message number.
@@ -415,8 +415,7 @@ try {
 | Error                       | When                                                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `InvalidSendAmountError`    | `amount` is not a positive number of base units. Field: `amount`                                                  |
-| `InsufficientBalanceError`  | The **Bag** does not hold `amount` and the **Network fee**. Fields: `token`, `required`, `available`              |
-| `MergeNeededError`          | The balance is enough, but no 2 **Notes** are. Fields: `token`, `required`, `available`, `largestSend`            |
+| `InsufficientBalanceError`  | The **Bag** does not hold `amount` and every **Network fee**. Fields: `token`, `required`, `available`            |
 | `BundleNotFoundError`       | `to` has no registered **Key bundle**. Field: `ghostAddress`                                                      |
 | `BundleNotRegisteredError`  | The indexer gave a **Key bundle** that is not in `GhostDirectory`. Fields: `ghostAddress`, `commitment`           |
 | `KeyBundleMismatchError`    | The indexer gave a **Key bundle** that is not the bundle of `to`. Do not pay. Field: `ghostAddress`               |
@@ -515,8 +514,8 @@ showFees(plan.protocolFee, plan.appFee, plan.networkFee, plan.netAmount);
 const { transactionHash } = await submitUnshield(client, plan);
 ```
 
-- `prepareUnshield` picks the smallest unspent **Note** of the token that holds `amount` and the **Network fee**, or the `note` that you pass. It reads the **Protocol fee** and the **App fee** of `client.appId` from the **Pool** (`quoteUnshield`), reads all notes from the indexer to make the Merkle path of the **Note** on the device, and checks the root against the **Pool**. It sends nothing. Show the fees to the user before `submitUnshield`.
-- The recipient gets `netAmount` = `amount` - **Protocol fee** - **App fee**. The **Bag** spends `total` = `amount` + **Network fee**. The rest of the **Note** goes to a change **Note** in the self channel of the **Bag** (`plan.change`), so a restore from the 24 words finds it. The change takes its message number with the same rule as the change of a send. Keep `plan.state` after `prepareUnshield`, as after `prepareSend`.
+- `prepareUnshield` picks the smallest unspent **Note** of the token that holds `amount` and the **Network fee**, or the `note` that you pass. If no **Note** is large enough, the plan has **Merges** first. See "Merges" below. It reads the **Protocol fee** and the **App fee** of `client.appId` from the **Pool** (`quoteUnshield`), reads all notes from the indexer to make the Merkle path of the **Note** on the device, and checks the root against the **Pool**. It sends nothing. Show the fees to the user before `submitUnshield`.
+- The recipient gets `netAmount` = `amount` - **Protocol fee** - **App fee**. The **Bag** spends `total` = `amount` + **Network fee** + `mergeFees`. The rest of the **Note** goes to a change **Note** in the self channel of the **Bag** (`plan.change`), so a restore from the 24 words finds it. The change takes its message number with the same rule as the change of a send. Keep `plan.state` after `prepareUnshield`, as after `prepareSend`.
 - The plan accepts at most the **App fee** that it shows (`maxAppFeeBps`), or the `maxAppFeeBps` that you pass. If the **App fee** goes up above it, the **Verifier nodes** refuse the **Unshield**.
 - `prepareUnshield` reads the **Network fee** of the nodes (`GET /network-fee`), as `prepareSend` does.
 - `submitUnshield` makes the STARK proof on the device (`orbinum/unshield/v1`, about 170 KB, with `localProver()` only for now), sends it to `POST /verify` of the **Verifier nodes** with `fallback`, and then follows the same steps as `submitSend`: the next node on failure with the same proof, `GET /status/{proofHash}`, and the same proof again after a short refusal. It finds the transaction by the `Unshielded` event of the **Pool**. `onStatus` gets the same values as in `submitSend`. It returns `proofHash`, `nonce`, `transactionHash`, `blockNumber`, `recipient`, `amount` and `netAmount`.
@@ -525,7 +524,8 @@ const { transactionHash } = await submitUnshield(client, plan);
 | Error                                                 | When                                                                                                                                                  |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `InvalidUnshieldError`                                | A field is bad, for example a recipient that is not an address or an amount that is not positive. Field: `field`                                      |
-| `NoteTooSmallError`                                   | No unspent **Note** holds the amount and the **Network fee**. Merge **Notes** first. Fields: `noteValue`, `amount`, `fee`                             |
+| `InsufficientBalanceError`                            | The **Notes** of the token do not hold the amount and every **Network fee**. Fields: `token`, `required`, `available`                                 |
+| `NoteTooSmallError`                                   | The `note` that you pass does not hold the amount and the **Network fee**. Fields: `noteValue`, `amount`, `fee`                                       |
 | `InvalidAppFeeError`                                  | The **App fee** now is above the max **App fee**. Fields: `feeBps`, `maxFeeBps`                                                                       |
 | `NoteNotInTreeError`                                  | The indexer has another commitment at the leaf of the **Note**. Scan the **Bag** again. Field: `leafIndex`                                            |
 | `UnshieldRejectedError`                               | The **Verifier nodes** refused the **Unshield**. Fields: `proofHash`, `code`, for example `NullifierSpent`, `AppFeeTooHigh` or `TokenTransferRefused` |
@@ -539,6 +539,42 @@ const { transactionHash } = await submitUnshield(client, plan);
 | `ContractNotDeployedError`                            | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                           |
 | `CryptoNotLoadedError`                                | `loadCrypto` did not run                                                                                                                              |
 | `RpcRequestError`                                     | The chain RPC failed                                                                                                                                  |
+
+## Merges
+
+A **Merge** is a **Private send** from a **Bag** to itself that joins 2 **Notes** into 1. A send spends at most 2 **Notes** and an **Unshield** spends 1. When the **Bag balance** is enough but its **Notes** are not, `prepareSend` and `prepareUnshield` plan the **Merges** first, and `submitSend` and `submitUnshield` run them.
+
+```ts
+const plan = await prepareUnshield(client, { bag, state, token, amount: 40_000_000n, recipient });
+saveState(plan.state);
+const fees = [...plan.merges.map((merge) => merge.fee), plan.networkFee];
+if (await userAccepts(plan.merges.length, fees, plan.protocolFee, plan.appFee, plan.total)) {
+  const { transactionHash, merges } = await submitUnshield(client, {
+    ...plan,
+    onStep: ({ step, steps, action }) => showStep(`${step + 1} of ${steps}: ${action}`),
+  });
+  showDone(
+    transactionHash,
+    merges.map((merge) => merge.transactionHash),
+  );
+}
+```
+
+- `plan.status` is `"ready"` when no **Merge** is needed, and `"merge-first"` when the plan has **Merges**. `plan.merges` is empty in a ready plan.
+- Each **Merge** in `plan.merges` has 2 `inputs`, `value` (the new **Note**: the 2 inputs minus the fee) and `fee` (the **Network fee** of the **Merge**). An input is `{ source: "note", note }` for a **Note** of the **Bag**, or `{ source: "merge", merge }` for the new **Note** of an earlier **Merge** in the list.
+- The fees: `plan.fees.merges` (send) and `plan.mergeFees` (unshield) are the sum of the **Merge** fees. `plan.total` includes them.
+- The SDK picks the fewest **Merges**. It joins the largest **Notes** first, and it does not merge a **Note** that is not larger than the **Network fee**. No **Merge** happens when 1 **Note** (unshield) or 2 **Notes** (send) hold the amount and the fee.
+- `submitSend` and `submitUnshield` run the **Merges** in order. Each **Merge** lands in a block, and the SDK scans the **Bag** until the indexer has its new **Note**, before the next step starts. Then the send or the unshield runs with the last new **Note**. `onStep` gets `{ step, steps, action }` before each step, with `action` `"merge"`, `"send"` or `"unshield"`, and `onStatus` gets the statuses of each proof.
+- The return value has `merges`: the `proofHash`, `nonce`, `transactionHash` and `blockNumber` of each **Merge**.
+- If a step fails, the later steps do not run. The **Merges** that landed stay in the **Bag** as new **Notes**. Scan the **Bag** and prepare the action again.
+- The send or the unshield uses the payment and change memos of the plan, so keep `plan.state` as after any other plan. The **Merges** take the next self-channel numbers when they run.
+- `planMerges(notes, { amount, fee, action })` is the pure planner that the actions use, with `action` `"send"` or `"unshield"`. It gives `{ status: "planned", merges, inputs, value }`, where `inputs` are the inputs of the last step and `value` is their sum, or `{ status: "insufficient", required, available }`.
+
+| Error                     | When                                                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `MergedNoteNotFoundError` | A **Merge** landed, but the indexer did not give its new **Note** before `timeoutMs`. Fields: `transactionHash`, `timeoutMs` |
+| `SendRejectedError`       | The **Verifier nodes** refused a **Merge**. Fields: `proofHash`, `code`                                                      |
+| `SendNotLandedError`      | A **Merge** was not in a block after `timeoutMs`. Fields: `proofHash`, `status`, `timeoutMs`                                 |
 
 ## Errors
 
