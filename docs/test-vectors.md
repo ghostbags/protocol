@@ -322,6 +322,31 @@ The first vector is a **Shield** of 0.1 with a **Protocol fee** of 0.10% and an 
 
 The TypeScript test opens each memo and computes each hidden owner and commitment with `@orbinum/crypto`. The Foundry test `contracts/test/pool/GhostPoolShield.t.sol` shields with the `hiddenOwner` and `memo` of the first vector. Read the file in Solidity with `contracts/test/utils/ShieldNoteVectors.sol`.
 
+## Suite `admin-actions`
+
+`GhostAdmin` actions, signed with a test SLH-DSA-SHA2-128s **Admin** key. All vectors are for chain 31337 and a `GhostAdmin` at `0x5eed0000000000000000000000000000000000ad`. [`interfaces.md`](interfaces.md#admin) gives the digest.
+
+| Field        | Bytes | Value                                                                                         |
+| ------------ | ----- | --------------------------------------------------------------------------------------------- |
+| `name`       |       | A unique sentence                                                                             |
+| `chainId`    |       | The chain id, a decimal string                                                                |
+| `admin`      | 20    | The address of `GhostAdmin`                                                                   |
+| `nonce`      |       | The nonce, a decimal string. Each vector has its own nonce (1 to 9).                          |
+| `action`     |       | The action kind, for example `"setLimits"`                                                    |
+| `code`       |       | The action number of the `AdminAction` enum, a JSON number                                    |
+| `data`       |       | The ABI-encoded parameters of the action (empty for pause and unpause)                        |
+| `digest`     | 32    | The signed digest. For a scheduled change, it is also the `actionId`.                         |
+| `seed`       | 48    | The key generation seed (`0x0a` × 48). It is a public test seed. Never use it for real funds. |
+| `publicKey`  | 32    | The public key                                                                                |
+| `signature`  | 7856  | A deterministic signature (FIPS 205 with an empty context)                                    |
+| `precompile` | 20    | `0x786c617965720000000000000000000000000101` (SLH-DSA)                                        |
+| `input`      | 7920  | The precompile input: `publicKey ‖ digest ‖ signature`                                        |
+| `output`     | 32    | The precompile result: `0x00…01`                                                              |
+
+The actions are: pause, unpause, new limits (0.2, 50 and 1,000), a **Protocol fee** of 20 basis points, the approval of a second test token at `0x5eed…70c2`, the removal of the first test token at `0x5eed…70c1`, the **Committee** keys of the `committee-signatures` test seeds (0x11, 0x12, 0x13), a **Screener** key from the test seed 0x21, and a cancel of the new limits.
+
+The TypeScript test checks each digest, each signature and each input against the X Layer PQ SDK (`xlayer-pqc`). The Foundry tests in `contracts/test/admin/` deploy `GhostAdmin` at the vector address and run each action. Read the file in Solidity with `contracts/test/utils/AdminActionVectors.sol`. Its `installStub(vectors)` puts an SLH-DSA stub that accepts these inputs at the precompile address.
+
 ## Precompile stub for local chains
 
 Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:

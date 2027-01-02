@@ -1,7 +1,7 @@
-import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { panic, Result } from "better-result";
-import { concatBytes, ML_DSA_65_SIGNER } from "../keys/ml-dsa-65.ts";
+import { ML_DSA_65_SIGNER } from "../keys/ml-dsa-65.ts";
 import type { Signer } from "../keys/ml-dsa-65.ts";
+import { SLH_DSA_SIGNER } from "../keys/slh-dsa.ts";
 import { isHex, parseVectorFile, VECTOR_FILE_FORMAT, VECTOR_FILE_VERSION } from "./file.ts";
 import type { Hex, VectorFile, VectorFileError } from "./file.ts";
 
@@ -68,12 +68,6 @@ export const isPrecompileSignatureVector = (item: unknown): item is PrecompileSi
 
 const toHex = (bytes: Uint8Array): Hex =>
   `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-
-const SLH_DSA_SIGNER: Signer = {
-  keygen: (seed) => slh_dsa_sha2_128s.keygen(seed),
-  sign: (message, secretKey) => slh_dsa_sha2_128s.sign(message, secretKey, { extraEntropy: false }),
-  encodeInput: (publicKey, signature, message) => concatBytes(publicKey, message, signature),
-};
 
 const signedFields = (
   testCase: PrecompileSignatureCase,

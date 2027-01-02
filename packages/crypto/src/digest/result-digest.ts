@@ -14,12 +14,14 @@ export type ProofChain = {
 export class DigestFieldError extends TaggedError("DigestFieldError")<{
   field: string;
   message: string;
+  cause?: unknown;
 }> {}
 
-export const fieldError = (field: string, expected: string): DigestFieldError =>
+export const fieldError = (field: string, expected: string, cause?: unknown): DigestFieldError =>
   new DigestFieldError({
     field,
     message: `The "${field}" field must be ${expected}.`,
+    cause,
   });
 
 export const hexBody = (hex: Hex): string => hex.slice(2);

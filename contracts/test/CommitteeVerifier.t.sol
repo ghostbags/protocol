@@ -3,12 +3,15 @@ pragma solidity 0.8.39;
 
 import {Test} from "forge-std/Test.sol";
 import {CommitteeSignature, CommitteeVerifier} from "../src/CommitteeVerifier.sol";
+import {ICommitteeKeys} from "../src/ICommitteeKeys.sol";
 import {IProofVerifier} from "../src/IProofVerifier.sol";
+import {ChangeableCommitteeKeys} from "./utils/ChangeableCommitteeKeys.sol";
 import {ResultDigestVector, ResultDigestVectors} from "./utils/ResultDigestVectors.sol";
 import {CommitteeSignatureVector, CommitteeSignatureVectors} from "./utils/CommitteeSignatureVectors.sol";
 
 contract CommitteeVerifierTest is Test {
     CommitteeVerifier private verifier;
+    ChangeableCommitteeKeys private keys;
     CommitteeSignatureVector[] private vectors;
     bytes32 private digest;
 
@@ -19,7 +22,8 @@ contract CommitteeVerifierTest is Test {
             vectors.push(read[i]);
         }
         digest = read[0].message;
-        verifier = new CommitteeVerifier([read[0].keyHash, read[1].keyHash, read[2].keyHash]);
+        keys = new ChangeableCommitteeKeys([read[0].keyHash, read[1].keyHash, read[2].keyHash]);
+        verifier = new CommitteeVerifier(keys);
     }
 
     function test_TheVectorsAreOneSignatureOfEachNodeOverTheSameResultDigest() public view {
@@ -147,14 +151,21 @@ contract CommitteeVerifierTest is Test {
         verifier.verify(digest, hex"0102");
     }
 
-    function test_ConstructorRejectsAnEmptyKeyHash() public {
-        vm.expectRevert(abi.encodeWithSelector(CommitteeVerifier.InvalidKeyHash.selector, 2));
-        new CommitteeVerifier([vectors[0].keyHash, bytes32(0), vectors[2].keyHash]);
+    function test_ConstructorRejectsAMissingKeySource() public {
+        vm.expectRevert(CommitteeVerifier.ZeroAddress.selector);
+        new CommitteeVerifier(ICommitteeKeys(address(0)));
     }
 
-    function test_ConstructorRejectsTheSameKeyHashForTwoNodes() public {
-        vm.expectRevert(abi.encodeWithSelector(CommitteeVerifier.DuplicateKeyHash.selector, 3));
-        new CommitteeVerifier([vectors[0].keyHash, vectors[1].keyHash, vectors[0].keyHash]);
+    function test_ChecksTheCurrentKeysOfItsKeySource() public {
+        assertEq(address(verifier.committeeKeys()), address(keys));
+        keys.change([vectors[1].keyHash, vectors[0].keyHash, vectors[2].keyHash]);
+
+        assertEq(verifier.keyHash(1), vectors[1].keyHash);
+        expectRevertWith(CommitteeVerifier.WrongPublicKey.selector, 1);
+        verifier.verify(digest, encode(signed(1), signed(3)));
+
+        keys.change([vectors[0].keyHash, vectors[1].keyHash, vectors[2].keyHash]);
+        verifier.verify(digest, encode(signed(1), signed(3)));
     }
 
     function signed(uint8 node) private view returns (CommitteeSignature memory) {

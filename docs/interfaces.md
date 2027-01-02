@@ -102,7 +102,7 @@ The statement of a **Private send** proof is the library JSON:
 
 ## Committee signatures
 
-The **Committee** has 3 **Verifier nodes**, numbered 1, 2 and 3. Each node has an ML-DSA-65 key. `CommitteeVerifier` stores `keyHash = keccak256(publicKey)` for each node. It accepts a signed result only with valid signatures of at least 2 different nodes over the 32-byte digest.
+The **Committee** has 3 **Verifier nodes**, numbered 1, 2 and 3. Each node has an ML-DSA-65 key. `GhostAdmin` stores `keyHash = keccak256(publicKey)` for each node, and `CommitteeVerifier` reads the 3 key hashes from it (`ICommitteeKeys.committeeKeyHashes()`) in each call. So a change of the **Committee** keys waits 48 hours (see [Admin](#admin)). It accepts a signed result only with valid signatures of at least 2 different nodes over the 32-byte digest.
 
 `IProofVerifier.verify(bytes32 digest, bytes signatures)` reverts if the signatures are not valid, and returns nothing if they are valid. `signatures` is the ABI encoding of an array of entries:
 
@@ -129,7 +129,7 @@ The rules, in the order that `CommitteeVerifier` checks them:
 3. `keccak256(publicKey)` is the stored key hash of the node (else `WrongPublicKey(node)`).
 4. The ML-DSA-65 precompile at `0x786c617965720000000000000000000000000100` returns the 32-byte word 1 for `publicKey ‖ signature ‖ digest` (else `InvalidSignature(node)`).
 
-All entries must be valid. A third entry that is not valid makes the call revert, also when 2 entries are valid. The 3 stored key hashes must be different and not zero, so 2 valid entries always come from 2 different keys.
+All entries must be valid. A third entry that is not valid makes the call revert, also when 2 entries are valid. `GhostAdmin` keeps the 3 key hashes different and not zero, so 2 valid entries always come from 2 different keys.
 
 On X Layer testnet, a call with 2 signatures uses about 452,000 gas, and most of it is for the 10.5 KB of calldata. A call with 3 signatures uses about 666,000 gas.
 
@@ -303,9 +303,9 @@ struct ShieldQuote {
 
 For the **Screener**, it reads `IPoolSettings.screeningSettings()` one time for each batch and each refund. It returns `ScreeningSettings { screenerKeyHash, refundDelay, protocolFeeRecipient }`. `screenerKeyHash` is `keccak256` of the ML-DSA-65 public key of the **Screener** (1952 bytes). `refundDelay` is the wait in seconds before a **Refund** with no decision. `protocolFeeRecipient` gets the **Protocol fee** of each **Approval**. A new **Screener** key needs only a new value from this call.
 
-Today the settings contract is `FixedPoolSettings`. It takes all values at deploy, and nobody can change them. It gives the asset numbers 1, 2, … in the order of the token list. It refuses a minimum of 0, a minimum above the per-shield cap, a per-shield cap above the pool cap, a **Protocol fee** above 100 basis points, an empty token list, a token address with no code, a token that is in the list 2 times, a zero `screenerKeyHash`, a zero `protocolFeeRecipient`, and a `refundDelay` of 0 or more than 24 hours.
+The deployed pools read their settings from `GhostAdmin` (see [Admin](#admin)). `FixedPoolSettings` is a settings contract for tests and local chains: it takes all values at deploy, and nobody can change them. Both give the asset numbers 1, 2, … in the order of the token list, and both refuse a minimum of 0, a minimum above the per-shield cap, a per-shield cap above the pool cap, a **Protocol fee** above 100 basis points, an empty token list, a token address with no code, a token that is in the list 2 times, a zero `screenerKeyHash`, a zero `protocolFeeRecipient`, and a `refundDelay` of 0 or more than 24 hours. `GhostAdmin` also refuses a per-shield cap above 10,000 units (`10_000e6`, `MAX_SHIELD_CEILING`) and a pool cap above 1,000,000 units (`1_000_000e6`, `POOL_CAP_CEILING`), so no value can turn a cap off.
 
-All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base units are USD × 10^6 and `totalValue` is in USD × 10^6 for all tokens together. The deploy script refuses a token with other decimals. Each deploy uses these values:
+All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base units are USD × 10^6 and `totalValue` is in USD × 10^6 for all tokens together. The deploy script refuses a token with other decimals. After the deploy, `GhostAdmin` refuses it too: a `SetToken` approval of a token whose `decimals()` is not 6 reverts with `InvalidTokenDecimals(token)` when it runs. Each deploy uses these values:
 
 | Setting          | Base units    | Value     |
 | ---------------- | ------------- | --------- |
@@ -315,7 +315,7 @@ All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base
 | `protocolFeeBps` | 10            | 0.10%     |
 | `refundDelay`    | 86,400 s      | 24 hours  |
 
-The deploy script reads the **Screener** public key from `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`). It checks that `keyHash` is `keccak256(publicKey)` and that `chainId` is the chain of the deploy. `vp run @ghostbags/crypto#screener-key <local|testnet|mainnet>` writes the file from the seed in `TESTNET_SCREENER_MLDSA_KEY` or `MAINNET_SCREENER_MLDSA_KEY` (a 0x-prefixed 32-byte seed for `ml_dsa65.keygen`), and it prints only the key hash. `local` uses the public test seed `0x21` × 32 of the `screening-batches` vectors. The deployer address is the `protocolFeeRecipient`.
+The deploy script reads the **Screener** public key from `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`). It checks that `keyHash` is `keccak256(publicKey)` and that `chainId` is the chain of the deploy. `vp run @ghostbags/crypto#screener-key <local|testnet|mainnet>` writes the file from the seed in `TESTNET_SCREENER_MLDSA_KEY` or `MAINNET_SCREENER_MLDSA_KEY` (a 0x-prefixed 32-byte seed for `ml_dsa65.keygen`), and it prints only the key hash. `local` uses the public test seed `0x21` × 32 of the `screening-batches` vectors. The deploy script reads the `protocolFeeRecipient` from `contracts/config/fees/<chainId>.json` (`{ chainId, protocolFeeRecipient }`).
 
 ## Screening
 
@@ -384,6 +384,59 @@ event AppFeePaid(uint256 indexed appId, address indexed token, address feeRecipi
 
 An **Approval** emits `ShieldApproved` for each **Shield**, then one `ProtocolFeePaid` and one `AppFeePaid` for the batch, with the sums. A fee of 0 emits no fee event. The fee events have no user address, so the earnings of an App are the sum of the `amount` of its `AppFeePaid` events for each token.
 
+## Admin
+
+`GhostAdmin` holds the **Pool** settings, the screening settings, the **Committee** key hashes and the **Screener** key hash. The **Admin** is an SLH-DSA-SHA2-128s key. `GhostAdmin` stores only its 32-byte public key. Each action needs an **Admin** signature, and any account can send it. `GhostAdmin` holds no tokens and has no function that moves tokens, and the **Pool** has no function that `GhostAdmin` can call. So the **Admin** has no direct path to user funds.
+
+The trust point is `SetCommitteeKeys` and `SetScreenerKey`. An **Admin** that sets the **Committee** key hashes to keys that it holds can sign any result, including an **Unshield** of any **Note** to any address. An **Admin** that sets the **Screener** key can approve or reject any queued **Shield**. The protection is the 48-hour wait: each of these changes is public (`ActionScheduled`) for 48 hours before it can run, so users can unshield and take back queued **Shields** first.
+
+| Action             | Number | `data` (ABI encoding)                                  | When it takes effect                          |
+| ------------------ | ------ | ------------------------------------------------------ | --------------------------------------------- |
+| `Pause`            | 0      | empty                                                  | At once: `pause(nonce, signature)`            |
+| `Unpause`          | 1      | empty                                                  | At once: `unpause(nonce, signature)`          |
+| `Cancel`           | 2      | `(bytes32 actionId)`                                   | At once: `cancel(actionId, nonce, signature)` |
+| `SetLimits`        | 3      | `(uint64 minShield, uint64 maxShield, uint64 poolCap)` | 48 hours after `schedule`                     |
+| `SetProtocolFee`   | 4      | `(uint16 protocolFeeBps)`                              | 48 hours after `schedule`                     |
+| `SetToken`         | 5      | `(address token, bool approved)`                       | 48 hours after `schedule`                     |
+| `SetCommitteeKeys` | 6      | `(bytes32[3] keyHashes)`                               | 48 hours after `schedule`                     |
+| `SetScreenerKey`   | 7      | `(bytes32 keyHash)`                                    | 48 hours after `schedule`                     |
+
+The **Admin** signs this 32-byte digest:
+
+```
+adminDomain = keccak256("GhostBags.v1" ‖ uint256 chainId ‖ address admin)
+digest = keccak256("GhostBags.v1.admin" ‖ adminDomain ‖ uint8 action ‖ keccak256(data) ‖ uint256 nonce)
+```
+
+All parts are packed (`abi.encodePacked`). `admin` is the address of `GhostAdmin`, and `chainId` is `block.chainid`, so a signature works only on one chain and one `GhostAdmin`. The signature is 7856 bytes (FIPS 205, deterministic, empty context). The SLH-DSA precompile at `0x786c617965720000000000000000000000000101` must return the 32-byte word 1 for `publicKey ‖ digest ‖ signature`.
+
+`nonce` is any number that the **Admin** did not use before. Each nonce works one time (`nonceUsed(nonce)`), so a signature cannot run 2 times. The nonces do not need to be in order, so the **Admin** can sign actions for later. A signed action has no expiry: a signature that was never sent (for example an `unpause`) stays valid until its nonce is used. To make such a signature useless, send another action with the same nonce, or keep unsent signatures as secret as the key.
+
+A change with a timelock has 2 steps:
+
+1. `schedule(action, data, nonce, signature)` checks the action and its data, then the signature, and records `readyAt = block.timestamp + 48 hours`. It returns `actionId`, which is the digest. It emits `ActionScheduled(actionId, action, data, nonce, readyAt)`.
+2. After `readyAt`, any account calls `execute(action, data, nonce)`. It emits `ActionExecuted(actionId, action, data)`. Each action runs at most one time. Before `readyAt` it reverts with `ActionNotReady(actionId, readyAt)`.
+
+A `Cancel` removes a scheduled change at once (`ActionCancelled(actionId, nonce)`). It has no timelock because it changes no setting: it can only stop a change that has not run. `Pause` and `Unpause` emit `PauseChanged(paused, nonce)`. A **Pause** stops only new shields: `GhostPool.shield` and `quoteShield` revert with `ShieldsPaused()`. It does not change queued shields or the funds in the **Pool**. During a **Pause**, **Approvals**, **Rejects** and **Refunds** still work.
+
+`refundDelay` and `protocolFeeRecipient` are set at deploy and no action changes them. The deploy refuses a `refundDelay` of 0 or more than 24 hours (`InvalidRefundDelay(refundDelay, 24 hours)`) and a zero `protocolFeeRecipient` (`InvalidProtocolFeeRecipient()`). A new **Screener** key waits 48 hours (`SetScreenerKey`), which is longer than the refund delay, so a user can take a queued **Shield** back before the new key decides it.
+
+The checks, in order: the nonce is not used (else `NonceAlreadyUsed(nonce)`); for `schedule`, the action has a timelock (else `NotTimelocked(action)`) and its data is valid; the signature is valid (else `InvalidSignature()`). Data that is not valid reverts with the same errors as the deploy: `InvalidLimits(minShield, maxShield, poolCap)`, `ProtocolFeeTooHigh(fee, 100)`, `InvalidToken(token)` (approve a token with no code, or remove a token that is not in the list), `InvalidKeyHash(node)`, `DuplicateKeyHash(node)` and `InvalidScreenerKeyHash()`. `InvalidLimits` also covers a per-shield cap above `MAX_SHIELD_CEILING` or a pool cap above `POOL_CAP_CEILING`, so no change can turn a cap off. `execute` of a `SetToken` approval checks the decimals of the token again, and reverts with `InvalidTokenDecimals(token)` if they are not 6.
+
+A token that is approved the first time gets the next asset number. A removed token keeps its asset number (`assetOf(token)`) and stays in `tokens()`, but `poolSettings(token).asset` is 0, so the **Pool** refuses new shields of it.
+
+| Read                                              | Value                                                                        |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `poolSettings(token)`                             | The `PoolSettings` of the token (`IPoolSettings`)                            |
+| `screeningSettings()`                             | The `ScreeningSettings` of the **Pool** (`IPoolSettings`)                    |
+| `committeeKeyHashes()`                            | The 3 key hashes of the **Committee** (`ICommitteeKeys`)                     |
+| `committeeKeyHash(node)`                          | The key hash of node 1, 2 or 3 (else `UnknownNode(node)`)                    |
+| `screenerKeyHash()`                               | `keccak256` of the ML-DSA-65 public key of the **Screener** (`IScreenerKey`) |
+| `adminPublicKey()`                                | The SLH-DSA public key of the **Admin**                                      |
+| `tokens()`, `assetOf(token)`, `isApproved(token)` | The token list, with asset `i + 1` for `tokens()[i]`                         |
+| `readyAt(actionId)`                               | The time when a scheduled change can run, or 0                               |
+| `actionDigest(action, data, nonce)`               | The digest that the **Admin** signs                                          |
+
 ## Code
 
 | Format               | TypeScript (`@ghostbags/crypto`)                                                                                                                 | Solidity (`contracts/src/`)                                                                     |
@@ -396,6 +449,7 @@ An **Approval** emits `ShieldApproved` for each **Shield**, then one `ProtocolFe
 | App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           |                                                                                                 |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
+| Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`       | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`  |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
 | Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                  | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`        |
 | Screening digest     | `screeningDigest({ chainId, pool, decision, shieldIds })`, `encodeScreeningBatch(batch)`, `screenerPublicKey(seed)`                              | `GhostPool.screeningDigest(decision, batch)`, `GhostPool.approve`, `reject`, `refund`           |
@@ -407,6 +461,8 @@ In `screeningDigest`, `decision` is the string `"approve"` or `"reject"`, and `s
 In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` is 1). A root that is not 48 bytes reverts with `InvalidRootLength(length)`.
 
 A bad **Ghost address** gives an `InvalidGhostAddressError`. Its `reason` is `format` (not bech32m text), `checksum`, `prefix`, `length` (the payload is not 33 bytes) or `version`, and `prefix` is the expected prefix. A bad **Key bundle** gives an `InvalidKeyBundleError` with a `reason` of `hex`, `length`, `version` or `owner`. A bundle that is valid but has another hash gives a `KeyBundleMismatchError`. In Solidity, `BundleCommitment.commitment` reverts with `InvalidKeyBundleLength(length)` or `UnsupportedKeyBundleVersion(version)`.
+
+In TypeScript, an admin action is a record with a `kind` (`"pause"`, `"unpause"`, `"cancel"`, `"setLimits"`, `"setProtocolFee"`, `"setToken"`, `"setCommitteeKeys"` or `"setScreenerKey"`) and its parameters. A parameter out of the range of its type gives a `DigestFieldError` with `field` `action`. An **Admin** seed has 48 bytes (else `InvalidAdminSeedError`). `SlhDsa.verify(publicKey, message, signature)` in `contracts/src/lib/SlhDsa.sol` is true only when the precompile call succeeds and returns a 32-byte word equal to 1, and it is false for a signature that is not 7856 bytes.
 
 The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.
 

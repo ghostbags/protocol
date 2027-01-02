@@ -2,6 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { initSync } from "@orbinum/crypto";
 import {
+  ADMIN_ACTION_CASES,
+  ADMIN_ACTIONS_SUITE,
+  adminActionVectorFile,
   APP_KEY_CASES,
   APP_KEYS_SUITE,
   APP_REGISTRATION_CASES,
@@ -46,6 +49,10 @@ const require = createRequire(import.meta.url);
 initSync({ module: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) });
 
 const files = [
+  {
+    name: `${ADMIN_ACTIONS_SUITE}.json`,
+    text: formatVectorFile(adminActionVectorFile(ADMIN_ACTION_CASES)),
+  },
   {
     name: `${APP_KEYS_SUITE}.json`,
     text: formatVectorFile(appKeyVectorFile(APP_KEY_CASES)),

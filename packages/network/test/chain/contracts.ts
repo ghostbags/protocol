@@ -1,13 +1,22 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "better-result";
-import type { Hex } from "viem";
-import { encodeAbiParameters, isHex, keccak256, parseAbi } from "viem";
+import type { Address, Hex } from "viem";
+import {
+  createPublicClient,
+  createWalletClient,
+  encodeAbiParameters,
+  http,
+  isHex,
+  keccak256,
+  parseAbi,
+} from "viem";
+import { foundry } from "viem/chains";
 
 export const ML_DSA_65_PRECOMPILE = "0x786c617965720000000000000000000000000100";
 
 export const COMMITTEE_VERIFIER_ABI = parseAbi([
-  "constructor(bytes32[3] committeeKeyHashes)",
+  "constructor(address committeeKeys)",
   "function verify(bytes32 digest, bytes signatures) view",
   "error InvalidSignature(uint8 node)",
   "error NotEnoughSignatures(uint256 count, uint256 threshold)",
@@ -52,6 +61,60 @@ export const readArtifact = async (
   return read.isOk() && read.value !== undefined
     ? Result.ok(read.value)
     : Result.err(`Run forge build in contracts/ first: ${file} is missing or has no bytecode.`);
+};
+
+const COMMITTEE_KEYS_ABI = parseAbi(["constructor(bytes32[3] initial)"]);
+
+export type CommitteeKeyHashes = readonly [Hex, Hex, Hex];
+
+const deploy = async (
+  rpcUrl: string,
+  deployment: (account: Address) => Promise<Hex>,
+): Promise<Result<Address, string>> => {
+  const reader = createPublicClient({ chain: foundry, transport: http(rpcUrl) });
+  const [account] = await createWalletClient({
+    chain: foundry,
+    transport: http(rpcUrl),
+  }).getAddresses();
+  if (account === undefined) {
+    return Result.err("anvil has no unlocked account.");
+  }
+  const receipt = await reader.waitForTransactionReceipt({ hash: await deployment(account) });
+  return receipt.contractAddress === null || receipt.contractAddress === undefined
+    ? Result.err("The contract was not deployed.")
+    : Result.ok(receipt.contractAddress);
+};
+
+export const deployCommitteeVerifier = async (
+  rpcUrl: string,
+  keyHashes: CommitteeKeyHashes,
+): Promise<Result<Address, string>> => {
+  const keysArtifact = await readArtifact("ChangeableCommitteeKeys.sol", "ChangeableCommitteeKeys");
+  const verifierArtifact = await readArtifact("CommitteeVerifier.sol", "CommitteeVerifier");
+  if (keysArtifact.isErr() || verifierArtifact.isErr()) {
+    return Result.err(
+      `${keysArtifact.isErr() ? keysArtifact.error : ""} ${verifierArtifact.isErr() ? verifierArtifact.error : ""}`,
+    );
+  }
+  const wallet = createWalletClient({ chain: foundry, transport: http(rpcUrl) });
+  const keys = await deploy(rpcUrl, (account) =>
+    wallet.deployContract({
+      account,
+      abi: COMMITTEE_KEYS_ABI,
+      bytecode: keysArtifact.value.bytecode.object,
+      args: [[keyHashes[0], keyHashes[1], keyHashes[2]]],
+    }),
+  );
+  return keys.isErr()
+    ? keys
+    : deploy(rpcUrl, (account) =>
+        wallet.deployContract({
+          account,
+          abi: COMMITTEE_VERIFIER_ABI,
+          bytecode: verifierArtifact.value.bytecode.object,
+          args: [keys.value],
+        }),
+      );
 };
 
 export const stubAcceptSlot = (input: Uint8Array): Hex =>
