@@ -281,7 +281,7 @@ The roots `e_0` to `e_20` of the empty subtrees of the note tree. [`interfaces.m
 | `height` |       | The height `k`, from 0 to 20, a JSON number                             |
 | `root`   | 48    | `e_k`. `e_0` is 48 zero bytes. `e_20` is the first root of the **Pool** |
 
-The TypeScript test checks that each root is the library compression of the root below it.
+The TypeScript test checks that each root is the library compression of the root below it. The Foundry test `contracts/test/pool/GhostPoolCommitShields.t.sol` checks that the first root of a new **Pool** is the `root` of height 20. Read the file in Solidity with `contracts/test/utils/EmptySubtreeVectors.sol`.
 
 ## Suite `note-trees`
 

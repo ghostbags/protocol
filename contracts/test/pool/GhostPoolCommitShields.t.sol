@@ -17,6 +17,7 @@ import {SignedResult, SignedResults} from "../../src/pool/SignedResults.sol";
 import {AppRegistrationVector, AppRegistrationVectors} from "../utils/AppRegistrationVectors.sol";
 import {ChangeableCommitteeKeys} from "../utils/ChangeableCommitteeKeys.sol";
 import {CommitShieldsVector, CommitShieldsVectors} from "../utils/CommitShieldsVectors.sol";
+import {EmptySubtreeVectors} from "../utils/EmptySubtreeVectors.sol";
 import {GasProbe} from "../utils/GasProbe.sol";
 import {ShieldTestToken} from "../utils/ShieldTestTokens.sol";
 import {TestCommittee} from "../utils/TestCommittee.sol";
@@ -56,6 +57,10 @@ contract GhostPoolCommitShieldsTest is Test {
         assertEq(pool.noteCount(), 0);
         assertEq(pool.nonce(), 0);
         assertTrue(pool.isRecentRoot(EMPTY_TREE_ROOT));
+    }
+
+    function test_TheFirstRootIsTheSharedEmptySubtreeVectorOfHeight20() public view {
+        assertEq(pool.currentRoot(), EmptySubtreeVectors.rootAt(20));
     }
 
     function test_ApprovedShieldsBecomeNotesInTheOrderOfTheResults() public {
