@@ -28,6 +28,17 @@ contract ShieldTestToken {
         return true;
     }
 
+    function transfer(address to, uint256 amount) external returns (bool) {
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+        if (behavior == Behavior.ReturnsNothing) {
+            assembly {
+                return(0, 0)
+            }
+        }
+        return true;
+    }
+
     function transferFrom(address from, address to, uint256 amount) external returns (bool) {
         if (behavior == Behavior.ReturnsFalse) return false;
         allowance[from][msg.sender] -= amount;

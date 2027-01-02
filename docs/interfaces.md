@@ -289,19 +289,21 @@ struct ShieldQuote {
 }
 ```
 
-| Function                                       | Value                                                                                                                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quoteShield(token, amount, appId)`            | The `ShieldQuote` that `shield` would record now. It makes checks 1 to 6 with the same errors.                                                                                |
-| `getShield(shieldId)`                          | `Shield { depositor, queuedAt, status, protocolFeeBps, appFeeBps, token, amount, asset, appId }`. `status` 1 is queued. An unknown ID reverts with `UnknownShield(shieldId)`. |
-| `shieldCount()`                                | The number of shields                                                                                                                                                         |
-| `totalValue()`                                 | The sum of the amounts that the **Pool** holds, in base units                                                                                                                 |
-| `settings()`, `ghostPass()`, `proofVerifier()` | The addresses of the pool settings, `GhostPass` and the `IProofVerifier`                                                                                                      |
+| Function                                       | Value                                                                                                                                                                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quoteShield(token, amount, appId)`            | The `ShieldQuote` that `shield` would record now. It makes checks 1 to 6 with the same errors.                                                                                                                      |
+| `getShield(shieldId)`                          | `Shield { depositor, queuedAt, status, protocolFeeBps, appFeeBps, token, amount, asset, appId }`. `status` is 1 queued, 2 approved, 3 rejected or 4 refunded. An unknown ID reverts with `UnknownShield(shieldId)`. |
+| `shieldCount()`                                | The number of shields                                                                                                                                                                                               |
+| `totalValue()`                                 | The sum of the amounts that the **Pool** holds, in base units                                                                                                                                                       |
+| `settings()`, `ghostPass()`, `proofVerifier()` | The addresses of the pool settings, `GhostPass` and the `IProofVerifier`                                                                                                                                            |
 
 ### Pool settings
 
 `GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved.
 
-Today the settings contract is `FixedPoolSettings`. It takes all values at deploy, and nobody can change them. It gives the asset numbers 1, 2, … in the order of the token list. It refuses a minimum of 0, a minimum above the per-shield cap, a per-shield cap above the pool cap, a **Protocol fee** above 100 basis points, an empty token list, a token address with no code and a token that is in the list 2 times.
+For the **Screener**, it reads `IPoolSettings.screeningSettings()` one time for each batch and each refund. It returns `ScreeningSettings { screenerKeyHash, refundDelay, protocolFeeRecipient }`. `screenerKeyHash` is `keccak256` of the ML-DSA-65 public key of the **Screener** (1952 bytes). `refundDelay` is the wait in seconds before a **Refund** with no decision. `protocolFeeRecipient` gets the **Protocol fee** of each **Approval**. A new **Screener** key needs only a new value from this call.
+
+Today the settings contract is `FixedPoolSettings`. It takes all values at deploy, and nobody can change them. It gives the asset numbers 1, 2, … in the order of the token list. It refuses a minimum of 0, a minimum above the per-shield cap, a per-shield cap above the pool cap, a **Protocol fee** above 100 basis points, an empty token list, a token address with no code, a token that is in the list 2 times, a zero `screenerKeyHash`, a zero `protocolFeeRecipient`, and a `refundDelay` of 0 or more than 24 hours.
 
 All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base units are USD × 10^6 and `totalValue` is in USD × 10^6 for all tokens together. The deploy script refuses a token with other decimals. Each deploy uses these values:
 
@@ -311,6 +313,76 @@ All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base
 | `maxShield`      | 100,000,000   | 100       |
 | `poolCap`        | 5,000,000,000 | 5,000 USD |
 | `protocolFeeBps` | 10            | 0.10%     |
+| `refundDelay`    | 86,400 s      | 24 hours  |
+
+The deploy script reads the **Screener** public key from `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`). It checks that `keyHash` is `keccak256(publicKey)` and that `chainId` is the chain of the deploy. `vp run @ghostbags/crypto#screener-key <local|testnet|mainnet>` writes the file from the seed in `TESTNET_SCREENER_MLDSA_KEY` or `MAINNET_SCREENER_MLDSA_KEY` (a 0x-prefixed 32-byte seed for `ml_dsa65.keygen`), and it prints only the key hash. `local` uses the public test seed `0x21` × 32 of the `screening-batches` vectors. The deployer address is the `protocolFeeRecipient`.
+
+## Screening
+
+The **Screener** decides the **Shields** in the **Shield queue** in batches. It signs one ML-DSA-65 signature for each batch. Any account can send the batch to the **Pool**:
+
+```solidity
+function approve(uint256[] calldata batch, bytes calldata signature) external;
+function reject(uint256[] calldata batch, bytes calldata signature) external;
+function refund(uint256 shieldId) external;
+```
+
+`batch` is a list of shield IDs. `signature` is `abi.encode(bytes publicKey, bytes mlDsaSignature)`: the public key of the **Screener** (1952 bytes) and its signature (3309 bytes) over the 32-byte screening digest.
+
+Every transaction stays under 64 KB. The **Screener** puts at most 500 shield IDs in one batch, so an `approve` or `reject` call has less than 64,000 bytes of calldata (about 22,000). `contracts/test/pool/CalldataSize.t.sol` checks this size.
+
+### Screening digest
+
+```
+domain   = keccak256("GhostBags.v1" ‖ chainId ‖ pool)
+digest   = keccak256("GhostBags.v1.screen" ‖ domain ‖ decision ‖ keccak256(shieldId_1 ‖ … ‖ shieldId_n))
+```
+
+| Field      | Bytes | Value                                                                             |
+| ---------- | ----- | --------------------------------------------------------------------------------- |
+| tag        | 19    | The UTF-8 text `GhostBags.v1.screen`                                              |
+| `domain`   | 32    | The proof chain domain of the **Pool**                                            |
+| `decision` | 1     | `0x01` for an **Approval**, `0x02` for a **Reject**                               |
+| IDs hash   | 32    | `keccak256` of the shield IDs, each one a 32-byte big-endian word, in batch order |
+
+The **Pool** recomputes the digest with `block.chainid` and its own address, so a signature works only for one decision, one batch and one **Pool**. `screeningDigest(decision, batch)` returns it (`decision` 1 is approve, 2 is reject).
+
+### Checks
+
+`approve` and `reject` check, in this order:
+
+1. `batch` is not empty, else `EmptyBatch()`.
+2. `keccak256(publicKey)` is the `screenerKeyHash` of the settings, else `WrongScreenerKey(keyHash)`.
+3. The ML-DSA-65 precompile accepts the signature over the digest, else `InvalidScreenerSignature()`.
+4. Each shield ID is known, else `UnknownShield(shieldId)`, and its **Shield** is queued, else `ShieldNotQueued(shieldId, status)`. So a shield ID that is 2 times in a batch reverts.
+5. `approve` only: all **Shields** of the batch have the same token and the same `appId` as the first one, else `MixedBatch(shieldId)`. The **Screener** makes one batch for each token and App.
+
+A failed check reverts the whole batch. A replay of a batch reverts at check 4, because a decision changes the status only one time. The **Screener** can decide a queued **Shield** also after the refund delay, if no **Refund** came first.
+
+### Approval
+
+An **Approval** marks each **Shield** approved and pays the fees that the **Shield** recorded at `shield` time. For each **Shield**, `protocolFee = amount × protocolFeeBps / 10000` and `appFee = amount × appFeeBps / 10000` (rounded down). The **Pool** adds them up for the batch, sends the **Protocol fee** to `protocolFeeRecipient` and the **App fee** to the fee recipient that the App has in `GhostPass` at that moment. `totalValue` goes down by the fees, so it stays the amount that the **Pool** holds. The `netAmount` of each **Shield** stays in the **Pool** for its **Note**.
+
+### Refund
+
+`refund(shieldId)` sends the full `amount` back to the depositor, with no fee. Only the depositor can call it, else `NotDepositor(shieldId, caller)`. It works:
+
+- at once after a **Reject**, or
+- when the **Shield** is still queued and `block.timestamp ≥ queuedAt + refundDelay` (24 hours), else `RefundNotAvailable(shieldId, availableAt)`.
+
+An approved or refunded **Shield** reverts with `ShieldNotRefundable(shieldId, status)`. An unknown ID reverts with `UnknownShield(shieldId)`. `totalValue` goes down by `amount`.
+
+### Screening events
+
+```solidity
+event ShieldApproved(uint256 indexed shieldId);
+event ShieldRejected(uint256 indexed shieldId);
+event ShieldRefunded(uint256 indexed shieldId, address indexed depositor, address indexed token, uint256 amount);
+event ProtocolFeePaid(address indexed token, address feeRecipient, uint256 amount);
+event AppFeePaid(uint256 indexed appId, address indexed token, address feeRecipient, uint256 amount);
+```
+
+An **Approval** emits `ShieldApproved` for each **Shield**, then one `ProtocolFeePaid` and one `AppFeePaid` for the batch, with the sums. A fee of 0 emits no fee event. The fee events have no user address, so the earnings of an App are the sum of the `amount` of its `AppFeePaid` events for each token.
 
 ## Code
 
@@ -326,8 +398,11 @@ All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
 | Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                  | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`        |
+| Screening digest     | `screeningDigest({ chainId, pool, decision, shieldIds })`, `encodeScreeningBatch(batch)`, `screenerPublicKey(seed)`                              | `GhostPool.screeningDigest(decision, batch)`, `GhostPool.approve`, `reject`, `refund`           |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
+
+In `screeningDigest`, `decision` is the string `"approve"` or `"reject"`, and `shieldIds` is a non-empty list of `bigint` values from 1 to 2^256 - 1, else a `DigestFieldError` with `field` `shieldIds`. `screenerPublicKey(seed)` gives `{ publicKey, keyHash }` for a 32-byte seed, else an `InvalidScreenerSeedError`.
 
 In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` is 1). A root that is not 48 bytes reverts with `InvalidRootLength(length)`.
 

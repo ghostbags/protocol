@@ -48,6 +48,26 @@ contract DeployGhostPoolTest is Test {
         assertFalse(settings.shieldsPaused());
     }
 
+    function test_UsesTheScreenerKeyOfTheChainConfigAndA24HourRefundDelay() public {
+        deployCodeTo("TestToken.sol:TestToken", script.deployed("TestToken"));
+        deployCodeTo("GhostPass.sol:GhostPass", script.deployed("GhostPass"));
+        vm.etch(script.deployed("CommitteeVerifier"), hex"00");
+        string memory config = vm.readFile("config/screener/1952.json");
+
+        FixedPoolSettings settings = FixedPoolSettings(address(script.run().settings()));
+
+        assertEq(settings.screenerKeyHash(), vm.parseJsonBytes32(config, ".keyHash"));
+        assertEq(settings.screenerKeyHash(), keccak256(vm.parseJsonBytes(config, ".publicKey")));
+        assertEq(settings.refundDelay(), 24 hours);
+        assertEq(settings.protocolFeeRecipient(), vm.addr(TESTNET_KEY));
+    }
+
+    function test_RefusesAScreenerConfigOfAnotherChain() public {
+        vm.chainId(31337);
+        vm.expectRevert(DeployGhostPool.ScreenerConfigMismatch.selector);
+        script.screenerKeyHashOf("config/screener/1952.json");
+    }
+
     function test_ApprovesUsdgAndUsdt0OnMainnet() public {
         vm.chainId(196);
 

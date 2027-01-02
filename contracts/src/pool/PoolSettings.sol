@@ -10,6 +10,14 @@ struct PoolSettings {
     uint64 poolCap;
 }
 
+struct ScreeningSettings {
+    bytes32 screenerKeyHash;
+    uint32 refundDelay;
+    address protocolFeeRecipient;
+}
+
 interface IPoolSettings {
     function poolSettings(address token) external view returns (PoolSettings memory);
+
+    function screeningSettings() external view returns (ScreeningSettings memory);
 }

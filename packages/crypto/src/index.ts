@@ -75,6 +75,28 @@ export {
   parseCommitteeSignatureVectors,
 } from "./vectors/committee-signatures.ts";
 export {
+  InvalidScreenerSeedError,
+  SCREENER_SEED_LENGTH,
+  type ScreenerPublicKey,
+  screenerPublicKey,
+} from "./keys/screener.ts";
+export {
+  parseScreeningBatchVectors,
+  SCREENING_BATCH_CASES,
+  SCREENING_BATCHES_SUITE,
+  type ScreeningBatchCase,
+  type ScreeningBatchVector,
+  screeningBatchVectorFile,
+} from "./vectors/screening-batches.ts";
+export {
+  encodeScreeningBatch,
+  SCREENING_DECISIONS,
+  SCREENING_TAG,
+  type ScreeningBatch,
+  type ScreeningDecision,
+  screeningDigest,
+} from "./digest/screening.ts";
+export {
   APP_REGISTRATION_TAG,
   appRegistrationDigest,
   type AppRegistrationFields,

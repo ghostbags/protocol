@@ -12,7 +12,10 @@ import {ShieldMemo} from "./ShieldMemo.sol";
 abstract contract ShieldQueue is PoolBase {
     enum ShieldStatus {
         None,
-        Queued
+        Queued,
+        Approved,
+        Rejected,
+        Refunded
     }
 
     struct Shield {
@@ -37,7 +40,7 @@ abstract contract ShieldQueue is PoolBase {
     }
 
     uint256 public shieldCount;
-    mapping(uint256 shieldId => Shield) private shields;
+    mapping(uint256 shieldId => Shield) internal shields;
 
     event ShieldQueued(
         uint256 indexed shieldId,
@@ -99,8 +102,12 @@ abstract contract ShieldQueue is PoolBase {
     }
 
     function getShield(uint256 shieldId) external view returns (Shield memory) {
+        return shields[requireShield(shieldId)];
+    }
+
+    function requireShield(uint256 shieldId) internal view returns (uint256) {
         if (shieldId == 0 || shieldId > shieldCount) revert UnknownShield(shieldId);
-        return shields[shieldId];
+        return shieldId;
     }
 
     function checkMemo(bytes calldata memo) private pure {

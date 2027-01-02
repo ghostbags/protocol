@@ -221,6 +221,29 @@ ML-DSA-65 signatures of a test **Committee** over a signed result digest. Each v
 
 The TypeScript test checks each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`), and each `message` against the `result-digests` file. The Foundry test `contracts/test/CommitteeVerifier.t.sol` installs a stub that accepts the 3 inputs, and checks `CommitteeVerifier` with them. Read the file in Solidity with `contracts/test/utils/CommitteeSignatureVectors.sol`. Its `installStub(vectors)` puts an ML-DSA-65 stub that accepts these inputs at the precompile address.
 
+## Suite `screening-batches`
+
+**Screener** decisions over batches of **Shields**, signed with ML-DSA-65 by a test **Screener** key (seed `0x21` × 32). The 4 vectors approve shields 1 and 2, approve shield 1, reject shield 1, and reject shields 1 and 2, all on chain 31337 for the pool address `0x5eed0000000000000000000000000000000000b1`. [`interfaces.md`](interfaces.md) gives the digest rule.
+
+| Field               | Bytes | Value                                                                           |
+| ------------------- | ----- | ------------------------------------------------------------------------------- |
+| `name`              |       | A unique sentence                                                               |
+| `seed`              | 32    | The key generation seed. It is a public test seed. Never use it for real funds. |
+| `publicKey`         | 1952  | The public key of the **Screener**                                              |
+| `keyHash`           | 32    | `keccak256(publicKey)`, the `screenerKeyHash` of the pool settings              |
+| `chainId`           |       | The chain ID, a decimal string                                                  |
+| `pool`              | 20    | The **Pool** address                                                            |
+| `decision`          |       | `approve` or `reject`                                                           |
+| `shieldIds`         |       | The shield IDs of the batch, in order, as decimal strings                       |
+| `digest`            | 32    | The screening digest, the signed message                                        |
+| `signature`         | 3309  | A deterministic signature (FIPS 204 with an empty context)                      |
+| `screenerSignature` |       | `abi.encode(publicKey, signature)`, the `signature` argument of the **Pool**    |
+| `precompile`        | 20    | `0x786c617965720000000000000000000000000100` (ML-DSA-65)                        |
+| `input`             | 5293  | The precompile input: `publicKey ‖ signature ‖ digest`                          |
+| `output`            | 32    | The precompile result: `0x00…01`                                                |
+
+The TypeScript test checks each digest against an independent `encodePacked`, and each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`). The Foundry test `contracts/test/pool/GhostPoolScreening.t.sol` deploys a **Pool** at `pool`, installs a stub that accepts the 4 inputs, and checks `approve`, `reject` and `refund` with them, and that `screeningDigest` gives each `digest`. Read the file in Solidity with `contracts/test/utils/ScreeningBatchVectors.sol`. `contracts/config/screener/31337.json` has the same public key, for local deploys.
+
 ## Suite `empty-subtrees`
 
 The roots `e_0` to `e_20` of the empty subtrees of the note tree. [`interfaces.md`](interfaces.md) gives the rule. There is one vector for each height.

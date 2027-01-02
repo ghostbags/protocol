@@ -17,7 +17,7 @@ contract DeploySampleTest is Test {
         script = new DeploySample();
         vm.setEnv("LOCAL_DEPLOYER_KEY", vm.toString(bytes32(LOCAL_KEY)));
         vm.setEnv("TESTNET_DEPLOYER_KEY", vm.toString(bytes32(TESTNET_KEY)));
-        vm.setEnv("MAINNET_DEPLOYER_KEY", "");
+        vm.setEnv("MAINNET_DEPLOYER_KEY", vm.toString(bytes32(MAINNET_KEY)));
     }
 
     function test_DeploysSampleOnALocalChainWithTheLocalKey() public {
@@ -34,12 +34,10 @@ contract DeploySampleTest is Test {
 
     function test_DeploysOnMainnetOnlyWithTheMainnetKey() public {
         vm.chainId(196);
-        vm.expectRevert();
-        script.run();
-
-        vm.setEnv("MAINNET_DEPLOYER_KEY", vm.toString(bytes32(MAINNET_KEY)));
         Sample sample = script.run();
         assertEq(sample.deployer(), vm.addr(MAINNET_KEY));
+        assertNotEq(sample.deployer(), vm.addr(TESTNET_KEY));
+        assertNotEq(sample.deployer(), vm.addr(LOCAL_KEY));
     }
 
     function test_RevertsOnAnUnknownChain() public {

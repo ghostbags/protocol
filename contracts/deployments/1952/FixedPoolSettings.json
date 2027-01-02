@@ -1,8 +1,8 @@
 {
   "contract": "FixedPoolSettings",
   "chainId": 1952,
-  "address": "0x303d57Ef21d363B7B93a276b7417dc271d35f8a6",
-  "transactionHash": "0x6a3e3f677570f7cbdd68503fa952e2806048107ace0b3075064399d283e2b972",
-  "blockNumber": 50415166,
+  "address": "0x67479d10FA97500221E508f1eCFF17D2B8bA7FCf",
+  "transactionHash": "0x12bdfe576065c485f9a3a9c43859fd83423ef6e181eb99b39541d9feb523c2a2",
+  "blockNumber": 50417250,
   "deployer": "0xd49B620418D774b15A6b7bA86c3802682e6fBDe2"
 }

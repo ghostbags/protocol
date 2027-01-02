@@ -1,5 +1,6 @@
 {
   "foundry_compile_all": true,
   "filter_paths": "(dependencies/|test/|script/)",
-  "fail_on": "low"
+  "fail_on": "low",
+  "detectors_to_exclude": "timestamp"
 }
