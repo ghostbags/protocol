@@ -35,6 +35,7 @@ vp install
 vp check          # format, lint and type checks
 vp run -r test
 vp run -r build
+vp run @ghostbags/sdk#test:package   # pack the SDK and import the tarball in Node.js and a browser bundle
 
 cd contracts
 forge soldeer install
@@ -46,6 +47,8 @@ uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
 CI runs all of these steps on each push to `main`. On a pull request, it runs only the jobs for the files that the pull request changes: format, lint and types for any change except Solidity, the TypeScript tests for package, lockfile and workspace changes, the Foundry jobs for `contracts/`, and Slither for the contract sources (`.github/scripts/changed-areas.sh` has the rules). A change to `ci.yml` or to that script runs every job. A pre-commit hook runs `vp staged`.
 
 To deploy and verify contracts on X Layer testnet or mainnet, see [`docs/deployments.md`](docs/deployments.md). The addresses are in `contracts/deployments/<chainId>/<Contract>.json`.
+
+A maintainer publishes `@ghostbags/sdk` to npm by hand with `./sdks/ts/scripts/publish.sh`. CI never publishes. See [`docs/publishing.md`](docs/publishing.md).
 
 ### Comments
 
