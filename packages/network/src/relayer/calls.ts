@@ -1,8 +1,6 @@
 import type { ResultKind } from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
 import type { Address, Hex } from "viem";
-import { encodeFunctionData, parseAbi } from "viem";
-import { encodeCommitteeSignatures } from "../shared/committee-signatures.ts";
 import type { PendingResult } from "../shared/pending-result.ts";
 
 export type ChainCall = {
@@ -38,19 +36,3 @@ export const poolCall: ResultCall = (result) => {
     }
   }
 };
-
-export const COMMITTEE_VERIFIER_VERIFY_ABI = parseAbi([
-  "function verify(bytes32 digest, bytes signatures) view",
-]);
-
-export const committeeVerifierCall =
-  (verifier: Address): ResultCall =>
-  (result) =>
-    Result.ok({
-      to: verifier,
-      data: encodeFunctionData({
-        abi: COMMITTEE_VERIFIER_VERIFY_ABI,
-        functionName: "verify",
-        args: [result.digest, encodeCommitteeSignatures(result.signatures)],
-      }),
-    });

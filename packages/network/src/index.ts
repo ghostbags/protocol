@@ -162,14 +162,7 @@ export {
   COMMITTEE_SIGNATURES_ABI,
   encodeCommitteeSignatures,
 } from "./shared/committee-signatures.ts";
-export {
-  type ChainCall,
-  COMMITTEE_VERIFIER_VERIFY_ABI,
-  committeeVerifierCall,
-  NoPoolFunctionError,
-  poolCall,
-  type ResultCall,
-} from "./relayer/calls.ts";
+export { type ChainCall, NoPoolFunctionError, poolCall, type ResultCall } from "./relayer/calls.ts";
 export {
   createRelayer,
   type ReceiveOutcome,

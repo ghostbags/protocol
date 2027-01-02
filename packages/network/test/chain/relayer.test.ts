@@ -12,12 +12,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { encodeVerifyInput, verifyInput } from "xlayer-pqc/ml-dsa";
-import {
-  chainSender,
-  committeeVerifierCall,
-  loadRelayerConfig,
-  runRelayer,
-} from "../../src/index.ts";
+import { chainSender, loadRelayerConfig, runRelayer } from "../../src/index.ts";
 import type {
   PendingResult,
   ReceiveOutcome,
@@ -28,6 +23,7 @@ import type {
 import { committed, startCommittee, stopAll, stopped } from "../committee-nodes.ts";
 import { TEST_NODES } from "../committee-keys.ts";
 import { TEST_POOL } from "../result-fields.ts";
+import { committeeVerifierCall } from "./committee-verifier-call.ts";
 import type { Anvil } from "./anvil.ts";
 import { anvilPort, startAnvil } from "./anvil.ts";
 import {

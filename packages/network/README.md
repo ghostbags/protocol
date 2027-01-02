@@ -128,7 +128,7 @@ The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed resu
 - It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
 - Before it sends, viem estimates the gas. A result that the chain would refuse fails there, and costs no gas.
 
-Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. The **Pool** does not have these 2 functions yet, so for now `poolCall` returns `NoPoolFunctionError` for both kinds, and the relayer sends nothing. `committeeVerifierCall(address)` sends each result to `CommitteeVerifier.verify(digest, signatures)` instead, which tests use to check the signatures on a chain.
+Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. The **Pool** does not have these 2 functions yet, so for now `poolCall` returns `NoPoolFunctionError` for both kinds, and the relayer sends nothing. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
 
 ### Relayer environment
 
