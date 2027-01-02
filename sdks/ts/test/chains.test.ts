@@ -18,6 +18,7 @@ describe("chains", () => {
   });
 
   it.each([
+    ["GhostAccountFactory", xLayerTestnet.contracts.ghostAccountFactory],
     ["GhostDirectory", xLayerTestnet.contracts.ghostDirectory],
     ["GhostPass", xLayerTestnet.contracts.ghostPass],
     ["GhostPool", xLayerTestnet.contracts.ghostPool],
