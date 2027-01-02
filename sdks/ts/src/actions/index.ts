@@ -7,6 +7,13 @@ export type {
   PrepareRegisterAppReturnType,
   RegisterAppPlan,
 } from "./prepare-register-app.ts";
+export { prepareShield } from "./prepare-shield.ts";
+export type {
+  PrepareShieldErrorType,
+  PrepareShieldParameters,
+  PrepareShieldReturnType,
+  ShieldPlan,
+} from "./prepare-shield.ts";
 export { provePrivateSend } from "./prove-private-send.ts";
 export type {
   ProvePrivateSendErrorType,
@@ -19,3 +26,9 @@ export type {
   SubmitRegisterAppParameters,
   SubmitRegisterAppReturnType,
 } from "./submit-register-app.ts";
+export { submitShield } from "./submit-shield.ts";
+export type {
+  SubmitShieldErrorType,
+  SubmitShieldParameters,
+  SubmitShieldReturnType,
+} from "./submit-shield.ts";

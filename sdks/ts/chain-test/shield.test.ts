@@ -1,0 +1,292 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { hiddenOwner, openTagged } from "@orbinum/crypto";
+import {
+  concatHex,
+  createPublicClient,
+  createTestClient,
+  createWalletClient,
+  encodeAbiParameters,
+  getAddress,
+  hexToBytes,
+  http as viemHttp,
+  keccak256,
+  parseAbi,
+} from "viem";
+import type { Address, Hex } from "viem";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import {
+  prepareRegisterApp,
+  prepareShield,
+  submitRegisterApp,
+  submitShield,
+} from "../src/actions/index.ts";
+import type { RegisterAppPlan, ShieldPlan } from "../src/actions/index.ts";
+import { xLayerTestnet } from "../src/chains/index.ts";
+import type { GhostChain } from "../src/chains/index.ts";
+import {
+  createGhostClient,
+  deriveAppKey,
+  http,
+  isGhostBagsError,
+  loadCrypto,
+  openBag,
+} from "../src/index.ts";
+import type { Bag, GhostBagsError, GhostClient } from "../src/index.ts";
+
+const RPC = process.env["LOCAL_RPC"] ?? "";
+const ML_DSA_65 = "0x786c617965720000000000000000000000000100";
+const CONTRACTS_OUT = new URL("../../../contracts/out/", import.meta.url);
+const MIN_SHIELD = 100_000n;
+const MAX_SHIELD = 100_000_000n;
+const POOL_CAP = 5_000_000_000n;
+const PROTOCOL_FEE_BPS = 10;
+const APP_FEE_BPS = 30;
+
+const poolAbi = parseAbi([
+  "function getShield(uint256 shieldId) view returns ((address depositor, uint40 queuedAt, uint8 status, uint16 protocolFeeBps, uint16 appFeeBps, address token, uint64 amount, uint32 asset, uint256 appId))",
+]);
+const tokenAbi = parseAbi([
+  "function mint(address to, uint256 amount)",
+  "function balanceOf(address account) view returns (uint256)",
+]);
+
+const artifactCode = (file: string, field: "bytecode" | "deployedBytecode"): Hex => {
+  const text = readFileSync(new URL(file, CONTRACTS_OUT), "utf8");
+  const match = new RegExp(`"${field}":\\{"object":"(0x[0-9a-f]+)"`).exec(text);
+  return match?.[1] === undefined
+    ? expect.fail(`no ${field} in ${file}`)
+    : `0x${match[1].slice(2)}`;
+};
+
+const anvilChain = { ...xLayerTestnet, id: 31_337, name: "Anvil", testnet: true } as const;
+const testClient = createTestClient({ chain: anvilChain, mode: "anvil", transport: viemHttp(RPC) });
+const publicClient = createPublicClient({ chain: anvilChain, transport: viemHttp(RPC) });
+const walletClient = createWalletClient({ chain: anvilChain, transport: viemHttp(RPC) });
+
+const deploy = async (account: Address, file: string, constructorArgs: Hex): Promise<Address> => {
+  const hash = await walletClient.sendTransaction({
+    account,
+    data: concatHex([artifactCode(file, "bytecode"), constructorArgs]),
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  return getAddress(receipt.contractAddress ?? expect.fail(`${file} was not deployed`));
+};
+
+const acceptInStub = (plan: RegisterAppPlan): Promise<void> =>
+  testClient.setStorageAt({
+    address: ML_DSA_65,
+    index: keccak256(
+      encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "uint256" }],
+        [keccak256(concatHex([plan.publicKey, plan.signature, plan.digest])), 0n],
+      ),
+    ),
+    value: `0x${"1".padStart(64, "0")}`,
+  });
+
+const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> =>
+  run().then(
+    () => expect.fail("the action should reject"),
+    (error: unknown) =>
+      isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
+  );
+
+type OpenedNote = { readonly value: string; readonly asset: number; readonly blinding: string };
+
+const isOpenedNote = (value: unknown): value is OpenedNote =>
+  typeof value === "object" &&
+  value !== null &&
+  "value" in value &&
+  typeof value.value === "string" &&
+  "asset" in value &&
+  typeof value.asset === "number" &&
+  "blinding" in value &&
+  typeof value.blinding === "string";
+
+const openedNote = (bag: Bag, plan: ShieldPlan, messageNumber: number): OpenedNote | undefined => {
+  const opened = openTagged(bag.selfChannel, messageNumber, hexToBytes(plan.memo));
+  const note: unknown = opened === undefined ? undefined : JSON.parse(opened);
+  return isOpenedNote(note) ? note : undefined;
+};
+
+type Setup = {
+  readonly client: GhostClient;
+  readonly pool: Address;
+  readonly token: Address;
+  readonly holder: Address;
+  readonly bag: Bag;
+};
+
+describe("shield into the queue on a local chain", () => {
+  const state: { setup?: Setup } = {};
+
+  beforeAll(async () => {
+    expect(RPC, "set LOCAL_RPC to the URL of an anvil node").not.toBe("");
+    const require = createRequire(import.meta.url);
+    await loadCrypto({
+      wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
+    });
+    const [deployer, holder] = await walletClient.getAddresses();
+    const owner = deployer ?? expect.fail("anvil has no accounts");
+    const user = holder ?? expect.fail("anvil has only 1 account");
+    await testClient.setCode({
+      address: ML_DSA_65,
+      bytecode: artifactCode("PrecompileStub.sol/PrecompileStub.json", "deployedBytecode"),
+    });
+    const token = await deploy(owner, "TestToken.sol/TestToken.json", "0x");
+    const ghostPass = await deploy(owner, "GhostPass.sol/GhostPass.json", "0x");
+    const settings = await deploy(
+      owner,
+      "FixedPoolSettings.sol/FixedPoolSettings.json",
+      encodeAbiParameters(
+        [
+          { type: "address[]" },
+          { type: "uint64" },
+          { type: "uint64" },
+          { type: "uint64" },
+          { type: "uint16" },
+          { type: "bool" },
+        ],
+        [[token], MIN_SHIELD, MAX_SHIELD, POOL_CAP, PROTOCOL_FEE_BPS, false],
+      ),
+    );
+    const pool = await deploy(
+      owner,
+      "GhostPool.sol/GhostPool.json",
+      encodeAbiParameters(
+        [{ type: "address" }, { type: "address" }, { type: "address" }],
+        [settings, ghostPass, ghostPass],
+      ),
+    );
+    const chain: GhostChain = {
+      ...anvilChain,
+      contracts: {
+        ...anvilChain.contracts,
+        ghostPass: { address: ghostPass },
+        ghostPool: { address: pool },
+      },
+    };
+    const registering = createGhostClient({ chain, transport: http(RPC) });
+    const plan = await prepareRegisterApp(registering, {
+      appKey: deriveAppKey(new Uint8Array(32).fill(0x0a), 0),
+      account: user,
+      name: "Shield Wallet",
+      feeRecipient: user,
+      feeBps: APP_FEE_BPS,
+    });
+    await acceptInStub(plan);
+    const { appId } = await submitRegisterApp(registering, plan);
+    const minted = await walletClient.writeContract({
+      account: owner,
+      address: token,
+      abi: tokenAbi,
+      functionName: "mint",
+      args: [user, 1_000_000_000n],
+    });
+    await publicClient.waitForTransactionReceipt({ hash: minted });
+    state.setup = {
+      client: createGhostClient({ chain, appId, transport: http(RPC) }),
+      pool,
+      token,
+      holder: user,
+      bag: openBag(new Uint8Array(32).fill(0x05)),
+    };
+  });
+
+  const setup = (): Setup => state.setup ?? expect.fail("no setup");
+
+  it("prepares a shield of 0.1 with the Protocol fee and the App fee of that moment", async () => {
+    const { client, pool, token, bag } = setup();
+
+    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD });
+
+    expect(plan).toMatchObject({
+      pool,
+      token,
+      amount: MIN_SHIELD,
+      asset: 1,
+      appId: 1,
+      protocolFeeBps: PROTOCOL_FEE_BPS,
+      appFeeBps: APP_FEE_BPS,
+      maxAppFeeBps: APP_FEE_BPS,
+      protocolFee: 100n,
+      appFee: 300n,
+      netAmount: 99_600n,
+    });
+    expect(hexToBytes(plan.memo)).toHaveLength(101);
+    const note = openedNote(bag, plan, 1);
+    expect(note).toMatchObject({ value: "99600", asset: 1 });
+    expect(plan.hiddenOwner).toBe(`0x${hiddenOwner(bag.owner, note?.blinding ?? "")}`);
+  });
+
+  it("submits the plan with the wallet, and the Shield waits in the queue", async () => {
+    const { client, pool, token, holder, bag } = setup();
+    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD, account: holder });
+
+    const shielded = await submitShield(client, plan);
+
+    expect(shielded.shieldId).toBe(1n);
+    expect(shielded.transactionHash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
+    await expect(
+      publicClient.readContract({
+        address: token,
+        abi: tokenAbi,
+        functionName: "balanceOf",
+        args: [pool],
+      }),
+    ).resolves.toBe(MIN_SHIELD);
+    await expect(
+      publicClient.readContract({
+        address: pool,
+        abi: poolAbi,
+        functionName: "getShield",
+        args: [1n],
+      }),
+    ).resolves.toMatchObject({
+      depositor: holder,
+      status: 1,
+      token,
+      amount: MIN_SHIELD,
+      asset: 1,
+      appId: 1n,
+      protocolFeeBps: PROTOCOL_FEE_BPS,
+      appFeeBps: APP_FEE_BPS,
+    });
+  });
+
+  it("gives the next Shield of the same Bag the next message number of its self channel", async () => {
+    const { client, token, holder, bag } = setup();
+
+    const plan = await prepareShield(client, { bag, token, amount: MAX_SHIELD, account: holder });
+    const shielded = await submitShield(client, plan);
+
+    expect(shielded.shieldId).toBe(2n);
+    expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(openedNote(bag, plan, 1)).toBeUndefined();
+    expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
+  });
+
+  it("refuses an amount below the minimum before any transaction", async () => {
+    const { client, token, holder, bag } = setup();
+    const sent = await publicClient.getTransactionCount({ address: holder });
+
+    const error = await rejectionOf(() =>
+      prepareShield(client, { bag, token, amount: MIN_SHIELD - 1n }),
+    );
+
+    expect(error).toMatchObject({ _tag: "ShieldRejectedError", reason: "ShieldTooSmall" });
+    await expect(publicClient.getTransactionCount({ address: holder })).resolves.toBe(sent);
+  });
+
+  it("refuses a token that the Pool does not list", async () => {
+    const { client, pool, bag } = setup();
+
+    const error = await rejectionOf(() =>
+      prepareShield(client, { bag, token: pool, amount: MIN_SHIELD }),
+    );
+
+    expect(error).toMatchObject({ _tag: "ShieldRejectedError", reason: "TokenNotApproved" });
+  });
+});

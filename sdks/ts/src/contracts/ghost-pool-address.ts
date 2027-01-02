@@ -1,11 +1,11 @@
 import { Result } from "better-result";
-import type { Address } from "../chains/types.ts";
+import type { Address, ChainContract } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 
-export const ghostPoolAddress = (
+export const ghostPoolContract = (
   client: GhostClientData,
-): Result<Address, ContractNotDeployedError> => {
+): Result<ChainContract, ContractNotDeployedError> => {
   const contract = client.chain.contracts["ghostPool"];
   return contract === undefined
     ? Result.err(
@@ -15,5 +15,10 @@ export const ghostPoolAddress = (
           message: `GhostPool is not deployed on chain ${client.chain.id}. Use a chain from @ghostbags/sdk/chains that lists it.`,
         }),
       )
-    : Result.ok(contract.address);
+    : Result.ok(contract);
 };
+
+export const ghostPoolAddress = (
+  client: GhostClientData,
+): Result<Address, ContractNotDeployedError> =>
+  ghostPoolContract(client).map((contract) => contract.address);

@@ -18,8 +18,12 @@ import { InvalidEncryptedBagSeedError } from "./invalid-encrypted-bag-seed-error
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
+import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
+import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
+import { ShieldFailedError } from "./shield-failed-error.ts";
+import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
@@ -46,8 +50,12 @@ export const GHOST_BAGS_ERRORS = {
   InvalidMnemonicError,
   InvalidPasswordError,
   InvalidPrivateSendError,
+  InvalidShieldAmountError,
+  NoWalletAccountError,
   ProverWorkerError,
   RpcRequestError,
+  ShieldFailedError,
+  ShieldRejectedError,
   TransferProveError,
   ValueNotConservedError,
   WalletRejectedError,
