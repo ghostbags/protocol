@@ -196,6 +196,27 @@ In code:
 - TypeScript (`@ghostbags/crypto`): `ghostAddressOf(keyBundle)`, `parseGhostAddress(address)`, `toOrbinumAddress(ghostAddress)`, `fromOrbinumAddress(orbinumAddress)`, `parseKeyBundle(keyBundle)`, `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleAddressHash(keyBundle)` and `keyBundleCommitment(keyBundle)`. `openBag(seed)` gives the **Bag** with its `ghostAddress` and `keyBundle`.
 - Solidity (`contracts/src/lib/BundleCommitment.sol`): `BundleCommitment.commitment(keyBundle)`.
 
+### GhostDirectory
+
+A **Bag** publishes its **Key bundle** with `GhostDirectory.registerBundle(keyBundle)`. Anyone can send it, and it costs about 77,000 gas.
+
+| Item                                                                     | Value                                                                             |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `registerBundle(bytes keyBundle) returns (bytes32)`                      | Checks the bundle, stores its `commitment` with the current block, and returns it |
+| `registeredBlock(bytes32 commitment) view returns (uint256)`             | The block in which the bundle was registered, or 0 if it is not registered        |
+| `event BundleRegistered(bytes32 indexed commitment, bytes keyBundle)`    | The full 1265-byte bundle, so an indexer can serve it                             |
+| `error BundleAlreadyRegistered(bytes32 commitment, uint256 blockNumber)` | The bundle is already registered                                                  |
+
+`registerBundle` reverts with `InvalidKeyBundleLength(length)` or `UnsupportedKeyBundleVersion(version)` (from `BundleCommitment.commitment`) before it stores anything.
+
+The directory stores each `commitment` one time. The **Ghost address** is a hash of the bundle, so one address has one bundle, and a second registration of the same address reverts. The contract cannot compute the SHA3-256 `addressHash`, so it does not take an address as input. For this reason, nobody can register another bundle under an address and block its owner: a different bundle has a different address.
+
+A sender gets a bundle in 3 steps (`getBundle` in the SDK does all of them):
+
+1. Ask an **Indexer** for `GET /bundle/{ghostAddress}` (see "Indexer routes").
+2. Check the bundle against the address (`checkKeyBundle`). A bad **Indexer** cannot give a bundle for an address that it does not match.
+3. Check that `registeredBlock(keccak256(keyBundle))` is not 0. This shows that the bundle is on the chain.
+
 ## Shield
 
 A user shields tokens with `GhostPool.shield(token, amount, hiddenOwner, appId, maxAppFeeBps, memo)`. The **Pool** takes `amount` base units of `token` from the sender with `transferFrom` (the sender approves the **Pool** first), records the **Protocol fee** and **App fee** rates of that moment, and puts the **Shield** in the **Shield queue**. It returns the new shield ID. The first shield ID is 1.
@@ -304,6 +325,7 @@ All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           |                                                                                                 |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
+| Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                  | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`        |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 
@@ -312,6 +334,20 @@ In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` i
 A bad **Ghost address** gives an `InvalidGhostAddressError`. Its `reason` is `format` (not bech32m text), `checksum`, `prefix`, `length` (the payload is not 33 bytes) or `version`, and `prefix` is the expected prefix. A bad **Key bundle** gives an `InvalidKeyBundleError` with a `reason` of `hex`, `length`, `version` or `owner`. A bundle that is valid but has another hash gives a `KeyBundleMismatchError`. In Solidity, `BundleCommitment.commitment` reverts with `InvalidKeyBundleLength(length)` or `UnsupportedKeyBundleVersion(version)`.
 
 The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.
+
+## Indexer routes
+
+The **Indexer** reads the chain and serves these routes over HTTP. The bodies are JSON. Block numbers are decimal strings.
+
+| Route                        | Response                                                                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580" }`. `directoryBlock` is the last block of `GhostDirectory` logs that the indexer read, or `null`                |
+| `GET /bundle/{ghostAddress}` | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered` |
+
+- `ghostAddress` in the path can be all lower case or all upper case. The answer has the lower-case address.
+- A bad address gives status 400 with the code `InvalidGhostAddress` and a `reason` (as in `InvalidGhostAddressError`). An address with no bundle gives status 404 with the code `BundleNotFound`.
+- The indexer serves only a bundle that matches its address. It skips a registered bundle that has no valid address (for example an `owner` that is not canonical).
+- Do not trust the answer: check it as "GhostDirectory" above says.
 
 ## Verifier node routes
 

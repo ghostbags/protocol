@@ -137,6 +137,49 @@ const { appId, transactionHash } = await submitRegisterApp(client, plan);
 | `WalletRejectedError`          | The wallet rejected the transaction                                                                        |
 | `RpcRequestError`              | The chain RPC failed                                                                                       |
 
+## Key bundle
+
+A sender needs the **Key bundle** of a **Bag** to pay it. The **Bag** publishes its bundle one time in `GhostDirectory`, and a sender gets it from an **Indexer** and checks it.
+
+```ts
+import { createGhostClient, custom, http, loadCrypto, openBag } from "@ghostbags/sdk";
+import { getBundle, prepareRegisterBundle, submitRegisterBundle } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+await loadCrypto();
+const receiver = createGhostClient({ chain: xLayerTestnet, transport: custom(window.okxwallet) });
+const plan = await prepareRegisterBundle(receiver, { bag: openBag(bagSeed) });
+const { transactionHash } = await submitRegisterBundle(receiver, plan);
+
+const sender = createGhostClient({
+  chain: xLayerTestnet,
+  transport: http("https://testrpc.xlayer.tech"),
+  indexer: http(indexerUrl),
+});
+const bundle = await getBundle(sender, { ghostAddress: "gb1…" });
+```
+
+- `prepareRegisterBundle` checks the bundle of the **Bag** against its **Ghost address** and reads `GhostDirectory`. It sends no transaction. `submitRegisterBundle` sends the plan from `account`, or from the first account of the wallet, and returns when the bundle is in a block. Any account can register the bundle: the account gets no rights over the **Bag**.
+- `getBundle` asks `client.indexer` for the bundle. Then it checks that the bundle matches the **Ghost address** and that `GhostDirectory` has it. It returns the bundle only when both checks pass, so a bad **Indexer** cannot redirect a payment. It returns `ghostAddress`, `keyBundle`, `owner`, `xWingPublicKey`, `commitment` and the `blockNumber` of the registration from the chain.
+- `getBundle` needs no `loadCrypto`. With `fallback([...])`, it tries the next **Indexer** when one does not answer or answers with a server error.
+
+| Error                             | When                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `InvalidGhostAddressError`        | The address is not a valid `gb1` address. Fields: `reason`, `prefix`                                                     |
+| `KeyBundleMismatchError`          | The **Indexer** gave a bundle that does not match the address. Do not pay. Field: `ghostAddress`                         |
+| `InvalidKeyBundleError`           | The **Indexer** gave a bundle that is not a valid bundle. Field: `reason`                                                |
+| `BundleNotRegisteredError`        | The bundle matches the address, but `GhostDirectory` does not have it. Fields: `ghostAddress`, `commitment`              |
+| `BundleNotFoundError`             | The **Indexer** has no bundle for the address. The **Bag** did not register it yet. Field: `ghostAddress`                |
+| `IndexerUnavailableError`         | No **Indexer** gave a usable answer                                                                                      |
+| `ServiceNotConfiguredError`       | The client has no `indexer`. Field: `service`                                                                            |
+| `BundleAlreadyRegisteredError`    | `prepareRegisterBundle`: the bundle is already in `GhostDirectory`. Fields: `ghostAddress`, `blockNumber`                |
+| `BundleRegistrationRejectedError` | `GhostDirectory` refuses the bundle, and no transaction was sent. Field: `reason`, for example `BundleAlreadyRegistered` |
+| `BundleRegistrationFailedError`   | The transaction reverted, or it has no `BundleRegistered` event. Field: `transactionHash`                                |
+| `ContractNotDeployedError`        | The chain has no `GhostDirectory`. Fields: `contract`, `chainId`                                                         |
+| `NoWalletAccountError`            | The plan has no `account`, and the wallet has no account                                                                 |
+| `WalletRejectedError`             | The wallet rejected the transaction                                                                                      |
+| `RpcRequestError`                 | The chain RPC failed                                                                                                     |
+
 ## Shield
 
 A **Shield** moves tokens from the wallet into a new **Note** of the **Bag**. It waits in the **Shield queue** for the **Screener**. Amounts are `bigint` values in base units: the tokens have 6 decimals, so 0.1 is `100_000n`.

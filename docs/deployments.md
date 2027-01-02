@@ -81,6 +81,16 @@ contracts/deploy.sh testnet DeployGhostPool
 
 Mint test tokens with the deployer key, for example `cast send <TestToken> "mint(address,uint256)" <account> 10000000`.
 
+## GhostDirectory
+
+`DeployGhostDirectory` deploys `GhostDirectory`. It has no constructor arguments, no owner and no settings.
+
+```sh
+contracts/deploy.sh testnet DeployGhostDirectory
+```
+
+An **Indexer** reads the logs of the directory from the block in its deployments file (`INDEXER_DIRECTORY_FROM_BLOCK`).
+
 ## Deployments files
 
 An example of the layout (the real files are in `contracts/deployments/`):
@@ -89,6 +99,7 @@ An example of the layout (the real files are in `contracts/deployments/`):
 contracts/deployments/
   1952/
     Sample.json
+    GhostDirectory.json
     GhostPass.json
     GhostPool.json
 ```
