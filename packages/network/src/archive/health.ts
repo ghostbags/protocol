@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { HealthStatus } from "../shared/health.ts";
+import { healthRoute } from "../shared/health.ts";
 import type { ProofStore } from "./store.ts";
 
 export type ArchiveCopyHealth = {
@@ -9,7 +10,7 @@ export type ArchiveCopyHealth = {
 
 export type ArchiveHealth = {
   readonly service: "archive";
-  readonly status: "ok";
+  readonly status: HealthStatus;
   readonly copies: ReadonlyArray<ArchiveCopyHealth>;
 };
 
@@ -33,4 +34,4 @@ export const archiveHealth = (deps: ArchiveHealthDeps): ArchiveHealth => ({
 });
 
 export const archiveHealthRoutes = (deps: ArchiveHealthDeps) =>
-  new Hono().get("/health", (c) => c.json(archiveHealth(deps)));
+  healthRoute(() => archiveHealth(deps));

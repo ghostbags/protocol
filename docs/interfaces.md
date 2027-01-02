@@ -695,7 +695,7 @@ The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.ve
 
 ## Health routes
 
-Each service (**Verifier node**, **Screener**, **Relayer**, **Indexer**) serves `GET /health` for the public.
+Each service (**Verifier node**, **Screener**, **Relayer**, **Indexer**, **Proof archive**) serves `GET /health` for the public.
 
 - The body is JSON with at least `service` (the name of the service) and `status`: `ok`, or `degraded` when the service runs but cannot do its work. The sections below list the other fields of each service.
 - The status code is 200 while the service answers, also when `status` is `degraded`. A service that does not answer is down.
@@ -1059,7 +1059,7 @@ The monitor reads the health route of each service (see "Health routes" above) a
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /status` | The state of each service. See "Status" below                                                                                                                                              |
 | `GET /`       | The same state as plain text (`text/plain`): one line for the network, then one line for each service                                                                                      |
-| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 6, "pendingAlerts": 0 }`. `pendingAlerts` is the number of alerts that wait for the webhook. `status` is `degraded` while alerts wait |
+| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 7, "pendingAlerts": 0 }`. `pendingAlerts` is the number of alerts that wait for the webhook. `status` is `degraded` while alerts wait |
 
 ### Status
 

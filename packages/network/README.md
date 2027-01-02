@@ -388,7 +388,7 @@ The webhook URL can hold a token. The monitor never writes it in a log or an err
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /status` | The state of each service, with its last health body, its address and its balance. `status` is `degraded` when a service is not `ok` or has a low balance |
 | `GET /`       | The same state as plain text, one line for each service                                                                                                   |
-| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 6, "pendingAlerts": 0 }`. `status` is `degraded` while alerts wait for the webhook                   |
+| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 7, "pendingAlerts": 0 }`. `status` is `degraded` while alerts wait for the webhook                   |
 
 The routes are public and read only. `startMonitor(env)` reads the config, starts the HTTP server and then the checks. It returns a `Result` with the port, `views()`, `pendingAlerts()` and a `close` function, or the error that stopped the start.
 

@@ -1,18 +1,22 @@
+import { join } from "node:path";
 import { hexToBytes } from "viem";
 import { describe, expect, it } from "vite-plus/test";
 import {
   buildNoResults,
+  createArchiveApp,
   createIndexerApp,
   createPendingFeed,
   createScreenerApp,
   createServiceApp,
   createVerifierApp,
+  directoryStore,
   EMPTY_BUNDLE_INDEX,
   memoryNonceStore,
   nodeKeyFromSeed,
   openResultSigner,
   relayerHealthRoutes,
 } from "../src/index.ts";
+import { TEST_COMMITTEE } from "./archive-uploads.ts";
 import { TEST_NODES } from "./committee-keys.ts";
 import { fakeScreeningPool } from "./fake-screening-pool.ts";
 
@@ -43,7 +47,14 @@ const verifierApp = async () => {
   });
 };
 
+const COPIES = join(import.meta.dirname, "..", ".vitest", "health-archive");
+
 const apps = {
+  archive: createArchiveApp({
+    committee: TEST_COMMITTEE,
+    maxProofBytes: 8192,
+    copies: [directoryStore(join(COPIES, "1")), directoryStore(join(COPIES, "2"))],
+  }),
   indexer: createIndexerApp({
     bundles: () => EMPTY_BUNDLE_INDEX,
     directoryBlock: () => undefined,
