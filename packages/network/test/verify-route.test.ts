@@ -199,6 +199,24 @@ describe("the rate limit of POST /verify", () => {
     expect(other.status).toBe(400);
   }, 30_000);
 
+  it("counts forward headers with a bad signature against the address that sends them", async () => {
+    const committee = await startVerifyCommittee(fakeTransactChain(sends), {
+      CLIENT_IP_HEADER: "x-client-ip",
+      VERIFIER_RATE_LIMIT: "2",
+    });
+    const forged = {
+      "x-client-ip": "198.51.100.9",
+      "x-ghostbags-forwarded-by": "2",
+      "x-ghostbags-forward-signature": `0x${"ab".repeat(3309)}`,
+    };
+    const replies = [
+      await postVerify(committee.urls[0], send(0), forged),
+      await postRaw(committee.urls[0], "{}", forged),
+      await postVerify(committee.urls[0], send(0), forged),
+    ];
+    expect(replies.map((reply) => reply.status)).toEqual([403, 400, 429]);
+  }, 30_000);
+
   it("does not count proofs that node 2 forwards against the address of node 2", async () => {
     const committee = await startVerifyCommittee(fakeTransactChain(sends), {
       CLIENT_IP_HEADER: "x-client-ip",

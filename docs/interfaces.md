@@ -850,7 +850,7 @@ A refusal has the body `{ "error": "<code>", "message": "<text>" }`:
 
 ### Forwarded proofs (node to node)
 
-Node 2 or node 3 sends `POST /verify` to the **Leader** with the same body and 2 headers: `x-ghostbags-forwarded-by` (its node ID) and `x-ghostbags-forward-signature`, its ML-DSA-65 signature over `keccak256("GhostBags.v1.forward" ‖ proofHash)`, where the tag is 20 ASCII bytes. The **Leader** checks the signature with the committee public key of that node. It does not count a forwarded proof against the IP of the node, because the node counted it against the IP of the client.
+Node 2 or node 3 sends `POST /verify` to the **Leader** with the same body and 2 headers: `x-ghostbags-forwarded-by` (its node ID) and `x-ghostbags-forward-signature`, its ML-DSA-65 signature over `keccak256("GhostBags.v1.forward" ‖ proofHash)`, where the tag is 20 ASCII bytes. The **Leader** checks the signature with the committee public key of that node. It does not count a forwarded proof against the IP of the node, because the node counted it against the IP of the client. A request with forward headers that is refused before its signature is valid (bad JSON, a bad form or a bad signature) counts against the IP that sent it, and an IP over its limit gets `RateLimited` first.
 
 ### Co-sign route (node to node)
 

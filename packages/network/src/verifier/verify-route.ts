@@ -318,28 +318,35 @@ const handleVerify = async (
   readBody: ReadBody,
 ): Promise<Reply> => {
   const forwarded = hasForwardHeader(c.req);
-  if (!forwarded) {
-    const decision = deps.limiter.take(clientIp(deps.clientIp, c) ?? "unknown");
-    if (!decision.allowed) {
-      return rateLimited(decision.retryAfterMs);
-    }
+  const client = clientIp(deps.clientIp, c) ?? "unknown";
+  const decision = forwarded ? deps.limiter.check(client) : deps.limiter.take(client);
+  if (!decision.allowed) {
+    return rateLimited(decision.retryAfterMs);
   }
   const transact = deps.transact;
   if (transact === undefined) {
     return NOT_CONFIGURED;
   }
+  const countForward = (): void => {
+    if (forwarded) {
+      deps.limiter.take(client);
+    }
+  };
   const body = await readBody();
   if (body.isErr()) {
+    countForward();
     return body.error;
   }
   const request = decodeVerifyRequest(body.value);
   if (request.isErr()) {
+    countForward();
     return refused(checkRefusal(request.error));
   }
   const proofHash = proofHashOf(request.value);
   if (forwarded) {
     const authentic = checkForward(deps, readForward(c.req), proofHash);
     if (authentic.isErr()) {
+      countForward();
       return refused(authentic.error);
     }
     if (deps.nodeId !== deps.leaderId) {
