@@ -353,7 +353,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidShieldAmountError":
     case "InvalidUnshieldError":
     case "KeyBundleMismatchError":
-    case "MergeNeededError":
+    case "MergedNoteNotFoundError":
     case "NoWalletAccountError":
     case "NoteNotInTreeError":
     case "NoteTooSmallError":

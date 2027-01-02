@@ -24,6 +24,7 @@ import {
   isGhostBagsError,
   loadCrypto,
 } from "../src/index.ts";
+import type { ReadySendPlan, SendPlan } from "../src/actions/index.ts";
 import type { Bag, Fetch, GhostBagsError, GhostClient } from "../src/index.ts";
 
 export const POOL = getAddress("0x00000000000000000000000000000000000000b0");
@@ -443,3 +444,6 @@ export const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBags
     (error: unknown) =>
       isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
   );
+
+export const readySend = (plan: SendPlan): ReadySendPlan =>
+  plan.status === "ready" ? plan : expect.fail("the send plan has merges first");

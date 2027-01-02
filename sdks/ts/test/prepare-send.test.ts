@@ -9,7 +9,7 @@ import { noteCommitment } from "@orbinum/crypto";
 import { hexToBytes } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { prepareSend, scanBag } from "../src/actions/index.ts";
-import type { SendPlan } from "../src/actions/index.ts";
+import type { ReadySendPlan, SendPlan } from "../src/actions/index.ts";
 import { bagBalance, openBag } from "../src/index.ts";
 import type { Bag, BagState } from "../src/index.ts";
 import {
@@ -18,6 +18,7 @@ import {
   networkFeeNode,
   NETWORK_FEE,
   OTHER_TOKEN,
+  readySend,
   rejectionOf,
   shieldLeaf,
   testClient,
@@ -39,7 +40,7 @@ const poolWith = (values: ReadonlyArray<bigint>): FakePool =>
 
 const scanned = (pool: FakePool): Promise<BagState> => scanBag(testClient(pool), { bag: sender });
 
-const selfSend = async (pool: FakePool, amount: bigint) =>
+const selfSend = async (pool: FakePool, amount: bigint): Promise<SendPlan> =>
   prepareSend(testClient(pool), {
     bag: sender,
     state: await scanned(pool),
@@ -48,7 +49,10 @@ const selfSend = async (pool: FakePool, amount: bigint) =>
     amount,
   });
 
-const land = (pool: FakePool, plan: SendPlan): void => {
+const readySelfSend = async (pool: FakePool, amount: bigint): Promise<ReadySendPlan> =>
+  readySend(await selfSend(pool, amount));
+
+const land = (pool: FakePool, plan: ReadySendPlan): void => {
   pool.commit(
     plan.outputs.map((output, at) => ({
       commitment: noteCommitment(
@@ -63,22 +67,30 @@ const land = (pool: FakePool, plan: SendPlan): void => {
   );
 };
 
-const payReceiver = async (pool: FakePool, state: BagState, amount: bigint): Promise<SendPlan> =>
-  prepareSend(testClient(pool, { bundles: [receiver] }), {
-    bag: sender,
-    state,
-    to: receiver.ghostAddress,
-    token: TOKEN,
-    amount,
-  });
+const payReceiver = async (
+  pool: FakePool,
+  state: BagState,
+  amount: bigint,
+): Promise<ReadySendPlan> =>
+  readySend(
+    await prepareSend(testClient(pool, { bundles: [receiver] }), {
+      bag: sender,
+      state,
+      to: receiver.ghostAddress,
+      token: TOKEN,
+      amount,
+    }),
+  );
 
 describe("prepareSend", () => {
   it("spends the smallest note that holds the amount and the Network fee of the nodes", async () => {
     const pool = poolWith([50_000n, 20_000n, 90_000n]);
 
-    const plan = await selfSend(pool, 18_000n);
+    const plan = await readySelfSend(pool, 18_000n);
 
-    expect(plan.fees).toStrictEqual({ network: NETWORK_FEE });
+    expect(plan.status).toBe("ready");
+    expect(plan.fees).toStrictEqual({ network: NETWORK_FEE, merges: 0n });
+    expect(plan.merges).toStrictEqual([]);
     expect(plan.total).toBe(20_000n);
     expect(plan.inputs.map((input) => [input.note.leafIndex, input.note.value])).toStrictEqual([
       [1, 20_000n],
@@ -90,7 +102,7 @@ describe("prepareSend", () => {
   it("gives the Merkle path of each spent note in the note tree of the Pool", async () => {
     const pool = poolWith([50_000n, 20_000n]);
 
-    const plan = await selfSend(pool, 30_000n);
+    const plan = await readySelfSend(pool, 30_000n);
 
     const root = noteTreeRoot(noteTree(pool.leaves().map((leaf) => leaf.commitment)).unwrap());
     expect(plan.root).toBe(`0x${root.unwrap()}`);
@@ -101,7 +113,7 @@ describe("prepareSend", () => {
   it("spends 2 notes when no single note is large enough", async () => {
     const pool = poolWith([10_000n, 30_000n, 25_000n, 40_000n]);
 
-    const plan = await selfSend(pool, 50_000n);
+    const plan = await readySelfSend(pool, 50_000n);
 
     expect(plan.inputs.map((input) => input.note.value)).toStrictEqual([25_000n, 30_000n]);
     expect(plan.change).toBe(3000n);
@@ -205,16 +217,41 @@ describe("prepareSend", () => {
     expect(error).toMatchObject({ _tag: "InsufficientBalanceError", available: 0n });
   });
 
-  it("rejects with a MergeNeededError when the balance is enough but 2 notes are not", async () => {
+  it("plans a merge first and shows its fee when the balance is enough but 2 notes are not", async () => {
     const pool = poolWith([10_000n, 20_000n, 15_000n]);
 
-    const error = await rejectionOf(() => selfSend(pool, 40_000n));
+    const plan = await selfSend(pool, 40_000n);
+
+    expect(plan.status).toBe("merge-first");
+    expect(plan.merges.map((merge) => [merge.inputs, merge.value, merge.fee])).toMatchObject([
+      [
+        [
+          { source: "note", note: { value: 20_000n } },
+          { source: "note", note: { value: 15_000n } },
+        ],
+        33_000n,
+        NETWORK_FEE,
+      ],
+    ]);
+    expect(plan.fees).toStrictEqual({ network: NETWORK_FEE, merges: NETWORK_FEE });
+    expect(plan.total).toBe(44_000n);
+    expect(plan.change).toBe(1000n);
+    expect(plan.outputs.map((output) => output.value)).toStrictEqual([40_000n, 1000n]);
+    expect(plan.status === "merge-first" ? plan.spends : []).toMatchObject([
+      { source: "merge", merge: 0 },
+      { source: "note", note: { value: 10_000n } },
+    ]);
+  });
+
+  it("rejects with an InsufficientBalanceError with the merge fees when the merges leave too little", async () => {
+    const pool = poolWith([10_000n, 20_000n, 15_000n]);
+
+    const error = await rejectionOf(() => selfSend(pool, 42_000n));
 
     expect(error).toMatchObject({
-      _tag: "MergeNeededError",
-      required: 42_000n,
+      _tag: "InsufficientBalanceError",
+      required: 46_000n,
       available: 45_000n,
-      largestSend: 33_000n,
     });
   });
 

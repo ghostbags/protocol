@@ -94,7 +94,7 @@ export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.t
 export { InvalidUnshieldError } from "./errors/invalid-unshield-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
-export { MergeNeededError } from "./errors/merge-needed-error.ts";
+export { MergedNoteNotFoundError } from "./errors/merged-note-not-found-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { NoteNotInTreeError } from "./errors/note-not-in-tree-error.ts";
 export { NoteTooSmallError } from "./errors/note-too-small-error.ts";

@@ -1,5 +1,4 @@
 import { panic } from "better-result";
-import { selectNotes } from "../send/select-notes.ts";
 import type { BagNote } from "./bag-state.ts";
 
 export type MergeAction = "send" | "unshield";
@@ -39,15 +38,32 @@ const largestFirst = (a: BagNote, b: BagNote): number =>
 
 const fromNote = (note: BagNote): MergeInput => ({ source: "note", note });
 
+const smallestFirst = (a: BagNote, b: BagNote): number => largestFirst(b, a);
+
+const bySum = (a: ReadonlyArray<BagNote>, b: ReadonlyArray<BagNote>): number =>
+  sumOf(a) === sumOf(b) ? 0 : sumOf(a) < sumOf(b) ? -1 : 1;
+
+const smallestPair = (
+  notes: ReadonlyArray<BagNote>,
+  required: bigint,
+): ReadonlyArray<BagNote> | undefined =>
+  notes
+    .flatMap((first, at) => notes.slice(at + 1).map((second) => [first, second]))
+    .filter((pair) => sumOf(pair) >= required)
+    .toSorted(bySum)
+    .at(0);
+
 const direct = (
   notes: ReadonlyArray<BagNote>,
   parameters: PlanMergesParameters,
+  required: bigint,
 ): ReadonlyArray<BagNote> | undefined => {
-  const selection = selectNotes(notes, parameters.amount, parameters.fee);
-  if (selection.status !== "selected") {
-    return undefined;
+  const sorted = notes.toSorted(smallestFirst);
+  const single = sorted.find((note) => note.value >= required);
+  if (single !== undefined) {
+    return [single];
   }
-  return selection.notes.length <= INPUTS[parameters.action] ? selection.notes : undefined;
+  return parameters.action === "send" ? smallestPair(sorted, required) : undefined;
 };
 
 const noteInput = (notes: ReadonlyArray<BagNote>, index: number): MergeInput => {
@@ -88,7 +104,7 @@ export const planMerges = (
 ): MergePlan => {
   const required = parameters.amount + parameters.fee;
   const spendable = notes.filter((note) => !note.spent && note.value > 0n);
-  const chosen = direct(spendable, parameters);
+  const chosen = direct(spendable, parameters, required);
   if (chosen !== undefined) {
     return { status: "planned", merges: [], inputs: chosen.map(fromNote), value: sumOf(chosen) };
   }

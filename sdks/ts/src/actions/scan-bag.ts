@@ -165,7 +165,7 @@ const scanNewNotes = async (
     });
   });
 
-const scan = async (
+export const scanBagResult = async (
   client: GhostClientData,
   parameters: ScanBagParameters,
 ): Promise<Result<ScanBagReturnType, ScanBagErrorType>> =>
@@ -183,4 +183,4 @@ const scan = async (
 export const scanBag: (
   client: GhostClientData,
   parameters: ScanBagParameters,
-) => Promise<ScanBagReturnType> = throwOnError(scan);
+) => Promise<ScanBagReturnType> = throwOnError(scanBagResult);
