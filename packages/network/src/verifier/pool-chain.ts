@@ -380,7 +380,7 @@ export const poolReads = (rpcUrl: string, pool: Address): PoolReads => {
     state: () =>
       Result.tryPromise({
         try: async () => {
-          const blockNumber = await client.getBlockNumber();
+          const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
           const [nonce, root] = await Promise.all([
             client.readContract({
               address: pool,
