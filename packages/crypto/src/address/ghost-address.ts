@@ -17,7 +17,7 @@ export const ADDRESS_HASH_LABEL = "orbinum/v1/address";
 const ADDRESS_HASH_LENGTH = 32;
 const BECH32_MAX_LENGTH = 90;
 const BECH32_TEXT = /^[a-z0-9]+1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{6,}$/;
-const DIGEST_FIELD_MODULUS = 2_013_265_921;
+const DIGEST_FIELD_MODULUS = 2_130_706_433;
 const DIGEST_WORD_BYTES = 4;
 
 export type KeyBundle = {
