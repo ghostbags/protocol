@@ -21,6 +21,7 @@ Read the SDK rules in the repository README first. This file tells you where the
 | `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                                              |
 | `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                                    |
 | `src/errors/registry.ts`       | Every Ghost Bags error class. `isGhostBagsError` accepts only the classes in this list                        |
+| `src/scan/`                    | The pure core of `scanBag`: it opens the memos of a page of notes and adds them to the Bag state              |
 | `src/services/`                | Requests to the Ghost Bags network services, with `fallback` to the next URL                                  |
 | `src/shell/`                   | Code that reads the clock, randomness or globals, and `loadCrypto`. `throw-on-error.ts` is the only `throw`   |
 | `test/`                        | Tests of the source (`vp run test`)                                                                           |

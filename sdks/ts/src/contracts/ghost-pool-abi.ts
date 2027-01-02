@@ -175,4 +175,25 @@ export const ghostPoolAbi = [
       { name: "status", type: "uint8" },
     ],
   },
+  {
+    type: "function",
+    name: "isRecentRoot",
+    stateMutability: "view",
+    inputs: [{ name: "root", type: "bytes" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "nullifierSpent",
+    stateMutability: "view",
+    inputs: [{ name: "nullifier", type: "bytes" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "settings",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
 ] as const;

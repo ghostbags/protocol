@@ -309,6 +309,48 @@ const { amount, transactionHash } = await submitRefund(client, plan);
 | `WalletRejectedError`      | The wallet rejected the transaction                                                                                        |
 | `RpcRequestError`          | The chain RPC failed                                                                                                       |
 
+## Bag balance
+
+`scanBag` finds the **Notes** of a **Bag**, and `bagBalance` gives the **Bag balance** of one token. The **Bag balance** is the sum of the unspent **Notes** of the token.
+
+```ts
+import { bagBalance, createGhostClient, http, loadCrypto, openBag } from "@ghostbags/sdk";
+import { scanBag } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+await loadCrypto();
+const bag = openBag(bagSeed);
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  transport: http("https://testrpc.xlayer.tech"),
+  indexer: http(indexerUrl),
+});
+
+let state = await scanBag(client, { bag });
+showBalance(bagBalance(state, token));
+
+state = await scanBag(client, { bag, state });
+```
+
+- The SDK keeps no state. `scanBag` returns a new **Bag** state, and you keep it (for example in storage) and give it to the next `scanBag`. The next scan reads only the notes that came after it. With no state, `scanBag` reads every note of the **Pool**, so a **Bag** restored from the 24 words finds the same **Notes**.
+- `scanBag` reads all notes from the indexer (`GET /notes`), with `fallback` to the next indexer URL. It does not tell the indexer which notes belong to the **Bag**. It opens the memos of the self channel of the **Bag**, and it keeps a **Note** only when its commitment is the commitment of the leaf. A memo with a fake note does not change the balance. A copy of a memo and its commitment at a later leaf counts once.
+- It does not trust the indexer for the tree: it adds every commitment to its own copy of the note tree and checks that the root is the root of the indexer answer and a recent root of the **Pool** (`isRecentRoot`).
+- `state.notes` holds each **Note** of the **Bag**: `leafIndex`, `commitment`, `nullifier`, `token`, `asset`, `value`, `blinding`, `channel` (`self`), `messageNumber`, `blockNumber`, `transactionHash` and `spent`. Treat the state as secret: it shows the notes and their values.
+- `spent` comes from `nullifierSpent(nullifier)` of the **Pool**. Each scan reads it again for every unspent **Note**, so the RPC sees the nullifiers of the **Bag**. When the read fails, `scanBag` rejects with `RpcRequestError`, so a failed read never shows a spent **Note** as unspent.
+- `state.channels.self.nextMessage` is 1 more than the highest message number of the self channel in a **Note**. `scanBag` looks for message numbers up to 256 past it.
+- `state.tree` is the right edge of the note tree (one node for each level), so the state stays small. `state.root` is the root that the last scan checked.
+
+| Error                       | When                                                                                                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ServiceNotConfiguredError` | The client has no `indexer`. Field: `service`                                                                                                                                      |
+| `IndexerUnavailableError`   | No indexer URL gave the notes                                                                                                                                                      |
+| `InvalidIndexerNotesError`  | The indexer answer is wrong. Field: `reason`: `page` (not a valid page), `root` (the notes do not make its root) or `unknown-root` (the root is not a recent root of the **Pool**) |
+| `BagStateMismatchError`     | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                                                                |
+| `UnknownAssetError`         | A **Note** has an asset that the pool settings do not have. Field: `asset`                                                                                                         |
+| `ContractNotDeployedError`  | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                                                        |
+| `CryptoNotLoadedError`      | `loadCrypto` did not run                                                                                                                                                           |
+| `RpcRequestError`           | The chain RPC failed                                                                                                                                                               |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.

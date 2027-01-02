@@ -12,10 +12,11 @@ import { IndexerUnavailableError } from "../errors/indexer-unavailable-error.ts"
 import type { InvalidGhostAddressError } from "../errors/invalid-ghost-address-error.ts";
 import type { InvalidKeyBundleError } from "../errors/invalid-key-bundle-error.ts";
 import type { KeyBundleMismatchError } from "../errors/key-bundle-mismatch-error.ts";
-import { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
+import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import { getFromService } from "../services/get-from-service.ts";
 import type { ServiceResponse } from "../services/get-from-service.ts";
+import { indexerOf } from "../services/indexer-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 import type { ServiceTransport } from "../transports/types.ts";
 
@@ -45,16 +46,6 @@ export type GetBundleErrorType =
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-
-const indexerOf = (client: GhostClientData): Result<ServiceTransport, ServiceNotConfiguredError> =>
-  client.indexer === undefined
-    ? Result.err(
-        new ServiceNotConfiguredError({
-          service: "indexer",
-          message: "The client has no indexer. Pass indexer: http(url) to createGhostClient.",
-        }),
-      )
-    : Result.ok(client.indexer);
 
 const keyBundleIn = (body: unknown): Hex | undefined =>
   typeof body === "object" &&

@@ -1,9 +1,10 @@
-import { channelTags, commitmentFromHidden, hiddenOwner, sealTagged } from "@orbinum/crypto";
+import { commitmentFromHidden, hiddenOwner, sealTagged } from "@orbinum/crypto";
 import { panic, Result, TaggedError } from "better-result";
 import { bytesToHex } from "viem";
 import type { RandomBytes } from "../bag/bag-seed.ts";
 import { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import { FIELD_MODULUS, isDigest, randomDigest } from "../field/digest.ts";
+import { channelTagWindow } from "../note/channel-note.ts";
 import type { Bag } from "../bag/open-bag.ts";
 import type { Hex } from "../vectors/file.ts";
 
@@ -115,29 +116,13 @@ export const sealShieldNote = (
 
 export const randomBlinding = (randomBytes: RandomBytes): string => randomDigest(randomBytes);
 
-type ParsedJson = { readonly value: unknown };
-
-const toTags = (tags: unknown): ReadonlyArray<Hex> =>
-  Array.isArray(tags) && tags.every((tag) => typeof tag === "string")
-    ? tags.map((tag): Hex => `0x${String(tag)}`)
-    : panic("@orbinum/crypto channelTags did not give a JSON array of tags.");
-
-const tagWindow = (
-  channel: string,
-  from: number,
-): Result<ReadonlyArray<Hex>, CryptoNotLoadedError> =>
-  Result.try({
-    try: (): ParsedJson => ({ value: JSON.parse(channelTags(channel, from, TAG_WINDOW)) }),
-    catch: notLoaded,
-  }).map(({ value }) => toTags(value));
-
 export const nextMessageNumber = (
   channel: string,
   usedTags: ReadonlyArray<Hex>,
 ): Result<number, CryptoNotLoadedError> => {
   const used = new Set(usedTags);
   for (let from = 1; from <= MAX_MESSAGE_NUMBER; from += TAG_WINDOW) {
-    const window = tagWindow(channel, from);
+    const window = channelTagWindow(channel, from, TAG_WINDOW);
     if (window.isErr()) {
       return Result.err(window.error);
     }

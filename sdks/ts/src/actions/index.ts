@@ -65,6 +65,8 @@ export type {
   ProvePrivateSendParameters,
   ProvePrivateSendReturnType,
 } from "./prove-private-send.ts";
+export { scanBag } from "./scan-bag.ts";
+export type { ScanBagErrorType, ScanBagParameters, ScanBagReturnType } from "./scan-bag.ts";
 export { submitAppChange } from "./submit-app-change.ts";
 export type {
   SubmitAppChangeErrorType,

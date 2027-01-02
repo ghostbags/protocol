@@ -50,12 +50,12 @@ const notLoaded = (cause: unknown): CryptoNotLoadedError =>
     cause,
   });
 
-const withLibrary = <T>(compute: () => Awaited<T>): Result<T, CryptoNotLoadedError> =>
+export const withLibrary = <T>(compute: () => Awaited<T>): Result<T, CryptoNotLoadedError> =>
   Result.try<T, CryptoNotLoadedError>({ try: compute, catch: notLoaded });
 
-const compress = (left: string, right: string): string => hiddenOwner(left, right);
+export const compress = (left: string, right: string): string => hiddenOwner(left, right);
 
-const computeEmptySubtrees = (): ReadonlyArray<string> =>
+export const computeEmptySubtrees = (): ReadonlyArray<string> =>
   Array.from({ length: NOTE_TREE_DEPTH }).reduce<ReadonlyArray<string>>(
     (subtrees) => {
       const top = subtrees.at(-1) ?? EMPTY_LEAF;
@@ -104,12 +104,15 @@ const rebuild = (tree: NoteTree, leaves: ReadonlyArray<string>): NoteTree => {
   return { size, levels };
 };
 
-const checkLeaves = (
+export const checkLeaves = (
   leaves: ReadonlyArray<string>,
 ): Result<ReadonlyArray<string>, InvalidDigestError> =>
   Result.all(leaves.map((leaf, index) => checkDigest(`leaves[${index}]`, leaf)));
 
-const checkRoom = (tree: NoteTree, added: number): Result<number, NoteTreeFullError> =>
+export const checkRoom = (
+  tree: Pick<NoteTree, "size">,
+  added: number,
+): Result<number, NoteTreeFullError> =>
   tree.size + added <= NOTE_TREE_CAPACITY
     ? Result.ok(added)
     : Result.err(
