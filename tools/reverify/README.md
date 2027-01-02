@@ -51,6 +51,8 @@ node tools/reverify/src/shell/cli.ts roots <pool address> --from-block <n> [--to
 4. It rebuilds the library statement: roots, nullifiers, commitments, asset and fee from `publicData`, and the memo hash from the 2 memos, the chain ID and the **Pool** address (see "Private send memo hash" in [`docs/interfaces.md`](../../docs/interfaces.md)).
 5. It checks that keccak256 of the proof is the on-chain `proofHash`, that the memo hash in `publicData` is the recomputed one, and that `verifyTransfer` of `@orbinum/crypto` 0.3.1 accepts the proof for the statement.
 
+To support a new action, add its case to `actionProof` in `src/transact-action.ts`: it decodes the action's public data, rebuilds its statement and gives its STARK check.
+
 The result is VALID only if all 3 checks pass. One changed byte in the proof fails the hash check and the STARK check.
 
 ### signatures
