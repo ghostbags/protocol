@@ -13,6 +13,7 @@ import type {
   NodeId,
   RunningVerifier,
   TransactDeps,
+  VerifierStartError,
   VerifyProof,
   VerifyRequest,
 } from "../src/index.ts";
@@ -63,13 +64,13 @@ export type VerifyCommittee = {
 
 const UNUSED_URL = "http://127.0.0.1:9";
 
-const startNode = async (
+const launchNode = async (
   nodeId: NodeId,
   urls: ReadonlyArray<string>,
   fake: FakeTransactChain,
   stark: StarkCounter,
   env: Readonly<Record<string, string>>,
-): Promise<RunningVerifier> => {
+): Promise<Result<RunningVerifier, VerifierStartError>> => {
   const node = TEST_NODES[nodeId - 1] ?? expect.fail(`No test node ${nodeId}`);
   const nodeEnv = verifierEnv(node, {
     VERIFIER_NODE_URLS: urls.join(","),
@@ -95,32 +96,58 @@ const startNode = async (
     },
     { transact },
   );
-  if (started.isErr()) {
-    return expect.fail(started.error.message);
+  if (started.isOk()) {
+    running.push(started.value);
   }
-  running.push(started.value);
-  return started.value;
+  return started;
 };
 
-export const startVerifyCommittee = async (
+const keepStarted = (started: Result<RunningVerifier, VerifierStartError>): RunningVerifier =>
+  started.isOk() ? started.value : expect.fail(started.error.message);
+
+const stopNode = async (node: RunningVerifier): Promise<void> => {
+  running.splice(running.indexOf(node), 1);
+  await node.close();
+};
+
+const LEADER_PORT_TRIES = 5;
+
+const startCommitteeWith = async (
   fake: FakeTransactChain,
-  env: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string>>,
+  starks: readonly [StarkCounter, StarkCounter, StarkCounter],
+  triesLeft: number,
 ): Promise<VerifyCommittee> => {
-  const starks = [starkCounter(), starkCounter(), starkCounter()] as const;
-  const stark = (nodeId: NodeId): StarkCounter => starks[nodeId - 1] ?? expect.fail("No counter.");
+  const [stark1, stark2, stark3] = starks;
   const leaderUrl = await stopped();
   const urls: Array<string> = [leaderUrl, UNUSED_URL, UNUSED_URL];
-  const node2 = await startNode(2, urls, fake, stark(2), env);
+  const node2 = keepStarted(await launchNode(2, urls, fake, stark2, env));
   urls[1] = `http://127.0.0.1:${node2.port}`;
-  const node3 = await startNode(3, urls, fake, stark(3), env);
+  const node3 = keepStarted(await launchNode(3, urls, fake, stark3, env));
   urls[2] = `http://127.0.0.1:${node3.port}`;
-  const node1 = await startNode(1, urls, fake, stark(1), {
+  const leader = await launchNode(1, urls, fake, stark1, {
     ...env,
     PORT: new URL(leaderUrl).port,
   });
+  if (leader.isErr() && leader.error._tag === "ListenError" && triesLeft > 1) {
+    await Promise.all([stopNode(node2), stopNode(node3)]);
+    return startCommitteeWith(fake, env, starks, triesLeft - 1);
+  }
+  const node1 = keepStarted(leader);
   const [url1 = "", url2 = "", url3 = ""] = urls;
   return { urls: [url1, url2, url3], nodes: [node1, node2, node3], starks };
 };
+
+export const startVerifyCommittee = (
+  fake: FakeTransactChain,
+  env: Readonly<Record<string, string>> = {},
+): Promise<VerifyCommittee> =>
+  startCommitteeWith(
+    fake,
+    env,
+    [starkCounter(), starkCounter(), starkCounter()],
+    LEADER_PORT_TRIES,
+  );
 
 export type Reply = {
   readonly status: number;
