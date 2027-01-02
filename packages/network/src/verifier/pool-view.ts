@@ -62,9 +62,16 @@ export const addPoolLogs = (view: PoolView, logs: ReadonlyArray<PoolLog>): PoolV
 export const findShield = (view: PoolView, shieldId: bigint): ShieldEntry | undefined =>
   view.shields[shieldId.toString()];
 
+const compareBigint = (a: bigint, b: bigint): number => {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+};
+
 export const shieldsToCommit = (view: PoolView, max: number): ReadonlyArray<bigint> =>
   Object.values(view.shields)
     .filter((entry) => entry.state === "approved")
     .map((entry) => entry.shieldId)
-    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .toSorted(compareBigint)
     .slice(0, max);
