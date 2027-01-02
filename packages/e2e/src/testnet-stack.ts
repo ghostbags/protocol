@@ -7,7 +7,14 @@ import { xLayerTestnet } from "@ghostbags/sdk/chains";
 import type { Address } from "viem";
 import { formatEther, parseEther } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { chainReader, chainWallet, mintTokens, sendAndWait, sendOkb } from "./chain.ts";
+import {
+  chainReader,
+  chainWallet,
+  mintTokens,
+  sendAndWait,
+  sendOkb,
+  tokenBalance,
+} from "./chain.ts";
 import type { TestnetConfig } from "./config.ts";
 import { addressArgs, deployContract, fixedPoolSettingsArgs, readDeployment } from "./contracts.ts";
 import type { Deployment } from "./contracts.ts";
@@ -22,6 +29,7 @@ const WALLET_OKB = parseEther("0.0005");
 const SCREENER_OKB = parseEther("0.001");
 const MAX_WAIT_SECONDS = 300;
 const TRANSFER_GAS = 21_000n;
+const CHAIN_TIME_MARGIN = 3n;
 
 type RunPool = {
   readonly token: Address;
@@ -107,8 +115,31 @@ const newTestnetWallet =
         return minted;
       }
     }
-    return Result.ok(wallet);
+    return waitUntilFunded(config.rpcUrl, token, wallet, { okb, tokens });
   };
+
+const READ_AGAIN_MS = 1000;
+const READ_ATTEMPTS = 30;
+
+const waitUntilFunded = async (
+  rpcUrl: string,
+  token: Address,
+  wallet: Wallet,
+  funding: { readonly okb: bigint; readonly tokens: bigint },
+): Promise<Result<Wallet, string>> => {
+  const reader = chainReader(rpcUrl);
+  for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+    const [okb, tokens] = await Promise.all([
+      reader.getBalance({ address: wallet.address }),
+      tokenBalance(rpcUrl, token, wallet.address),
+    ]);
+    if (okb >= funding.okb && tokens >= funding.tokens) {
+      return Result.ok(wallet);
+    }
+    await sleep(READ_AGAIN_MS);
+  }
+  return Result.err(`The RPC does not show the funds of ${wallet.address} yet.`);
+};
 
 const returnOkb = async (rpcUrl: string, wallet: Wallet, to: Address): Promise<void> => {
   const reader = chainReader(rpcUrl);
@@ -139,7 +170,7 @@ const waitForChainTime =
     if (timestamp - start > BigInt(MAX_WAIT_SECONDS)) {
       return Result.err(`The run waits at most ${MAX_WAIT_SECONDS} seconds for the chain time.`);
     }
-    while ((await reader.getBlock()).timestamp < timestamp) {
+    while ((await reader.getBlock()).timestamp < timestamp + CHAIN_TIME_MARGIN) {
       await sleep(2000);
     }
     return Result.ok(undefined);
@@ -160,14 +191,16 @@ export const startTestnetStack = async (
     });
     const screenerSender = yield* Result.await(newWallet(0n, SCREENER_OKB));
     const listedWallet = yield* Result.await(newWallet(1_000_000n));
-    const directory = xLayerTestnet.contracts.ghostDirectory;
     await mkdir(folder, { recursive: true });
     const services = yield* Result.await(
       startServices({
         rpcUrl: config.rpcUrl,
         chainId: BigInt(TESTNET_CHAIN_ID),
         pool: { address: pool.ghostPool.address, fromBlock: pool.ghostPool.blockNumber },
-        directory: { address: directory.address, fromBlock: BigInt(directory.blockCreated) },
+        directory: {
+          address: xLayerTestnet.contracts.ghostDirectory.address,
+          fromBlock: pool.ghostPool.blockNumber,
+        },
         firstPort: config.servicePort,
         folder: await mkdtemp(join(folder, "services-")),
         keys: {

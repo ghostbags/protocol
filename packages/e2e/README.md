@@ -30,7 +30,7 @@ The task builds the contracts with Foundry, starts anvil on `ANVIL_PORT` and put
 E2E_SERVICE_PORT=8600 vp run @ghostbags/e2e#test:testnet
 ```
 
-The testnet run deploys its own `FixedPoolSettings` (refund delay 60 seconds, so the refund step needs no 24-hour wait) and `GhostPool` on X Layer testnet. It uses the testnet `TestToken`, `GhostPass`, `GhostDirectory` and `CommitteeVerifier` from `contracts/deployments/1952/`, and it runs all the services on this machine against the testnet RPC. Each test account is a new key that the deployer funds with 0.0005 OKB. At the end, the run sends the OKB that is left back to the deployer. The run stops before it deploys if the deployer balance would go under 0.05 OKB.
+The testnet run deploys its own `FixedPoolSettings` (refund delay 60 seconds, so the refund step needs no 24-hour wait) and `GhostPool` on X Layer testnet. It uses the testnet `TestToken`, `GhostPass`, `GhostDirectory` and `CommitteeVerifier` from `contracts/deployments/1952/`, and it runs all the services on this machine against the testnet RPC. The indexer reads `GhostDirectory` from the block of the run **Pool**, so it serves the **Key bundles** of this run. Each test account is a new key that the deployer funds with 0.0005 OKB. At the end, the run sends the OKB that is left back to the deployer. The run stops before it deploys if the deployer balance would go under 0.05 OKB.
 
 | Variable                             | Value                                                                                            |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
