@@ -155,3 +155,47 @@ export {
   StalePendingResultError,
 } from "./verifier/pending.ts";
 export { serveApp } from "./shared/http.ts";
+export {
+  type CommitteeSignatureEntry,
+  COMMITTEE_SIGNATURES_ABI,
+  encodeCommitteeSignatures,
+} from "./shared/committee-signatures.ts";
+export {
+  type ChainCall,
+  COMMITTEE_VERIFIER_VERIFY_ABI,
+  committeeVerifierCall,
+  NoPoolFunctionError,
+  poolCall,
+  type ResultCall,
+} from "./relayer/calls.ts";
+export {
+  createRelayer,
+  type ReceiveOutcome,
+  type Relayer,
+  type RelayerDeps,
+  type SendError,
+  type SendResult,
+  SendRevertedError,
+  SendTransactionError,
+  type Sent,
+  type SkipReason,
+} from "./relayer/relayer.ts";
+export {
+  type FeedSubscription,
+  type FeedSubscriptionDeps,
+  pendingFeedUrl,
+  subscribePending,
+} from "./relayer/feed-client.ts";
+export {
+  type FeedStatus,
+  relayerHealth,
+  type RelayerHealth,
+  type RelayerStatus,
+} from "./relayer/health.ts";
+export {
+  type FeedUrls,
+  type OnOutcome,
+  type RelayerSettings,
+  runRelayer,
+  type RunningRelayer,
+} from "./relayer/start.ts";

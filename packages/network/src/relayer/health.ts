@@ -1,0 +1,38 @@
+import { Hono } from "hono";
+import type { Address } from "viem";
+
+export type FeedStatus = {
+  readonly connected: boolean;
+};
+
+export type RelayerStatus = {
+  readonly feeds: ReadonlyArray<FeedStatus>;
+  readonly sent: number;
+  readonly lastLandedNonce: bigint | undefined;
+};
+
+export type RelayerHealth = {
+  readonly service: "relayer";
+  readonly status: "ok" | "degraded";
+  readonly address: Address;
+  readonly feeds: ReadonlyArray<FeedStatus>;
+  readonly sent: number;
+  readonly lastLandedNonce: string | null;
+};
+
+export const relayerHealth = (address: Address, status: RelayerStatus): RelayerHealth => ({
+  service: "relayer",
+  status: status.feeds.some((feed) => feed.connected) ? "ok" : "degraded",
+  address,
+  feeds: status.feeds,
+  sent: status.sent,
+  lastLandedNonce: status.lastLandedNonce === undefined ? null : status.lastLandedNonce.toString(),
+});
+
+export type RelayerHealthDeps = {
+  readonly address: Address;
+  readonly status: () => RelayerStatus;
+};
+
+export const relayerHealthRoutes = (deps: RelayerHealthDeps) =>
+  new Hono().get("/health", (c) => c.json(relayerHealth(deps.address, deps.status())));
