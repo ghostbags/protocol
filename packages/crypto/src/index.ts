@@ -2,10 +2,13 @@ export {
   APP_KEY_HKDF_SALT,
   type AppKey,
   appKeyLabel,
+  type AppKeySignature,
   deriveAppKey,
   type DeriveAppKeyError,
+  InvalidAppKeyError,
   InvalidAppKeyIndexError,
   InvalidBagSeedError,
+  signWithAppKey,
 } from "./keys/app-key.ts";
 export {
   formatVectorFile,

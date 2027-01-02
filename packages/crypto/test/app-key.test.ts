@@ -1,7 +1,13 @@
 import { hkdfSync } from "node:crypto";
-import { keygenFromSeed } from "xlayer-pqc/ml-dsa";
+import {
+  encodeVerifyInput,
+  keygenFromSeed,
+  signDeterministic,
+  verify,
+  verifyInput,
+} from "xlayer-pqc/ml-dsa";
 import { describe, expect, it } from "vite-plus/test";
-import { deriveAppKey } from "../src/index.ts";
+import { deriveAppKey, signWithAppKey } from "../src/index.ts";
 
 const BAG_SEED = new Uint8Array(32).fill(0x03);
 
@@ -57,5 +63,32 @@ describe("deriveAppKey", () => {
 
   it("accepts the largest key number", () => {
     expect(derive(BAG_SEED, 2 ** 32 - 1).index).toBe(2 ** 32 - 1);
+  });
+});
+
+describe("signWithAppKey", () => {
+  const message = new TextEncoder().encode("GhostBags.v1 app key message");
+
+  it("signs like the X Layer PQ SDK and builds the precompile input pk, sig, msg", () => {
+    const key = derive(BAG_SEED, 0);
+    const result = signWithAppKey(key, message);
+    if (result.isErr()) {
+      return expect.fail(result.error.message);
+    }
+    const { signature, precompileInput } = result.value;
+
+    expect(signature).toEqual(signDeterministic(key.secretKey, message));
+    expect(verify(key.publicKey, message, signature)).toBe(true);
+    expect(precompileInput).toEqual(encodeVerifyInput(key.publicKey, signature, message));
+    expect(precompileInput).toHaveLength(1952 + 3309 + message.length);
+    expect(verifyInput(precompileInput)).toBe(true);
+  });
+
+  it("rejects a key with a secret key of the wrong length", () => {
+    const key = { ...derive(BAG_SEED, 0), secretKey: new Uint8Array(31) };
+
+    const result = signWithAppKey(key, message);
+
+    expect(result.isErr() && result.error).toMatchObject({ _tag: "InvalidAppKeyError" });
   });
 });

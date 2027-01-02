@@ -1,6 +1,7 @@
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { panic, Result } from "better-result";
+import { concatBytes, ML_DSA_65_SIGNER } from "../keys/ml-dsa-65.ts";
+import type { Signer } from "../keys/ml-dsa-65.ts";
 import { isHex, parseVectorFile, VECTOR_FILE_FORMAT, VECTOR_FILE_VERSION } from "./file.ts";
 import type { Hex, VectorFile, VectorFileError } from "./file.ts";
 
@@ -68,31 +69,10 @@ export const isPrecompileSignatureVector = (item: unknown): item is PrecompileSi
 const toHex = (bytes: Uint8Array): Hex =>
   `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 
-const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array =>
-  new Uint8Array(parts.flatMap((part) => [...part]));
-
-type KeyPair = { readonly publicKey: Uint8Array; readonly secretKey: Uint8Array };
-
-type Signer = {
-  readonly keygen: (seed: Uint8Array) => KeyPair;
-  readonly sign: (message: Uint8Array, secretKey: Uint8Array) => Uint8Array;
-  readonly encodeInput: (
-    publicKey: Uint8Array,
-    signature: Uint8Array,
-    message: Uint8Array,
-  ) => Uint8Array;
-};
-
-const ML_DSA_65_SIGNER: Signer = {
-  keygen: (seed) => ml_dsa65.keygen(seed),
-  sign: (message, secretKey) => ml_dsa65.sign(message, secretKey, { extraEntropy: false }),
-  encodeInput: (publicKey, signature, message) => concat(publicKey, signature, message),
-};
-
 const SLH_DSA_SIGNER: Signer = {
   keygen: (seed) => slh_dsa_sha2_128s.keygen(seed),
   sign: (message, secretKey) => slh_dsa_sha2_128s.sign(message, secretKey, { extraEntropy: false }),
-  encodeInput: (publicKey, signature, message) => concat(publicKey, message, signature),
+  encodeInput: (publicKey, signature, message) => concatBytes(publicKey, message, signature),
 };
 
 const signedFields = (

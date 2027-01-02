@@ -1,7 +1,7 @@
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha512 } from "@noble/hashes/sha2.js";
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { panic, Result, TaggedError } from "better-result";
+import { ML_DSA_65_SIGNER } from "./ml-dsa-65.ts";
 
 export const APP_KEY_HKDF_SALT = "GhostBags.v1";
 export const BAG_SEED_LENGTH = 32;
@@ -24,6 +24,11 @@ export class InvalidBagSeedError extends TaggedError("InvalidBagSeedError")<{
 export class InvalidAppKeyIndexError extends TaggedError("InvalidAppKeyIndexError")<{
   index: number;
   message: string;
+}> {}
+
+export class InvalidAppKeyError extends TaggedError("InvalidAppKeyError")<{
+  message: string;
+  cause: unknown;
 }> {}
 
 export type DeriveAppKeyError = InvalidBagSeedError | InvalidAppKeyIndexError;
@@ -56,7 +61,7 @@ const appKeySeed = (bagSeed: Uint8Array, index: number): Uint8Array =>
   hkdf(sha512, bagSeed, utf8(APP_KEY_HKDF_SALT), utf8(appKeyLabel(index)), ML_DSA_65_SEED_LENGTH);
 
 const appKeyFromSeed = (index: number, seed: Uint8Array): AppKey =>
-  Result.try(() => ml_dsa65.keygen(seed)).match({
+  Result.try(() => ML_DSA_65_SIGNER.keygen(seed)).match({
     ok: ({ publicKey, secretKey }) => ({ index, seed, publicKey, secretKey }),
     err: (error) => panic("ML-DSA-65 key generation failed for a 32-byte seed.", error.cause),
   });
@@ -68,3 +73,24 @@ export const deriveAppKey = (
   checkBagSeed(bagSeed).andThen((seed) =>
     checkIndex(index).map((checked) => appKeyFromSeed(checked, appKeySeed(seed, checked))),
   );
+
+export type AppKeySignature = {
+  readonly signature: Uint8Array;
+  readonly precompileInput: Uint8Array;
+};
+
+export const signWithAppKey = (
+  appKey: AppKey,
+  message: Uint8Array,
+): Result<AppKeySignature, InvalidAppKeyError> =>
+  Result.try({
+    try: () => ML_DSA_65_SIGNER.sign(message, appKey.secretKey),
+    catch: (cause) =>
+      new InvalidAppKeyError({
+        message: "The App key cannot sign. Derive it again with deriveAppKey.",
+        cause,
+      }),
+  }).map((signature) => ({
+    signature,
+    precompileInput: ML_DSA_65_SIGNER.encodeInput(appKey.publicKey, signature, message),
+  }));
