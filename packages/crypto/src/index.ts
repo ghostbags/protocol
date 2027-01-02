@@ -191,3 +191,19 @@ export {
   type NoteTreePathError,
   noteTreeRoot,
 } from "./tree/note-tree.ts";
+export {
+  EMPTY_SUBTREES_SUITE,
+  emptySubtreeVectorFile,
+  type EmptySubtreeVector,
+  parseEmptySubtreeVectors,
+} from "./vectors/empty-subtrees.ts";
+export {
+  NOTE_TREE_CASES,
+  NOTE_TREES_SUITE,
+  type NoteTreeCase,
+  type NoteTreePathStepVector,
+  type NoteTreePathVector,
+  type NoteTreeVector,
+  noteTreeVectorFile,
+  parseNoteTreeVectors,
+} from "./vectors/note-trees.ts";

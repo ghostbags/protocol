@@ -17,7 +17,12 @@ import {
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
+  EMPTY_SUBTREES_SUITE,
+  emptySubtreeVectorFile,
   formatVectorFile,
+  NOTE_TREE_CASES,
+  NOTE_TREES_SUITE,
+  noteTreeVectorFile,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
   precompileSignatureVectorFile,
@@ -51,6 +56,14 @@ const files = [
   {
     name: `${COMMITTEE_SIGNATURES_SUITE}.json`,
     text: formatVectorFile(committeeSignatureVectorFile(COMMITTEE_SIGNATURE_CASES)),
+  },
+  {
+    name: `${EMPTY_SUBTREES_SUITE}.json`,
+    text: formatVectorFile(emptySubtreeVectorFile()),
+  },
+  {
+    name: `${NOTE_TREES_SUITE}.json`,
+    text: formatVectorFile(noteTreeVectorFile(NOTE_TREE_CASES)),
   },
   {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,
