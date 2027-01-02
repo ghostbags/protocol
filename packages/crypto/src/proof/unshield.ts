@@ -1,27 +1,25 @@
 import {
-  airIds,
   proveUnshield as libraryProveUnshield,
   verifyUnshield as libraryVerifyUnshield,
 } from "@orbinum/crypto";
 import { Result, TaggedError } from "better-result";
 import { isAddress, keccak256, stringToHex } from "viem";
 import type { RandomBytes } from "../bag/bag-seed.ts";
-import { CryptoNotLoadedError } from "../bag/open-bag.ts";
+import type { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import { packUint16 } from "../digest/app-registration.ts";
 import { hexBody, packAddress, packUint256, proofChainDomain } from "../digest/result-digest.ts";
 import type { DigestFieldError, ProofChain } from "../digest/result-digest.ts";
-import { FIELD_MODULUS, isDigest, randomDigest } from "../field/digest.ts";
-import { NOTE_TREE_DEPTH } from "../tree/note-tree.ts";
+import { isDigest, randomDigest } from "../field/digest.ts";
 import type { MerklePath } from "../tree/note-tree.ts";
 import type { Hex } from "../vectors/file.ts";
+import { parseStatement, proveAir, verifyAir, witnessChecks } from "./air-proof.ts";
+import type { AirLibrary, ProveErrors } from "./air-proof.ts";
 import { proverEntropy } from "./transfer.ts";
 import type { SpentNote } from "./transfer.ts";
 
 export const UNSHIELD_AIR_ID = "orbinum/unshield/v1";
 
 export const UNSHIELD_TAG = "GhostBags.v1.unshield";
-
-const U128_LIMIT = 2n ** 128n;
 
 export type UnshieldBinding = ProofChain & {
   readonly appId: bigint;
@@ -137,25 +135,15 @@ export const recipientWord = (recipient: string): Result<string, InvalidUnshield
     ? Result.ok(recipient.slice(2).toLowerCase().padStart(64, "0"))
     : Result.err(invalid("recipient", "a 20-byte EVM address"));
 
-const checkValue = (field: string, value: bigint): Result<bigint, InvalidUnshieldError> =>
-  value >= 0n && value < U128_LIMIT
-    ? Result.ok(value)
-    : Result.err(invalid(field, "an amount from 0 to 2^128 - 1 base units"));
-
-const checkDigestField = (field: string, value: string): Result<string, InvalidUnshieldError> =>
-  isDigest(value) ? Result.ok(value) : Result.err(invalid(field, "a canonical 48-byte digest"));
-
-const checkAsset = (asset: number): Result<number, InvalidUnshieldError> =>
-  Number.isInteger(asset) && asset >= 0 && asset < FIELD_MODULUS
-    ? Result.ok(asset)
-    : Result.err(invalid("asset", `a whole number from 0 to ${FIELD_MODULUS - 1}`));
+const {
+  value: checkValue,
+  digest: checkDigestField,
+  asset: checkAsset,
+  path: checkNotePath,
+} = witnessChecks(invalid);
 
 const checkPath = (path: MerklePath): Result<MerklePath, InvalidUnshieldError> =>
-  path.length === NOTE_TREE_DEPTH && path.every((step) => isDigest(step.sibling))
-    ? Result.ok(path)
-    : Result.err(
-        invalid("note.path", `a Merkle path of ${NOTE_TREE_DEPTH} steps with digest siblings`),
-      );
+  checkNotePath("note.path", path);
 
 const changeValueOf = (parameters: UnshieldParameters): Result<bigint, NoteTooSmallError> => {
   const changeValue = parameters.note.value - parameters.amount - parameters.fee;
@@ -235,16 +223,6 @@ export const unshieldWitness = (
     });
   });
 
-const notLoaded = (cause: unknown): CryptoNotLoadedError =>
-  new CryptoNotLoadedError({
-    message:
-      "The @orbinum/crypto WASM module is not loaded, so the unshield proof cannot be made or checked. Load the module first, then try again.",
-    cause,
-  });
-
-const checkLoaded = (): Result<string, CryptoNotLoadedError> =>
-  Result.try({ try: () => airIds(), catch: notLoaded });
-
 const WORD_PATTERN = /^[0-9a-f]{64}$/;
 
 const AMOUNT_PATTERN = /^(?:0|[1-9][0-9]*)$/;
@@ -279,8 +257,6 @@ export const isUnshieldStatement = (value: unknown): value is UnshieldStatement 
   "call" in value &&
   value.call === null;
 
-type ParsedJson = { readonly value: unknown };
-
 const badStatement = (cause?: unknown): InvalidUnshieldProofError =>
   new InvalidUnshieldProofError({
     reason: "statement",
@@ -291,52 +267,35 @@ const badStatement = (cause?: unknown): InvalidUnshieldProofError =>
 export const parseUnshieldStatement = (
   json: string,
 ): Result<UnshieldStatement, InvalidUnshieldProofError> =>
-  Result.try({
-    try: (): ParsedJson => ({ value: JSON.parse(json) }),
-    catch: badStatement,
-  }).andThen(({ value }) =>
-    isUnshieldStatement(value) ? Result.ok(value) : Result.err(badStatement()),
-  );
+  parseStatement(json, isUnshieldStatement, badStatement);
 
-type LibraryProof = { readonly proof: Uint8Array; readonly statement: string };
+const UNSHIELD_LIBRARY: AirLibrary<UnshieldStatement> = {
+  proofName: "unshield",
+  isStatement: isUnshieldStatement,
+  prove: libraryProveUnshield,
+  verify: libraryVerifyUnshield,
+};
 
-const runProver = (
-  witness: UnshieldWitness,
-  entropy: Uint8Array,
-): Result<LibraryProof, UnshieldProveError> =>
-  Result.try({
-    try: (): LibraryProof => {
-      const proved = libraryProveUnshield(JSON.stringify(witness), entropy);
-      const copy = { proof: Uint8Array.from(proved.proof), statement: proved.statement };
-      proved.free();
-      return copy;
-    },
-    catch: (cause) =>
-      new UnshieldProveError({
-        message:
-          "@orbinum/crypto refused the unshield witness, for example because the path does not match the note. Check the note, then try again.",
-        cause,
-      }),
-  });
-
-const toUnshieldProof = (proved: LibraryProof): Result<UnshieldProof, UnshieldProveError> =>
-  parseUnshieldStatement(proved.statement)
-    .map((statement) => ({ proof: proved.proof, proofHash: keccak256(proved.proof), statement }))
-    .mapError(
-      (cause) =>
-        new UnshieldProveError({
-          message: "@orbinum/crypto gave an unshield statement of an unknown shape.",
-          cause,
-        }),
-    );
+const PROVE_ERRORS: ProveErrors<InvalidUnshieldProofError, UnshieldProveError> = {
+  refused: (cause) =>
+    new UnshieldProveError({
+      message:
+        "@orbinum/crypto refused the unshield witness, for example because the path does not match the note. Check the note, then try again.",
+      cause,
+    }),
+  unknownShape: (cause) =>
+    new UnshieldProveError({
+      message: "@orbinum/crypto gave an unshield statement of an unknown shape.",
+      cause,
+    }),
+  badStatement,
+};
 
 export const proveUnshieldWitness = (
   witness: UnshieldWitness,
   entropy: Uint8Array,
 ): Result<UnshieldProof, ProveUnshieldWitnessError> =>
-  checkLoaded()
-    .andThen(() => runProver(witness, entropy))
-    .andThen(toUnshieldProof);
+  proveAir(UNSHIELD_LIBRARY, PROVE_ERRORS, witness, entropy);
 
 export const proveUnshield = (
   parameters: UnshieldParameters,
@@ -349,19 +308,16 @@ export const verifyUnshieldProof = (
   statement: UnshieldStatement,
   proof: Uint8Array,
 ): Result<UnshieldStatement, VerifyUnshieldProofError> =>
-  checkLoaded().andThen(() =>
-    Result.try({
-      try: () => {
-        libraryVerifyUnshield(JSON.stringify(statement), proof);
-        return statement;
-      },
-      catch: (cause) =>
-        new InvalidUnshieldProofError({
-          reason: "proof",
-          message: "The unshield proof does not verify for this statement.",
-          cause,
-        }),
-    }),
+  verifyAir(
+    UNSHIELD_LIBRARY,
+    statement,
+    proof,
+    (cause) =>
+      new InvalidUnshieldProofError({
+        reason: "proof",
+        message: "The unshield proof does not verify for this statement.",
+        cause,
+      }),
   );
 
 export type VerifyUnshieldParameters = UnshieldBinding & {
