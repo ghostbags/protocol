@@ -1,13 +1,7 @@
 import { Result } from "better-result";
 import { encodeAbiParameters, keccak256, stringToHex } from "viem";
 import type { DigestFieldError } from "../digest/result-digest.ts";
-import {
-  fieldError,
-  hexBody,
-  packAddress,
-  packUint256,
-  PROOF_CHAIN_TAG,
-} from "../digest/result-digest.ts";
+import { contractDomain, fieldError, hexBody, packUint256 } from "../digest/result-digest.ts";
 import type { Hex } from "../vectors/file.ts";
 
 export const ADMIN_ACTION_TAG = "GhostBags.v1.admin";
@@ -80,20 +74,17 @@ const encodeParameters = (action: AdminAction): Hex => {
 };
 
 export const adminActionData = (action: AdminAction): Result<Hex, DigestFieldError> =>
-  Result.try(() => encodeParameters(action)).mapError(() =>
-    fieldError("action", `a "${action.kind}" action with parameters in the range of their types`),
-  );
-
-const adminDomain = (chainId: bigint, admin: Hex): Result<string, DigestFieldError> =>
-  packUint256("chainId", chainId).andThen((chain) =>
-    packAddress("admin", admin).map((address) =>
-      hexBody(keccak256(`${stringToHex(PROOF_CHAIN_TAG)}${chain}${address}`)),
+  Result.try(() => encodeParameters(action)).mapError((error) =>
+    fieldError(
+      "action",
+      `a "${action.kind}" action with parameters in the range of their types`,
+      error.cause,
     ),
   );
 
 export const encodeAdminAction = (fields: AdminActionFields): Result<Hex, DigestFieldError> =>
   Result.gen(function* () {
-    const domain = yield* adminDomain(fields.chainId, fields.admin);
+    const domain = yield* contractDomain("admin", fields.chainId, fields.admin);
     const data = yield* adminActionData(fields.action);
     const nonce = yield* packUint256("nonce", fields.nonce);
     const tag = hexBody(stringToHex(ADMIN_ACTION_TAG));

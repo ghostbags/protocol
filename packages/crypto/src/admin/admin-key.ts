@@ -1,4 +1,4 @@
-import { Result, TaggedError } from "better-result";
+import { panic, Result, TaggedError } from "better-result";
 import { bytesToHex, hexToBytes } from "viem";
 import type { DigestFieldError } from "../digest/result-digest.ts";
 import type { KeyPair } from "../keys/ml-dsa-65.ts";
@@ -23,9 +23,22 @@ export type AdminSignature = {
 
 export type SignAdminActionError = InvalidAdminSeedError | DigestFieldError;
 
+const keyPairFromSeed = (seed: Uint8Array): KeyPair =>
+  Result.try(() => SLH_DSA_SIGNER.keygen(seed)).match({
+    ok: (pair) => pair,
+    err: (error) => panic("SLH-DSA key generation failed for a 48-byte seed.", error.cause),
+  });
+
+const signDigest = (message: Uint8Array, secretKey: Uint8Array): Uint8Array =>
+  Result.try(() => SLH_DSA_SIGNER.sign(message, secretKey)).match({
+    ok: (signature) => signature,
+    err: (error) =>
+      panic("SLH-DSA signing failed with a key made from a checked seed.", error.cause),
+  });
+
 const adminKeyPair = (seed: Uint8Array): Result<KeyPair, InvalidAdminSeedError> =>
   seed.length === ADMIN_SEED_LENGTH
-    ? Result.ok(SLH_DSA_SIGNER.keygen(seed))
+    ? Result.ok(keyPairFromSeed(seed))
     : Result.err(
         new InvalidAdminSeedError({
           length: seed.length,
@@ -44,7 +57,7 @@ export const signAdminAction = (
     const { publicKey, secretKey } = yield* adminKeyPair(seed);
     const digest = yield* adminActionDigest(fields);
     const message = hexToBytes(digest);
-    const signature = SLH_DSA_SIGNER.sign(message, secretKey);
+    const signature = signDigest(message, secretKey);
     return Result.ok({
       digest,
       publicKey: bytesToHex(publicKey),
