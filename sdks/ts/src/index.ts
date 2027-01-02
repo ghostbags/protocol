@@ -1,4 +1,3 @@
-export type { Bag } from "@ghostbags/crypto";
 export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
 export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
