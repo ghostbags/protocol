@@ -72,6 +72,14 @@ Commit the config file with the deployments file. Anyone can check a stored key 
 
 `DeployGhostPool` deploys `FixedPoolSettings` and `GhostPool`. It reads the addresses of `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first. The token list is USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals. The caps and the **Protocol fee** are constants in the script (see [`interfaces.md`](interfaces.md)), so every deploy has them.
 
+The script also reads the public key of the **Screener** from `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`) and checks that `keyHash` is `keccak256(publicKey)`. The refund delay is 24 hours, and the deployer address gets the **Protocol fee**. Make the file from the 32-byte ML-DSA-65 seed of the **Screener** (`TESTNET_SCREENER_MLDSA_KEY` or `MAINNET_SCREENER_MLDSA_KEY`). The script prints only the key hash. The file for a local chain (31337) uses a public test seed:
+
+```sh
+vp run @ghostbags/crypto#screener-key testnet
+```
+
+Anyone can check the stored key with `cast call <FixedPoolSettings> "screenerKeyHash()(bytes32)"`.
+
 On testnet and on a local chain, deploy the test token first. `TestToken` is an ERC-20 with 6 decimals (`gbUSD`). Only the deployer can mint it. `DeployTestToken` refuses mainnet.
 
 ```sh
