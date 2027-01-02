@@ -80,6 +80,7 @@ export const deployScreeningPool = (
   rpcUrl: string,
   owner: Address,
   screenerKeyHash: Hex,
+  proofVerifier?: Address,
 ): Promise<Result<ScreeningChain, string>> =>
   Result.gen(async function* () {
     const stub = yield* Result.await(readArtifact("PrecompileStub.sol", "PrecompileStub"));
@@ -129,7 +130,7 @@ export const deployScreeningPool = (
         "GhostPool",
         encodeAbiParameters(
           [{ type: "address" }, { type: "address" }, { type: "address" }],
-          [settings, ghostPass, ghostPass],
+          [settings, ghostPass, proofVerifier ?? ghostPass],
         ),
       ),
     );
@@ -139,11 +140,17 @@ export const deployScreeningPool = (
 const HIDDEN_OWNER: Hex = `0x${"00".repeat(HIDDEN_OWNER_BYTES)}`;
 const TAGGED_MEMO: Hex = `0x11${"00".repeat(TAGGED_MEMO_LENGTH - 1)}`;
 
+export type ShieldNoteBytes = {
+  readonly hiddenOwner: Hex;
+  readonly memo: Hex;
+};
+
 export const shieldFrom = async (
   rpcUrl: string,
   chain: ScreeningChain,
   owner: Address,
   depositor: Address,
+  note: ShieldNoteBytes = { hiddenOwner: HIDDEN_OWNER, memo: TAGGED_MEMO },
 ): Promise<void> => {
   const { public: reader, wallet } = clients(rpcUrl);
   const send = async (hash: Hex): Promise<void> => {
@@ -177,7 +184,7 @@ export const shieldFrom = async (
       address: chain.pool,
       abi: TEST_POOL_ABI,
       functionName: "shield",
-      args: [chain.token, MIN_SHIELD, HIDDEN_OWNER, 0n, 0, TAGGED_MEMO],
+      args: [chain.token, MIN_SHIELD, note.hiddenOwner, 0n, 0, note.memo],
     }),
   );
 };
