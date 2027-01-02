@@ -32,10 +32,18 @@ abstract contract SignedResults is NoteTree {
     }
 
     function acceptSignedResult(ResultKind kind, SignedResult calldata result, bytes calldata signatures) internal {
+        checkNonceAndOldRoot(result);
+        acceptSignatures(kind, result, signatures);
+    }
+
+    function checkNonceAndOldRoot(SignedResult calldata result) internal view {
         uint256 expected = nonce;
         if (result.nonce != expected) revert WrongNonce(result.nonce, expected);
         if (keccak256(result.oldRoot) != currentRootHash) revert WrongOldRoot();
+    }
+
+    function acceptSignatures(ResultKind kind, SignedResult calldata result, bytes calldata signatures) internal {
         proofVerifier.verify(resultDigest(kind, result), signatures);
-        nonce = expected + 1;
+        nonce = result.nonce + 1;
     }
 }
