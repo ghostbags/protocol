@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "vp pack",
-    "test": "vp test run"
+    "test": "vp test run --project unit",
+    "test:chain": "forge build --root ../../contracts && vp test run --project chain"
   },
   "dependencies": {
     "@ghostbags/crypto": "workspace:*",
