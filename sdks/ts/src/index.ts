@@ -3,9 +3,10 @@ export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
 export { parseAmount } from "./amounts/parse-amount.ts";
 export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
 export { bagBalance } from "./bag/bag-balance.ts";
+export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
+export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
 export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
-export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
 export type {
   BagChannels,
   BagNote,
@@ -18,7 +19,6 @@ export type {
   SelfChannelState,
   TokenAsset,
 } from "./bag/bag-state.ts";
-export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { createBagSeed } from "./bag/create-bag-seed.ts";
 export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
 export { loadBagSeed } from "./bag/load-bag-seed.ts";
@@ -101,6 +101,7 @@ export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.t
 export { InvalidUnshieldError } from "./errors/invalid-unshield-error.ts";
 export { InvalidViewKeyError } from "./errors/invalid-view-key-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
+export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { MergedNoteNotFoundError } from "./errors/merged-note-not-found-error.ts";
 export { NoSpendingKeyError } from "./errors/no-spending-key-error.ts";
@@ -132,7 +133,13 @@ export { ViewKeyMismatchError } from "./errors/view-key-mismatch-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongAppKeyError } from "./errors/wrong-app-key-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";
-export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
+export { deriveAccountKey, signWithAccountKey } from "./keys/account-key.ts";
+export type {
+  AccountKey,
+  AccountKeySignature,
+  DeriveAccountKeyErrorType,
+  SignWithAccountKeyErrorType,
+} from "./keys/account-key.ts";
 export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
 export type {
   AppKey,
@@ -140,12 +147,12 @@ export type {
   DeriveAppKeyErrorType,
   SignWithAppKeyErrorType,
 } from "./keys/app-key.ts";
-export { loadCrypto } from "./shell/load-crypto.ts";
-export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";
 export { localProver } from "./prover/local-prover.ts";
 export type { LocalProver, Prover, ProverWorker, WorkerProver } from "./prover/types.ts";
 export { workerProver } from "./prover/worker-prover.ts";
 export type { WorkerProverOptions } from "./prover/worker-prover.ts";
+export { loadCrypto } from "./shell/load-crypto.ts";
+export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";
 export { custom } from "./transports/custom.ts";
 export { fallback } from "./transports/fallback.ts";
 export { http } from "./transports/http.ts";
@@ -161,14 +168,6 @@ export type {
 } from "./transports/types.ts";
 export { exportViewKey } from "./view/export-view-key.ts";
 export type { ExportViewKeyErrorType } from "./view/export-view-key.ts";
-export { deriveAccountKey, signWithAccountKey } from "./keys/account-key.ts";
-export type {
-  AccountKey,
-  AccountKeySignature,
-  DeriveAccountKeyErrorType,
-  SignWithAccountKeyErrorType,
-} from "./keys/account-key.ts";
-export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
 export type {
   ReceivedViewNote,
   SentViewNote,
