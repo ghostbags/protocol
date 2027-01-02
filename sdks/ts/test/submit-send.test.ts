@@ -58,7 +58,7 @@ const proofOf = (body: string | undefined): Proof => {
   };
 };
 
-type Outcome = "lands" | "stays-signed" | "rejected" | "forgets-once";
+type Outcome = "lands" | "stays-signed" | "rejected" | "forgets-once" | "busy-once";
 
 type Committee = {
   readonly node: (up: boolean) => FakeNode;
@@ -88,9 +88,22 @@ const committee = (pool: FakePool, outcome: Outcome): Committee => {
       );
     }
   };
+  let busy = outcome === "busy-once";
   const verify = (call: NodeCall): NodeReply => {
     const proof = proofOf(call.body);
     known.set(proof.proofHash, proof);
+    if (busy) {
+      busy = false;
+      return {
+        status: 200,
+        body: {
+          proofHash: proof.proofHash,
+          status: "rejected",
+          error: "PreviousResultNotLanded",
+          message: "The Leader waits for an earlier result to land.",
+        },
+      };
+    }
     return outcome === "rejected"
       ? {
           status: 409,
@@ -206,6 +219,19 @@ describe("submitSend", () => {
   it("sends the same proof again when the Leader does not know it", async () => {
     const pool = shielded();
     const nodes = committee(pool, "forgets-once");
+    const run = await prepared(pool, [nodes.node(true), nodes.node(true), nodes.node(true)]);
+
+    const sent = await submitSend(run.client, run.plan);
+
+    const sentProofs = posts(run);
+    expect(sentProofs).toHaveLength(2);
+    expect(sentProofs[0]?.body).toBe(sentProofs[1]?.body);
+    expect(sent.transactionHash).toBe(pool.logs()[0]?.transactionHash);
+  });
+
+  it("sends the same proof again when the Leader is busy with an earlier result", async () => {
+    const pool = shielded();
+    const nodes = committee(pool, "busy-once");
     const run = await prepared(pool, [nodes.node(true), nodes.node(true), nodes.node(true)]);
 
     const sent = await submitSend(run.client, run.plan);

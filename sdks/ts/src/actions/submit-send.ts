@@ -88,12 +88,42 @@ const notLanded = (watch: Watch, status: Waiting): SendNotLandedError =>
     message: `The send was not in a block after ${watch.timeoutMs} ms (last status: ${status}). A signed result can still land later, so scan the Bag before you spend these notes again.`,
   });
 
+const RETRY_CODES: ReadonlySet<string> = new Set([
+  "ChainUnavailable",
+  "LeaderUnavailable",
+  "NotEnoughSignatures",
+  "NotLeader",
+  "PreviousResultNotLanded",
+  "Unavailable",
+]);
+
+const isFinalRefusal = (
+  reply: ProofStatusReply,
+): reply is Extract<ProofStatusReply, { status: "rejected" }> =>
+  reply.status === "rejected" && !RETRY_CODES.has(reply.code);
+
+const needsProofAgain = (
+  reply: ProofStatusReply,
+): reply is Extract<ProofStatusReply, { status: "unknown" | "rejected" }> =>
+  reply.status === "unknown" || reply.status === "rejected";
+
 const nextReply = async (watch: Watch, reply: ProofStatusReply): Promise<ProofStatusReply> => {
-  const next =
-    reply.status === "unknown"
-      ? await postProof(watch.verifiers, watch.body)
-      : await getProofStatus(watch.verifiers, watch.proof.proofHash);
+  const next = needsProofAgain(reply)
+    ? await postProof(watch.verifiers, watch.body)
+    : await getProofStatus(watch.verifiers, watch.proof.proofHash);
   return next.isOk() ? next.value : reply;
+};
+
+const postUntilTaken = async (
+  watch: Watch,
+): Promise<Result<ProofStatusReply, VerifierUnavailableError>> => {
+  for (;;) {
+    const posted = await postProof(watch.verifiers, watch.body);
+    if (posted.isOk() || watch.client.now() >= watch.deadline) {
+      return posted;
+    }
+    await watch.client.sleep(SEND_POLL_MS);
+  }
 };
 
 const waitForLanded = async (
@@ -101,12 +131,12 @@ const waitForLanded = async (
   first: ProofStatusReply,
 ): Promise<Result<bigint, SendRejectedError | SendNotLandedError>> => {
   let reply = first;
-  let shown: Waiting = "checking";
+  let shown: Waiting | undefined;
   for (;;) {
-    if (reply.status === "rejected") {
+    if (isFinalRefusal(reply)) {
       return Result.err(rejected(watch.proof.proofHash, reply));
     }
-    if (reply.status !== "unknown" && (reply.status !== shown || reply.status === "landed")) {
+    if (!needsProofAgain(reply) && (reply.status !== shown || reply.status === "landed")) {
       shown = reply.status;
       watch.onStatus({ status: reply.status, proofHash: watch.proof.proofHash });
     }
@@ -114,7 +144,7 @@ const waitForLanded = async (
       return Result.ok(reply.nonce);
     }
     if (watch.client.now() >= watch.deadline) {
-      return Result.err(notLanded(watch, shown));
+      return Result.err(notLanded(watch, shown ?? "checking"));
     }
     await watch.client.sleep(SEND_POLL_MS);
     reply = await nextReply(watch, reply);
@@ -144,12 +174,6 @@ const findTransaction = async (
     await watch.client.sleep(SEND_POLL_MS);
   }
 };
-
-const firstStatus = (
-  proof: TransferProof,
-  reply: ProofStatusReply,
-): Result<ProofStatusReply, SendRejectedError> =>
-  reply.status === "rejected" ? Result.err(rejected(proof.proofHash, reply)) : Result.ok(reply);
 
 const noStatus = (): void => undefined;
 
@@ -189,8 +213,7 @@ const submit = async (
       timeoutMs,
       onStatus,
     };
-    const posted = yield* Result.await(postProof(verifiers, watch.body));
-    const first = yield* firstStatus(proof, posted);
+    const first = yield* Result.await(postUntilTaken(watch));
     const nonce = yield* Result.await(waitForLanded(watch, first));
     const committed = yield* Result.await(findTransaction(watch));
     return Result.ok({
