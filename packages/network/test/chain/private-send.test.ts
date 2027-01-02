@@ -1,7 +1,13 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { noteTree, noteTreePath, provePrivateSend, screeningDigest } from "@ghostbags/crypto";
+import {
+  noteTree,
+  noteTreePath,
+  provePrivateSend,
+  proveUnshield,
+  screeningDigest,
+} from "@ghostbags/crypto";
 import {
   commitmentFromHidden,
   hiddenOwner,
@@ -49,6 +55,7 @@ import type {
   RunningRelayer,
   SendResult,
   PrivateSendRequest,
+  UnshieldRequest,
 } from "../../src/index.ts";
 import { TEST_NODES, verifierEnv } from "../committee-keys.ts";
 import type { Anvil } from "./anvil.ts";
@@ -262,7 +269,7 @@ const sendRequest = (parameters: {
   };
 };
 
-const postVerify = async (request: PrivateSendRequest) => {
+const postVerify = async (request: PrivateSendRequest | UnshieldRequest) => {
   const [leader] = running().nodes;
   const response = await fetch(`http://127.0.0.1:${leader?.port ?? 0}/verify`, {
     method: "POST",
@@ -534,4 +541,63 @@ describe("a private send lands on a local chain", () => {
     };
     expect(await revertOf(simulate(reused))).toBe("SpentNullifier");
   }, 60_000);
+});
+
+describe("an unshield lands on a local chain", () => {
+  it("pays the recipient the amount minus the Protocol fee, pays the relayer the Network fee and adds the change note", async () => {
+    const recipient = privateKeyToAccount(
+      keccak256(bytesToHex(new Uint8Array(32).fill(0x29))),
+    ).address;
+    const note = shielded()[1] ?? expect.fail("No second shielded note.");
+    const leaves = [
+      ...shielded().map((shieldedNote) => shieldedNote.commitment),
+      noteOf(receiver(), PAID, blindingOf(0x43)).commitment,
+      noteOf(sender(), NOTE_VALUE - PAID - NETWORK_FEE, blindingOf(0x73)).commitment,
+      noteOf(sender(), 10_000n, blindingOf(0x45)).commitment,
+      noteOf(receiver(), PAID - 10_000n - NETWORK_FEE, blindingOf(0x75)).commitment,
+    ];
+    const amount = 50_000n;
+    const change = noteOf(sender(), note.value - amount - NETWORK_FEE, blindingOf(0x79));
+    const changeMemo = memoFor(sender(), 9, change);
+    const proved = proveUnshield({
+      chainId: BigInt(foundry.id),
+      pool: ready().chain.pool,
+      appId: 0n,
+      maxAppFeeBps: 0,
+      token: ready().chain.token,
+      changeMemo: hexToBytes(changeMemo),
+      spendingKey: sender().spendingKey,
+      note: {
+        value: note.value,
+        blinding: note.blinding,
+        path: noteTreePath(noteTree(leaves).unwrap(), 1).unwrap(),
+      },
+      asset: ASSET,
+      amount,
+      fee: NETWORK_FEE,
+      recipient,
+      change: { owner: sender().owner, blinding: change.blinding },
+      randomBytes: counterRandom(900),
+    }).unwrap();
+    const relayerBalance = await tokenBalance(RELAYER_ADDRESS);
+    const request: UnshieldRequest = {
+      proof: bytesToHex(proved.proof),
+      statement: proved.statement,
+      token: ready().chain.token,
+      appId: 0n,
+      maxAppFeeBps: 0,
+      changeMemo,
+    };
+
+    const reply = await postVerify(request);
+
+    expect(reply.status).toBe(200);
+    const result = resultOf(reply.body);
+    await eventually(async () => (await readPool("noteCount")) === 7n, "the change note");
+    expect(await readPool("currentRoot")).toBe(result.fields.newRoot);
+    expect(await spent(`0x${proved.statement.nullifier}`)).toBe(true);
+    expect(await tokenBalance(recipient)).toBe(amount - amount / 1000n);
+    expect(await tokenBalance(RELAYER_ADDRESS)).toBe(relayerBalance + NETWORK_FEE);
+    expect(await clients(ready().anvil.rpcUrl).public.getBalance({ address: recipient })).toBe(0n);
+  }, 90_000);
 });
