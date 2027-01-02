@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { noteTree, noteTreeRoot, sealShieldNote } from "@ghostbags/crypto";
-import { nullifier } from "@orbinum/crypto";
-import { decodeFunctionData, encodeFunctionResult, getAddress, parseAbi } from "viem";
+import { noteTree, noteTreeRoot, sealShieldNote, sealTaggedMemo } from "@ghostbags/crypto";
+import type { MemoNote } from "@ghostbags/crypto";
+import { noteCommitment, nullifier } from "@orbinum/crypto";
+import { Result } from "better-result";
+import { decodeFunctionData, encodeFunctionResult, getAddress, hexToBytes, parseAbi } from "viem";
 import type { Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { scanBag } from "../src/actions/index.ts";
+import { addNotes } from "../src/scan/add-notes.ts";
+import { planPaymentMemos } from "../src/memos/plan-payment-memos.ts";
 import { xLayerTestnet } from "../src/chains/index.ts";
 import type { GhostChain } from "../src/chains/index.ts";
 import {
@@ -490,5 +494,239 @@ describe("scanBag", () => {
     await scanOnce(mine, leaves, { spent: [] }, before);
 
     expect(before).toStrictEqual(copy);
+  });
+});
+
+const payment = (value: bigint, fill: number): MemoNote => ({
+  value,
+  asset: 1,
+  blinding: `${fill.toString(16).padStart(2, "0")}000000`.repeat(12),
+});
+
+const leafAt = (leaves: ReadonlyArray<Leaf>, index: number): Leaf =>
+  leaves[index] ?? expect.fail(`no leaf ${index}`);
+
+type Send = { readonly leaves: readonly [Leaf, Leaf]; readonly state: BagState };
+
+const send = (
+  sender: Bag,
+  state: BagState,
+  receiver: Bag,
+  paid: MemoNote,
+  change: MemoNote,
+): Send =>
+  planPaymentMemos({
+    bag: sender,
+    state,
+    receiver: { ghostAddress: receiver.ghostAddress, keyBundle: receiver.keyBundle },
+    payment: paid,
+    change,
+    queuedSelfTags: [],
+  }).match({
+    ok: (plan) => {
+      const [paymentOutput, changeOutput] = plan.outputs;
+      const leafOf = (output: typeof paymentOutput, memo: Uint8Array): Leaf => ({
+        commitment: noteCommitment(output.value.toString(), 1, output.owner, output.blinding),
+        memo: `0x${Buffer.from(memo).toString("hex")}`,
+      });
+      return {
+        leaves: [leafOf(paymentOutput, plan.memos[0]), leafOf(changeOutput, plan.memos[1])],
+        state: plan.state,
+      };
+    },
+    err: (error) => expect.fail(error.message),
+  });
+
+type Payments = {
+  readonly sender: Bag;
+  readonly receiver: Bag;
+  readonly leaves: ReadonlyArray<Leaf>;
+  readonly senderState: BagState;
+};
+
+const twoPayments = async (): Promise<Payments> => {
+  const [sender, receiver] = [bag(0x41), bag(0x42)];
+  const shield = shieldLeaf(sender, 1, 100_000n);
+  const shielded = await scanOnce(sender, [shield]);
+  const first = send(sender, shielded, receiver, payment(30_000n, 0x0c), payment(68_000n, 0x0d));
+  const afterFirst = await scanOnce(sender, [shield, ...first.leaves], {}, first.state);
+  const second = send(sender, afterFirst, receiver, payment(20_000n, 0x0e), payment(46_000n, 0x0f));
+  return {
+    sender,
+    receiver,
+    leaves: [shield, ...first.leaves, ...second.leaves],
+    senderState: second.state,
+  };
+};
+
+describe("scanBag finds payments", () => {
+  it("finds a first payment in a handshake and the next payment in a tagged memo of its channel", async () => {
+    const { receiver, leaves } = await twoPayments();
+
+    const state = await scanOnce(receiver, leaves);
+    const [inbound] = state.channels.inbound;
+
+    expect(hexToBytes(leafAt(leaves, 1).memo)).toHaveLength(1317);
+    expect(hexToBytes(leafAt(leaves, 3).memo)).toHaveLength(101);
+    expect(
+      state.notes.map((note) => [note.leafIndex, note.value, note.messageNumber]),
+    ).toStrictEqual([
+      [1, 30_000n, 0],
+      [3, 20_000n, 1],
+    ]);
+    expect(state.notes.every((note) => note.channel === inbound?.channel)).toBe(true);
+    expect(state.channels.inbound).toStrictEqual([
+      { channel: inbound?.channel, nextMessage: 2, openedAt: 1 },
+    ]);
+    expect(bagBalance(state, TOKEN_A)).toBe(50_000n);
+  });
+
+  it("gives the sender its change notes and the open channel to the receiver", async () => {
+    const { sender, receiver, leaves, senderState } = await twoPayments();
+
+    const state = await scanOnce(sender, leaves, {}, senderState);
+
+    expect(state.notes.map((note) => [note.leafIndex, note.value, note.channel])).toStrictEqual([
+      [0, 100_000n, "self"],
+      [2, 68_000n, "self"],
+      [4, 46_000n, "self"],
+    ]);
+    expect(state.channels.outbound).toStrictEqual([
+      {
+        status: "open",
+        receiver: receiver.owner,
+        channel: senderState.channels.outbound[0]?.channel,
+        outgoingIndex: 0,
+        nextMessage: 2,
+        openedAt: 1,
+      },
+    ]);
+    expect(state.channels.self.nextMessage).toBe(4);
+  });
+
+  it("keeps the message counter of an open channel when a copy of its handshake comes later", async () => {
+    const { sender, leaves, senderState } = await twoPayments();
+    const copy = { ...leafAt(leaves, 1), commitment: shieldLeaf(bag(0x43), 1, 1n).commitment };
+
+    const state = await scanOnce(sender, [...leaves, copy], {}, senderState);
+
+    expect(state.channels.outbound).toHaveLength(1);
+    expect(state.channels.outbound[0]).toMatchObject({ nextMessage: 2, openedAt: 1 });
+  });
+
+  it("marks the channel open only when the scan finds its handshake", async () => {
+    const [sender, receiver] = [bag(0x41), bag(0x42)];
+    const shield = shieldLeaf(sender, 1, 100_000n);
+    const shielded = await scanOnce(sender, [shield]);
+    const first = send(sender, shielded, receiver, payment(30_000n, 0x0c), payment(68_000n, 0x0d));
+
+    const notLanded = await scanOnce(sender, [shield], {}, first.state);
+    const landed = await scanOnce(sender, [shield, ...first.leaves], {}, first.state);
+
+    expect(notLanded.channels.outbound.map((channel) => channel.status)).toStrictEqual(["pending"]);
+    expect(landed.channels.outbound.map((channel) => channel.status)).toStrictEqual(["open"]);
+  });
+
+  it("gives a sender restored from the 24 words its channels, so the next payment is tagged", async () => {
+    const { sender, receiver, leaves, senderState } = await twoPayments();
+
+    const restored = await scanOnce(sender, leaves);
+    const next = send(sender, restored, receiver, payment(1n, 0x10), payment(45_999n, 0x11));
+
+    expect(restored.channels).toStrictEqual(
+      (await scanOnce(sender, leaves, {}, senderState)).channels,
+    );
+    expect(restored.channels.nextOutgoingIndex).toBe(1);
+    expect(hexToBytes(next.leaves[0].memo)).toHaveLength(101);
+    expect(
+      (await scanOnce(receiver, [...leaves, ...next.leaves])).notes.map((note) => note.value),
+    ).toStrictEqual([30_000n, 20_000n, 1n]);
+  });
+
+  it("finds the tagged payment with the channel of its state from an earlier scan", async () => {
+    const { receiver, leaves } = await twoPayments();
+    const before = await scanOnce(receiver, leaves.slice(0, 3));
+
+    const after = await scanOnce(receiver, leaves, {}, before);
+
+    expect(before.notes.map((note) => note.value)).toStrictEqual([30_000n]);
+    expect(after).toStrictEqual(await scanOnce(receiver, leaves));
+  });
+
+  it("shows nothing to another Bag", async () => {
+    const { leaves } = await twoPayments();
+
+    const state = await scanOnce(bag(0x43), leaves);
+
+    expect(state.notes).toStrictEqual([]);
+    expect(state.channels.inbound).toStrictEqual([]);
+    expect(state.channels.outbound).toStrictEqual([]);
+  });
+
+  it("drops a handshake whose note does not match the leaf and does not open its channel", async () => {
+    const [sender, receiver] = [bag(0x41), bag(0x42)];
+    const shield = shieldLeaf(sender, 1, 100_000n);
+    const shielded = await scanOnce(sender, [shield]);
+    const first = send(sender, shielded, receiver, payment(30_000n, 0x0c), payment(68_000n, 0x0d));
+    const fake = { ...first.leaves[0], commitment: shieldLeaf(bag(0x43), 1, 1n).commitment };
+    const channel = first.state.channels.outbound[0]?.channel.slice(2) ?? expect.fail("no channel");
+    const tagged = {
+      commitment: noteCommitment("5", 1, receiver.owner, payment(5n, 0x12).blinding),
+      memo: sealTaggedMemo({ channel, messageNumber: 1, note: payment(5n, 0x12) }).unwrap(),
+    };
+
+    const state = await scanOnce(receiver, [shield, fake, first.leaves[1], tagged]);
+
+    expect(state.notes).toStrictEqual([]);
+    expect(state.channels.inbound).toStrictEqual([]);
+    expect(bagBalance(state, TOKEN_A)).toBe(0n);
+  });
+
+  it("drops a tagged payment memo with a fake note, but counts its message number", async () => {
+    const { receiver, leaves } = await twoPayments();
+    const fake = { ...leafAt(leaves, 3), commitment: shieldLeaf(bag(0x43), 1, 1n).commitment };
+
+    const state = await scanOnce(receiver, [...leaves.slice(0, 3), fake]);
+
+    expect(state.notes.map((note) => note.value)).toStrictEqual([30_000n]);
+    expect(bagBalance(state, TOKEN_A)).toBe(30_000n);
+    expect(state.channels.inbound[0]?.nextMessage).toBe(2);
+  });
+});
+
+describe("addNotes with keys that cannot open handshakes", () => {
+  it("finds tagged payments in the channels of the state, but no new handshake", async () => {
+    const { receiver, leaves } = await twoPayments();
+    const full = await scanOnce(receiver, leaves);
+    const start = await scanOnce(receiver, []);
+    const wire = leaves.map((leaf, at) => ({
+      leafIndex: at,
+      commitment: `0x${leaf.commitment}` as const,
+      memo: leaf.memo,
+      blockNumber: BigInt(100 + at),
+      transactionHash: TX_HASH,
+    }));
+    const keys = {
+      owner: receiver.owner,
+      selfChannel: receiver.selfChannel,
+      nullifierOf: (commitment: string) => Result.ok(nullifier(commitment, receiver.spendingKey)),
+    };
+
+    const withChannels = addNotes(
+      {
+        ...start,
+        channels: {
+          ...start.channels,
+          inbound: full.channels.inbound.map((inbound) => ({ ...inbound, nextMessage: 1 })),
+        },
+      },
+      wire,
+      keys,
+    ).unwrap();
+    const withoutChannels = addNotes(start, wire, keys).unwrap();
+
+    expect(withChannels.found.map((note) => note.value)).toStrictEqual([20_000n]);
+    expect(withChannels.channels.inbound).toStrictEqual(full.channels.inbound);
+    expect(withoutChannels.found).toStrictEqual([]);
   });
 });

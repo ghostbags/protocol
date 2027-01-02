@@ -32,6 +32,9 @@ import {
   NOTE_TREE_CASES,
   NOTE_TREES_SUITE,
   noteTreeVectorFile,
+  PAYMENT_MEMO_CASES,
+  PAYMENT_MEMOS_SUITE,
+  paymentMemoVectorFile,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
   precompileSignatureVectorFile,
@@ -94,6 +97,10 @@ const files = [
   {
     name: `${NOTE_TREES_SUITE}.json`,
     text: formatVectorFile(noteTreeVectorFile(NOTE_TREE_CASES)),
+  },
+  {
+    name: `${PAYMENT_MEMOS_SUITE}.json`,
+    text: formatVectorFile(paymentMemoVectorFile(PAYMENT_MEMO_CASES)),
   },
   {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,

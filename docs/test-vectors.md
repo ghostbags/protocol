@@ -349,6 +349,32 @@ The first vector is a **Shield** of 0.1 with a **Protocol fee** of 0.10% and an 
 
 The TypeScript test opens each memo and computes each hidden owner and commitment with `@orbinum/crypto`. The Foundry test `contracts/test/pool/GhostPoolShield.t.sol` shields with the `hiddenOwner` and `memo` of the first vector. Read the file in Solidity with `contracts/test/utils/ShieldNoteVectors.sol`.
 
+## Suite `payment-memos`
+
+Memos of the payment output of a **Private send**, with `@orbinum/crypto` 0.3.1. The first payment from a sender **Bag** to a receiver **Bag** is a handshake memo, and the later payments are tagged memos in the channel that the handshake opened. [`interfaces.md`](interfaces.md#payment-memos) gives the formats.
+
+| Field                  | Bytes     | Value                                                                                                                         |
+| ---------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `name`                 |           | A unique sentence                                                                                                             |
+| `senderSeed`           | 32        | The **Bag seed** of the sender. It is a public test seed.                                                                     |
+| `receiverSeed`         | 32        | The **Bag seed** of the receiver. It is a public test seed.                                                                   |
+| `receiverGhostAddress` |           | The `gb1` **Ghost address** of the receiver                                                                                   |
+| `receiverOwner`        | 48        | The owner of the receiver, 96 hex characters with no `0x`                                                                     |
+| `outgoingIndex`        |           | The outgoing index of the handshake that opened the channel, a JSON number from 0                                             |
+| `format`               |           | `handshake` or `tagged`                                                                                                       |
+| `messageNumber`        |           | 0 for a handshake, else the message number of the tagged memo in the channel, a JSON number from 1                            |
+| `channel`              | 32        | The channel that the handshake opened, 64 hex characters with no `0x`                                                         |
+| `value`                |           | The value of the note in base units, a decimal string                                                                         |
+| `asset`                |           | The asset number of the token, a JSON number                                                                                  |
+| `blinding`             | 48        | The blinding of the note, 96 hex characters with no `0x`                                                                      |
+| `memo`                 | 1317, 101 | The handshake memo (`0x12 ‖ …`) or the tagged memo (`0x11 ‖ memoTag ‖ ciphertext`). It opens to `{ value, asset, blinding }`. |
+| `memoTag`              | 16        | A tagged memo: the tag of message `messageNumber`. A handshake: the outgoing tag `outgoingTag(senderSeed, 0, outgoingIndex)`  |
+| `commitment`           | 48        | `noteCommitment(value, asset, receiverOwner, blinding)`, the leaf that the memo must match, with no `0x`                      |
+
+The vectors for seed `0x03` to seed `0x7f` are one handshake and 2 tagged memos (messages 1 and 2) of the same channel. The last vector is a handshake in the other direction, which opens another channel.
+
+The TypeScript test opens each handshake with `openHandshake(receiverSeed, 0, memo)` and `openOutgoing(senderSeed, 0, outgoingIndex, memo)`, and each tagged memo with `openTagged(channel, messageNumber, memo)`. It also checks the tags, the ghost address and the commitment.
+
 ## Suite `commit-shields`
 
 `commitShields` results of the **Committee**, in order, for chain 31337 and a **Pool** at `0x5eed0000000000000000000000000000000000b1`. The first result commits shields 1 and 2 to the empty tree with nonce 0. The second commits shield 3 after them with nonce 1. The shields use the hidden owners, memos, assets and net amounts of the `shield-notes` vectors. [`interfaces.md`](interfaces.md#commit-shields) gives the formats.

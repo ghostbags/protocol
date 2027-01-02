@@ -1,4 +1,11 @@
-import { EMPTY_NOTE_FRONTIER, frontierRoot, noteNullifier } from "@ghostbags/crypto";
+import {
+  EMPTY_NOTE_FRONTIER,
+  frontierRoot,
+  noteNullifier,
+  openHandshakeMemo,
+  openSentHandshake,
+  outgoingMemoTag,
+} from "@ghostbags/crypto";
 import type { Bag, CryptoNotLoadedError } from "@ghostbags/crypto";
 import { Result } from "better-result";
 import type { Hex } from "viem";
@@ -45,6 +52,11 @@ const bagKeys = (bag: Bag): ScanKeys => ({
   owner: bag.owner,
   selfChannel: bag.selfChannel,
   nullifierOf: (commitment) => noteNullifier(commitment, bag.spendingKey),
+  handshakes: {
+    open: (memo, commitment) => openHandshakeMemo({ bag, memo, commitment }),
+    outgoingTag: (outgoingIndex) => outgoingMemoTag(bag, outgoingIndex),
+    openSent: (outgoingIndex, memo) => openSentHandshake({ bag, outgoingIndex, memo }),
+  },
 });
 
 const emptyState = (
@@ -58,7 +70,7 @@ const emptyState = (
     owner,
     tree: EMPTY_NOTE_FRONTIER,
     root: `0x${root}`,
-    channels: { self: { nextMessage: 1 } },
+    channels: { self: { nextMessage: 1 }, inbound: [], outbound: [], nextOutgoingIndex: 0 },
     tokens: [],
     notes: [],
   }));
@@ -193,7 +205,7 @@ const scanNewNotes = async (
       ...state,
       tree: added.tree,
       root: recentRoot,
-      channels: { ...state.channels, self: { nextMessage: added.nextMessage } },
+      channels: added.channels,
       tokens,
       notes: [...state.notes, ...notes],
     });

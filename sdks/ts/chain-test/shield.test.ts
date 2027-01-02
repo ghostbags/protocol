@@ -36,7 +36,8 @@ import {
   loadCrypto,
   openBag,
 } from "../src/index.ts";
-import type { Bag, GhostBagsError, GhostClient } from "../src/index.ts";
+import type { Bag, BagState, GhostBagsError, GhostClient } from "../src/index.ts";
+import { EMPTY_NOTE_FRONTIER } from "@ghostbags/crypto";
 
 const RPC = process.env["LOCAL_RPC"] ?? "";
 const ML_DSA_65 = "0x786c617965720000000000000000000000000100";
@@ -293,6 +294,31 @@ describe("shield into the queue on a local chain", () => {
     expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(openedNote(bag, plan, 1)).toBeUndefined();
     expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
+  });
+
+  it("starts after the self-channel messages of the Bag state, which can hold change notes", async () => {
+    const { client, pool, token, holder, bag } = setup();
+    const bagState: BagState = {
+      chainId: client.chain.id,
+      pool,
+      owner: bag.owner,
+      tree: EMPTY_NOTE_FRONTIER,
+      root: `0x${"00".repeat(48)}`,
+      channels: { self: { nextMessage: 9 }, inbound: [], outbound: [], nextOutgoingIndex: 0 },
+      tokens: [],
+      notes: [],
+    };
+
+    const plan = await prepareShield(client, {
+      bag,
+      state: bagState,
+      token,
+      amount: MIN_SHIELD,
+      account: holder,
+    });
+
+    expect(openedNote(bag, plan, 3)).toBeUndefined();
+    expect(openedNote(bag, plan, 9)).toMatchObject({ value: "99600", asset: 1 });
   });
 
   it("shows a queued Shield as waiting and an unknown shield id as not found", async () => {
