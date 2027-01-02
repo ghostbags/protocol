@@ -31,4 +31,6 @@ COPY --chmod=0755 packages/network/docker-entrypoint.sh /usr/local/bin/ghostbags
 RUN mkdir -p /data /locks && chown node:node /data /locks
 USER node
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT ["/usr/local/bin/ghostbags-network"]

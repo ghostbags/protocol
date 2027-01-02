@@ -8,8 +8,12 @@ if [ "${ROLE:-}" = relayer ]; then
     echo "relayer: Set the environment variable RELAYER_KEY_LOCK_FILE to the lock file of the relayer key." >&2
     exit 1
   fi
-  echo "relayer: waiting for the lock on the relayer key"
-  exec flock --exclusive "$RELAYER_KEY_LOCK_FILE" node "$main"
+  exec 9>>"$RELAYER_KEY_LOCK_FILE"
+  if ! flock --exclusive --nonblock 9; then
+    echo "relayer: another process holds the lock on the relayer key. Waiting for it."
+    flock --exclusive 9
+  fi
+  exec node "$main"
 fi
 
 exec node "$main"
