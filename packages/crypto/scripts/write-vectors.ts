@@ -11,6 +11,9 @@ import {
   BAG_SEED_CASES,
   BAG_SEEDS_SUITE,
   bagSeedVectorFile,
+  BUNDLE_COMMITMENT_CASES,
+  BUNDLE_COMMITMENTS_SUITE,
+  bundleCommitmentVectorFile,
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
@@ -40,6 +43,10 @@ const files = [
   {
     name: `${BAG_SEEDS_SUITE}.json`,
     text: formatVectorFile(await bagSeedVectorFile(BAG_SEED_CASES)),
+  },
+  {
+    name: `${BUNDLE_COMMITMENTS_SUITE}.json`,
+    text: formatVectorFile(bundleCommitmentVectorFile(BUNDLE_COMMITMENT_CASES)),
   },
   {
     name: `${COMMITTEE_SIGNATURES_SUITE}.json`,

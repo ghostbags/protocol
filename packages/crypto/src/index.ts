@@ -157,3 +157,11 @@ export {
   toOrbinumAddress,
   X_WING_PUBLIC_KEY_LENGTH,
 } from "./address/ghost-address.ts";
+export {
+  BUNDLE_COMMITMENT_CASES,
+  BUNDLE_COMMITMENTS_SUITE,
+  type BundleCommitmentCase,
+  type BundleCommitmentVector,
+  bundleCommitmentVectorFile,
+  parseBundleCommitmentVectors,
+} from "./vectors/bundle-commitments.ts";
