@@ -226,7 +226,7 @@ The formats and error codes are in [`docs/interfaces.md`](../../docs/interfaces.
 
 ### Screener start
 
-`startScreener(env)` reads the config, checks its key against the **Pool**, loads the sanctions list, starts the HTTP server and then the rounds. It returns a `Result` with the port, the `screener` and a `close` function, or the error that stopped the start. Each sent or failed batch is one line on the standard output, with the decision, the shield IDs and the transaction hash. The **Screener** never writes its keys or the RPC URL.
+`startScreener(env)` reads the config, checks its key against the **Pool**, loads the sanctions list, starts the HTTP server and then the rounds. It returns a `Result` with the port, the `screener` and a `close` function, or the error that stopped the start. Each sent or failed batch is one line on the standard output, with the decision, the shield IDs and the transaction hash. The **Screener** never writes its keys or the RPC URL. An error about the sanctions list names only the origin and the path of its URL, so a token in the query or the user info of `SCREENER_SANCTIONS_URL` stays out of the log.
 
 ## Local chain tests
 

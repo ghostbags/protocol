@@ -15,16 +15,23 @@ export type LoadSanctionsListError = SanctionsListFetchError | SanctionsListForm
 
 const HTTP_OK = 200;
 
-const fetchFailed = (url: string, status: number | undefined, cause: unknown) =>
-  new SanctionsListFetchError({
-    url,
+const shownUrl = (url: string): string =>
+  Result.try(() => new URL(url))
+    .map((parsed) => `${parsed.origin}${parsed.pathname}`)
+    .unwrapOr("the SCREENER_SANCTIONS_URL address");
+
+const fetchFailed = (url: string, status: number | undefined, cause: unknown) => {
+  const shown = shownUrl(url);
+  return new SanctionsListFetchError({
+    url: shown,
     status,
     message:
       status === undefined
-        ? `The sanctions list at ${url} did not answer.`
-        : `The sanctions list at ${url} answered with status ${status}.`,
+        ? `The sanctions list at ${shown} did not answer.`
+        : `The sanctions list at ${shown} answered with status ${status}.`,
     cause,
   });
+};
 
 const readBody = async (
   url: string,

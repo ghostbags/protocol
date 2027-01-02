@@ -42,6 +42,14 @@ describe("the sanctions list source", () => {
     expect(down.isErr() && down.error._tag).toBe("SanctionsListFetchError");
   });
 
+  it("keeps the query and the user info of the URL out of its error", async () => {
+    const secretUrl = "https://reader:hunter2@lists.example/sdn.xml?token=abc123";
+    const failed = await loadSanctionsList(secretUrl, fakeFetch([{ status: 401, body: "" }]));
+    const error = failed.isErr() ? failed.error : expect.fail("The load did not fail.");
+    expect(error.message).toContain("https://lists.example/sdn.xml");
+    expect(JSON.stringify(error)).not.toMatch(/hunter2|abc123/);
+  });
+
   it("adds the deny list and keeps the time of the last good load", async () => {
     const source = sanctionsSource({
       url: URL_A,
