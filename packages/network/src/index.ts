@@ -312,3 +312,13 @@ export {
   screenerHealth,
   type WireShieldStatus,
 } from "./screener/app.ts";
+export {
+  DEFAULT_LIST_REFRESH_MS,
+  DEFAULT_MAX_BATCH,
+  DEFAULT_SANCTIONS_URL,
+  DEFAULT_SCREENER_POLL_MS,
+  loadScreenerConfig,
+  MAX_BATCH_LIMIT,
+  SCREENER_ENV,
+  type ScreenerConfig,
+} from "./screener/config.ts";
