@@ -123,3 +123,11 @@ export {
   openBag,
   type OpenBagError,
 } from "./bag/open-bag.ts";
+export {
+  BAG_SEED_CASES,
+  BAG_SEEDS_SUITE,
+  type BagSeedCase,
+  type BagSeedVector,
+  bagSeedVectorFile,
+  parseBagSeedVectors,
+} from "./vectors/bag-seeds.ts";
