@@ -6,6 +6,7 @@ The contracts, the crypto core and every SDK must agree on each digest and encod
 
 - The crypto core (`packages/crypto`) makes every vector file. Do not edit a vector file by hand.
 - A test reads a vector file and checks its own code against it. It does not make vectors.
+- The SDK (`sdks/ts`) bundles the crypto core. For a suite whose function the SDK only re-exports, or wraps so that it throws, the `packages/crypto` test is the SDK side. An SDK test reads the file when the SDK adds its own code, for example `exportViewKey` with `view-keys`.
 - One file holds one **suite**: a set of vectors with the same fields. The file name is the suite name, for example `vectors/precompile-signatures.json`.
 
 To make the files again after a change to the generator:
@@ -411,7 +412,7 @@ The TypeScript test opens each handshake with `openHandshake(receiverSeed, 0, me
 | `viewKey` | Valid only: the decoded fields `chainId`, `pool` (lowercase), `owner`, `selfChannel`, `channels` (`self`, `inbound`, `outbound`) and `notes` (`commitment`, `nullifier`) |
 | `reason`  | Invalid only: `format`, `version`, `length` or `field`                                                                                                                   |
 
-The TypeScript test decodes each valid `text` to `viewKey`, encodes it to the same `text`, and checks `owner`, the self channel and each nullifier against the library with `bagSeed`. It checks that each invalid `text` is refused with its `reason`.
+The TypeScript test decodes each valid `text` to `viewKey`, encodes it to the same `text`, and checks `owner`, the self channel and each nullifier against the library with `bagSeed`. It checks that each invalid `text` is refused with its `reason`. The SDK test `sdks/ts/test/view-key-vectors.test.ts` opens the **Bag** of each valid `bagSeed` and checks that `exportViewKey` gives `text`.
 
 ## Suite `commit-shields`
 
