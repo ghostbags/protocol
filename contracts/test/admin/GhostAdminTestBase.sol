@@ -52,9 +52,9 @@ abstract contract GhostAdminTestBase is Test {
         settings.screenerKeyHash = keccak256("screener");
     }
 
-    function deployToken(address at) internal {
+    function deployToken(address location) internal {
         deployCodeTo(
-            "ShieldTestTokens.sol:ShieldTestToken", abi.encode(uint8(6), ShieldTestToken.Behavior.Standard), at
+            "ShieldTestTokens.sol:ShieldTestToken", abi.encode(uint8(6), ShieldTestToken.Behavior.Standard), location
         );
     }
 

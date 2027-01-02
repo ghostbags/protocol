@@ -16,6 +16,11 @@ abstract contract DeployScript is Script {
         vm.stopBroadcast();
     }
 
+    function deployed(string memory contractName) public view returns (address) {
+        string memory file = string.concat("deployments/", vm.toString(block.chainid), "/", contractName, ".json");
+        return vm.parseJsonAddress(vm.readFile(file), ".address");
+    }
+
     function deployerKeyName() internal view returns (string memory) {
         if (block.chainid == LOCAL_CHAIN_ID) return "LOCAL_DEPLOYER_KEY";
         if (block.chainid == TESTNET_CHAIN_ID) return "TESTNET_DEPLOYER_KEY";
@@ -25,5 +30,9 @@ abstract contract DeployScript is Script {
 
     function deployerKey() internal view returns (uint256) {
         return vm.envUint(deployerKeyName());
+    }
+
+    function chainConfig(string memory folder) internal view returns (string memory json) {
+        json = vm.readFile(string.concat("config/", folder, "/", vm.toString(block.chainid), ".json"));
     }
 }

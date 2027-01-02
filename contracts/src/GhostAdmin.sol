@@ -18,6 +18,11 @@ enum AdminAction {
     SetScreenerKey
 }
 
+struct ScheduledAction {
+    bool pending;
+    uint64 readyAt;
+}
+
 struct AdminSettings {
     address[] tokens;
     uint64 minShield;
@@ -42,14 +47,14 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
     uint64 public maxShield;
     uint64 public poolCap;
     bytes32 public screenerKeyHash;
-    bytes32[3] private committeeKeyHashes;
+    bytes32[3] private currentCommitteeKeyHashes;
 
     address[] private listedTokens;
     mapping(address token => uint32 asset) public assetOf;
     mapping(address token => bool) public isApproved;
 
     mapping(uint256 nonce => bool) public nonceUsed;
-    mapping(bytes32 actionId => uint256 time) public readyAt;
+    mapping(bytes32 actionId => ScheduledAction) private scheduled;
 
     event PauseChanged(bool paused, uint256 nonce);
     event ActionScheduled(bytes32 indexed actionId, AdminAction action, bytes data, uint256 nonce, uint256 readyAt);
@@ -108,23 +113,23 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
         checkAction(action, data);
         actionId = authorize(action, data, nonce, signature);
         uint256 time = block.timestamp + TIMELOCK;
-        readyAt[actionId] = time;
+        scheduled[actionId] = ScheduledAction({pending: true, readyAt: uint64(time)});
         emit ActionScheduled(actionId, action, data, nonce, time);
     }
 
     function cancel(bytes32 actionId, uint256 nonce, bytes calldata signature) external {
-        if (readyAt[actionId] == 0) revert ActionNotScheduled(actionId);
+        if (!scheduled[actionId].pending) revert ActionNotScheduled(actionId);
         authorize(AdminAction.Cancel, abi.encode(actionId), nonce, signature);
-        delete readyAt[actionId];
+        delete scheduled[actionId];
         emit ActionCancelled(actionId, nonce);
     }
 
     function execute(AdminAction action, bytes calldata data, uint256 nonce) external {
         bytes32 actionId = actionDigest(action, data, nonce);
-        uint256 time = readyAt[actionId];
-        if (time == 0) revert ActionNotScheduled(actionId);
-        if (block.timestamp < time) revert ActionNotReady(actionId, time);
-        delete readyAt[actionId];
+        ScheduledAction memory entry = scheduled[actionId];
+        if (!entry.pending) revert ActionNotScheduled(actionId);
+        if (block.timestamp < entry.readyAt) revert ActionNotReady(actionId, entry.readyAt);
+        delete scheduled[actionId];
         applyAction(action, data);
         emit ActionExecuted(actionId, action, data);
     }
@@ -135,6 +140,10 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
                 ACTION_TAG, ResultDigest.domain(block.chainid, address(this)), action, keccak256(data), nonce
             )
         );
+    }
+
+    function readyAt(bytes32 actionId) external view returns (uint256) {
+        return scheduled[actionId].readyAt;
     }
 
     function poolSettings(address token) external view returns (PoolSettings memory) {
@@ -150,7 +159,11 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
 
     function committeeKeyHash(uint8 node) external view returns (bytes32) {
         if (node == 0 || node > COMMITTEE_SIZE) revert UnknownNode(node);
-        return committeeKeyHashes[node - 1];
+        return currentCommitteeKeyHashes[node - 1];
+    }
+
+    function committeeKeyHashes() external view returns (bytes32[3] memory) {
+        return currentCommitteeKeyHashes;
     }
 
     function tokens() external view returns (address[] memory) {
@@ -229,7 +242,7 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
 
     function applyCommitteeKeys(bytes32[3] memory keyHashes) private {
         checkCommitteeKeys(keyHashes);
-        committeeKeyHashes = keyHashes;
+        currentCommitteeKeyHashes = keyHashes;
     }
 
     function applyScreenerKey(bytes32 keyHash) private {

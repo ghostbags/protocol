@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.39;
 
+import {ICommitteeKeys} from "./ICommitteeKeys.sol";
 import {IProofVerifier} from "./IProofVerifier.sol";
 import {MlDsa65} from "./lib/MlDsa65.sol";
 
@@ -14,28 +15,22 @@ contract CommitteeVerifier is IProofVerifier {
     uint8 public constant COMMITTEE_SIZE = 3;
     uint8 public constant THRESHOLD = 2;
 
-    bytes32[3] private keyHashes;
+    ICommitteeKeys public immutable committeeKeys;
 
-    error InvalidKeyHash(uint8 node);
-    error DuplicateKeyHash(uint8 node);
+    error ZeroAddress();
     error UnknownNode(uint8 node);
     error NotEnoughSignatures(uint256 count, uint256 threshold);
     error NodesNotAscending(uint8 node);
     error WrongPublicKey(uint8 node);
     error InvalidSignature(uint8 node);
 
-    constructor(bytes32[3] memory committeeKeyHashes) {
-        for (uint8 node = 1; node <= COMMITTEE_SIZE; node++) {
-            requireNewKeyHash(committeeKeyHashes, node);
-        }
-        keyHashes = committeeKeyHashes;
+    constructor(ICommitteeKeys committeeKeys_) {
+        if (address(committeeKeys_) == address(0)) revert ZeroAddress();
+        committeeKeys = committeeKeys_;
     }
 
-    function keyHash(uint8 node) public view returns (bytes32) {
-        if (node == 0 || node > COMMITTEE_SIZE) {
-            revert UnknownNode(node);
-        }
-        return keyHashes[node - 1];
+    function keyHash(uint8 node) external view returns (bytes32) {
+        return keyHashOf(committeeKeys.committeeKeyHashes(), node);
     }
 
     function verify(bytes32 digest, bytes calldata signatures) external view {
@@ -43,11 +38,12 @@ contract CommitteeVerifier is IProofVerifier {
         if (entries.length < THRESHOLD) {
             revert NotEnoughSignatures(entries.length, THRESHOLD);
         }
+        bytes32[3] memory keyHashes = committeeKeys.committeeKeyHashes();
         bytes memory message = abi.encodePacked(digest);
         uint8 previous = 0;
         for (uint256 i = 0; i < entries.length; i++) {
             CommitteeSignature memory entry = entries[i];
-            bytes32 expectedKeyHash = keyHash(entry.node);
+            bytes32 expectedKeyHash = keyHashOf(keyHashes, entry.node);
             if (entry.node <= previous) {
                 revert NodesNotAscending(entry.node);
             }
@@ -68,15 +64,10 @@ contract CommitteeVerifier is IProofVerifier {
         }
     }
 
-    function requireNewKeyHash(bytes32[3] memory candidates, uint8 node) private pure {
-        bytes32 candidate = candidates[node - 1];
-        if (candidate == bytes32(0)) {
-            revert InvalidKeyHash(node);
+    function keyHashOf(bytes32[3] memory keyHashes, uint8 node) private pure returns (bytes32) {
+        if (node == 0 || node > COMMITTEE_SIZE) {
+            revert UnknownNode(node);
         }
-        for (uint8 earlier = 1; earlier < node; earlier++) {
-            if (candidates[earlier - 1] == candidate) {
-                revert DuplicateKeyHash(node);
-            }
-        }
+        return keyHashes[node - 1];
     }
 }
