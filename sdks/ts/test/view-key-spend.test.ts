@@ -41,17 +41,16 @@ const bagsFromViewKey = (): ReadonlyArray<Bag> => {
 
 type SpendAttempt = () => Promise<SendPlan | UnshieldPlan | TransferProof>;
 
+const RECIPIENT = "0x00000000000000000000000000000000000f4e5d";
+
+const unshield = (bag: Bag, amount: bigint): Promise<UnshieldPlan> =>
+  prepareUnshield(testClient(pool), { bag, state, token: TOKEN, amount, recipient: RECIPIENT });
+
 const spendAttempts = (bag: Bag): ReadonlyArray<SpendAttempt> => [
   () =>
     prepareSend(testClient(pool), { bag, state, to: owner.ghostAddress, token: TOKEN, amount: 1n }),
-  () =>
-    prepareUnshield(testClient(pool), {
-      bag,
-      state,
-      token: TOKEN,
-      amount: 1n,
-      recipient: "0x00000000000000000000000000000000000f4e5d",
-    }),
+  () => unshield(bag, 1n),
+  () => unshield(bag, 60_000n),
   () =>
     provePrivateSend(testClient(pool), {
       bag,
@@ -64,12 +63,12 @@ const spendAttempts = (bag: Bag): ReadonlyArray<SpendAttempt> => [
 ];
 
 describe("a View key cannot spend", () => {
-  it("has no spending key: a Bag made from any digest in it cannot prepare a send or unshield or make a proof", async () => {
+  it("has no spending key: a Bag made from any digest in it cannot prepare a send or unshield or make a proof, also when the unshield needs a merge", async () => {
     const attempts = bagsFromViewKey().flatMap(spendAttempts);
 
     const errors = await Promise.all(attempts.map((attempt) => rejectionOf(attempt)));
 
-    expect(errors.length).toBe(9);
+    expect(errors.length).toBe(12);
     expect(new Set(errors.map((error) => error._tag))).toStrictEqual(
       new Set(["NoSpendingKeyError"]),
     );
@@ -86,5 +85,12 @@ describe("a View key cannot spend", () => {
 
     expect(plan.status).toBe("ready");
     expect(plan.status === "ready" ? plan.inputs : []).toHaveLength(1);
+  });
+
+  it("lets the real Bag plan the merge that the same large unshield needs", async () => {
+    const plan = await unshield(owner, 60_000n);
+
+    expect(plan.status).toBe("merge-first");
+    expect(plan.merges).toHaveLength(1);
   });
 });
