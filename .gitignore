@@ -15,3 +15,6 @@ contracts/dependencies/
 .vitest/
 contracts/deployments/31337/
 .package-test/
+
+packages/network/env/*.env
+packages/network/locks/
