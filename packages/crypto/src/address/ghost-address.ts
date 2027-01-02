@@ -33,6 +33,7 @@ export class InvalidGhostAddressError extends TaggedError("InvalidGhostAddressEr
   prefix: AddressPrefix;
   reason: InvalidAddressReason;
   message: string;
+  cause?: unknown;
 }> {}
 
 export type InvalidKeyBundleReason = "hex" | "length" | "version" | "owner";
@@ -61,11 +62,12 @@ const ADDRESS_PROBLEMS: Readonly<Record<InvalidAddressReason, string>> = {
   version: "has an unknown version",
 };
 
-const addressError = (prefix: AddressPrefix, reason: InvalidAddressReason) =>
+const addressError = (prefix: AddressPrefix, reason: InvalidAddressReason, cause?: unknown) =>
   new InvalidGhostAddressError({
     prefix,
     reason,
     message: `The address ${ADDRESS_PROBLEMS[reason]}. Expected a "${prefix}1" address; check that it was copied in full.`,
+    cause,
   });
 
 const KEY_BUNDLE_PROBLEMS: Readonly<Record<InvalidKeyBundleReason, string>> = {
@@ -103,7 +105,7 @@ const decodeChecksum = (
 ): Result<Decoded, InvalidGhostAddressError> =>
   Result.try({
     try: (): Decoded => bech32m.decode(text, BECH32_MAX_LENGTH),
-    catch: () => addressError(prefix, "checksum"),
+    catch: (cause) => addressError(prefix, "checksum", cause),
   });
 
 const payloadOf = (
@@ -115,7 +117,7 @@ const payloadOf = (
   }
   return Result.try({
     try: () => bech32m.fromWords([...decoded.words]),
-    catch: () => addressError(prefix, "length"),
+    catch: (cause) => addressError(prefix, "length", cause),
   }).andThen((payload) =>
     payload.length === 1 + ADDRESS_HASH_LENGTH
       ? Result.ok(payload)
