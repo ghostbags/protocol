@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { loadRelayerConfig, RELAYER_ENV } from "../src/index.ts";
+import { loadRelayerConfig, RELAYER_ENV, startRelayer } from "../src/index.ts";
 
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const ANVIL_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -61,5 +61,32 @@ describe("loadRelayerConfig", () => {
   it("never puts the key in an error message", () => {
     const config = loadRelayerConfig(relayerEnv({ RELAYER_KEY: `${ANVIL_KEY}00` }));
     expect(config.isErr() && config.error.message).not.toContain(ANVIL_KEY.slice(2));
+  });
+});
+
+describe("startRelayer", () => {
+  it("does not start without the relayer key", async () => {
+    const started = await startRelayer(relayerEnv({ RELAYER_KEY: undefined }));
+    expect(started.isErr() && started.error).toMatchObject({
+      _tag: "EnvVarMissingError",
+      variable: "RELAYER_KEY",
+    });
+  });
+
+  it("serves its health route with its address", async () => {
+    const started = await startRelayer(relayerEnv({ RELAYER_RETRY_MS: "50" }));
+    if (started.isErr()) {
+      return expect.fail(started.error.message);
+    }
+    const response = await fetch(`http://127.0.0.1:${started.value.port}/health`);
+    await started.value.close();
+    expect(await response.json()).toMatchObject({
+      service: "relayer",
+      status: "degraded",
+      address: ANVIL_ADDRESS,
+      sent: 0,
+      lastLandedNonce: null,
+    });
+    return undefined;
   });
 });
