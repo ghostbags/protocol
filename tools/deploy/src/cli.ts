@@ -10,6 +10,11 @@ class FileSystemError extends TaggedError("FileSystemError")<{
   cause: unknown;
 }> {}
 
+type WrittenFile = {
+  readonly file: DeploymentFile;
+  readonly path: string;
+};
+
 const USAGE =
   "Usage: node tools/deploy/src/cli.ts <broadcast run-latest.json> <deployments folder>";
 
@@ -22,30 +27,30 @@ const readBroadcast = (path: string): Promise<Result<string, FileSystemError>> =
 
 const writeDeploymentFile =
   (folder: string) =>
-  (file: DeploymentFile): Promise<Result<string, FileSystemError>> => {
+  (file: DeploymentFile): Promise<Result<WrittenFile, FileSystemError>> => {
     const path = join(folder, file.path);
     return Result.tryPromise({
       try: async () => {
         await mkdir(dirname(path), { recursive: true });
         await writeFile(path, file.content);
-        return path;
+        return { file, path };
       },
       catch: (cause) =>
         new FileSystemError({ path, message: `Cannot write the deployments file ${path}.`, cause }),
     });
   };
 
-const summary = ({ deployment }: DeploymentFile, path: string): string =>
+const summary = ({ file: { deployment }, path }: WrittenFile): string =>
   `${deployment.contract} ${deployment.address} -> ${path}`;
 
 const record = (broadcastPath: string, folder: string) =>
   Result.gen(async function* () {
     const json = yield* Result.await(readBroadcast(broadcastPath));
     const files = yield* deploymentFiles(json);
-    const paths = yield* Result.await(
+    const written = yield* Result.await(
       Promise.all(files.map(writeDeploymentFile(folder))).then((results) => Result.all(results)),
     );
-    return Result.ok(files.map((file, index) => summary(file, paths[index] ?? "")));
+    return Result.ok(written.map(summary));
   });
 
 const main = async (args: ReadonlyArray<string>): Promise<number> => {
