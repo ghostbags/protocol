@@ -1,4 +1,4 @@
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -9,8 +9,8 @@ import type { ProofStore } from "./store.ts";
 import { PROOF_CACHE_CONTROL, PROOF_CONTENT_TYPE } from "./store.ts";
 import { allStored, storeProof } from "./store-proof.ts";
 import type { CopyWrite } from "./store-proof.ts";
-import { checkUpload } from "./upload.ts";
-import type { UploadError } from "./upload.ts";
+import { BadUploadError, checkUpload } from "./upload.ts";
+import type { ProofUpload, UploadError } from "./upload.ts";
 
 export const PROOF_PATH = "/proof/:proofHash";
 export const ARCHIVE_COPY_HEADER = "x-ghostbags-archive-copy";
@@ -26,22 +26,30 @@ const PROOF_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 const parseProofHash = (value: string): Hex | undefined =>
   PROOF_HASH_PATTERN.test(value) ? `0x${value.slice(2).toLowerCase()}` : undefined;
 
-const BAD_HASH = {
-  error: "BadProofHash",
-  message: "A proof hash is 0x and then 64 hex digits: the keccak256 of the proof bytes.",
-};
+const BAD_HASH_MESSAGE =
+  "A proof hash is 0x and then 64 hex digits: the keccak256 of the proof bytes.";
 
-type CopyChoice = { readonly valid: true; readonly copy?: number } | { readonly valid: false };
+const BAD_HASH = { error: "BadProofHash", message: BAD_HASH_MESSAGE };
+
+export class BadProofHashError extends TaggedError("BadProofHashError")<{ message: string }> {}
+
+type CopyChoice =
+  | { readonly status: "any" }
+  | { readonly status: "one"; readonly copy: number }
+  | { readonly status: "bad" };
 
 const COPY_PATTERN = /^[1-9][0-9]?$/;
 
 const parseCopy = (value: string | undefined, copies: number): CopyChoice => {
   if (value === undefined) {
-    return { valid: true };
+    return { status: "any" };
   }
   const copy = COPY_PATTERN.test(value) ? Number(value) : 0;
-  return copy >= 1 && copy <= copies ? { valid: true, copy } : { valid: false };
+  return copy >= 1 && copy <= copies ? { status: "one", copy } : { status: "bad" };
 };
+
+const chosenCopy = (choice: CopyChoice): number | undefined =>
+  choice.status === "one" ? choice.copy : undefined;
 
 const badCopy = (copies: number) => ({
   error: "BadCopy",
@@ -55,9 +63,13 @@ export const maxUploadBodyBytes = (maxProofBytes: number): number =>
 
 type Reply = { readonly status: ContentfulStatusCode; readonly body: unknown };
 
-const uploadRefusal = (error: Readonly<UploadError>): Reply => {
+type PutError = BadProofHashError | UploadError;
+
+const uploadRefusal = (error: Readonly<PutError>): Reply => {
   const body = (name: string) => ({ error: name, message: error.message });
   switch (error._tag) {
+    case "BadProofHashError":
+      return { status: 400, body: body("BadProofHash") };
     case "BadUploadError":
       return { status: 400, body: body("BadUpload") };
     case "UploadTooLargeError":
@@ -88,30 +100,42 @@ const storedReply = (proofHash: Hex, writes: ReadonlyArray<CopyWrite>): Reply =>
         },
       };
 
-const BAD_UPLOAD_BODY: Reply = {
-  status: 400,
-  body: { error: "BadUpload", message: "The body is not valid JSON." },
+const BAD_UPLOAD_BODY = new BadUploadError({ message: "The body is not valid JSON." });
+
+const checkProofHash = (value: string): Result<Hex, BadProofHashError> => {
+  const proofHash = parseProofHash(value);
+  return proofHash === undefined
+    ? Result.err(new BadProofHashError({ message: BAD_HASH_MESSAGE }))
+    : Result.ok(proofHash);
 };
+
+type CheckedUpload = {
+  readonly proofHash: Hex;
+  readonly upload: ProofUpload;
+};
+
+const readUpload = (
+  deps: ProofRouteDeps,
+  value: string,
+  readBody: () => Promise<Result<unknown, BadUploadError>>,
+): Promise<Result<CheckedUpload, PutError>> =>
+  Result.gen(async function* () {
+    const proofHash = yield* checkProofHash(value);
+    const body = yield* Result.await(readBody());
+    const upload = yield* checkUpload(deps, proofHash, body);
+    return Result.ok({ proofHash, upload });
+  });
 
 const handleUpload = async (
   deps: ProofRouteDeps,
   value: string,
-  readBody: () => Promise<Result<unknown, Reply>>,
-): Promise<Reply> => {
-  const proofHash = parseProofHash(value);
-  if (proofHash === undefined) {
-    return { status: 400, body: BAD_HASH };
-  }
-  const body = await readBody();
-  if (body.isErr()) {
-    return body.error;
-  }
-  const upload = checkUpload(deps, proofHash, body.value);
-  if (upload.isErr()) {
-    return uploadRefusal(upload.error);
-  }
-  return storedReply(proofHash, await storeProof(deps.copies, proofHash, upload.value.proof));
-};
+  readBody: () => Promise<Result<unknown, BadUploadError>>,
+): Promise<Reply> =>
+  (await readUpload(deps, value, readBody)).match({
+    ok: async ({ proofHash, upload }) =>
+      storedReply(proofHash, await storeProof(deps.copies, proofHash, upload.proof)),
+    err: (error) => Promise.resolve(uploadRefusal(error)),
+  });
 
 export const proofRoutes = (deps: ProofRouteDeps) =>
   new Hono()
@@ -121,10 +145,10 @@ export const proofRoutes = (deps: ProofRouteDeps) =>
         return c.json(BAD_HASH, 400);
       }
       const choice = parseCopy(c.req.query("copy"), deps.copies.length);
-      if (!choice.valid) {
+      if (choice.status === "bad") {
         return c.json(badCopy(deps.copies.length), 400);
       }
-      return (await readProof(deps.copies, proofHash, choice.copy)).match<Response>({
+      return (await readProof(deps.copies, proofHash, chosenCopy(choice))).match<Response>({
         ok: ({ copy, proof }) =>
           c.body(new Uint8Array(proof), 200, {
             "content-type": PROOF_CONTENT_TYPE,
