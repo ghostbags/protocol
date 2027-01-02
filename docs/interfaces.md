@@ -487,12 +487,13 @@ The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.ve
 
 The **Indexer** reads the chain and serves these routes over HTTP. The bodies are JSON. Block numbers are decimal strings.
 
-| Route                        | Response                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580", "poolBlock": "50417580", "notes": { "status": "synced", "noteCount": 5, "root": "0x…" } }`. `directoryBlock` and `poolBlock` are the last blocks of `GhostDirectory` and **Pool** logs that the indexer read, or `null`. `notes` is `null` when the indexer follows no **Pool** |
-| `GET /notes?from={leaf}`     | Up to 1000 notes from leaf index `from` (the default is 0), in leaf order, with the current root. See "Notes" below                                                                                                                                                                                                                                    |
-| `GET /path/{leaf}`           | The Merkle path of the leaf with this index to the current root. See "Merkle path" below                                                                                                                                                                                                                                                               |
-| `GET /bundle/{ghostAddress}` | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered`                                                                                                                                                                  |
+| Route                               | Response                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`                       | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580", "poolBlock": "50417580", "notes": { "status": "synced", "noteCount": 5, "root": "0x…" } }`. `directoryBlock` and `poolBlock` are the last blocks of `GhostDirectory` and **Pool** logs that the indexer read, or `null`. `notes` is `null` when the indexer follows no **Pool** |
+| `GET /notes?from={leaf}`            | Up to 1000 notes from leaf index `from` (the default is 0), in leaf order, with the current root. See "Notes" below                                                                                                                                                                                                                                    |
+| `GET /shield-memos?from={shieldId}` | Up to 1000 memos of the `ShieldQueued` events from shield ID `from` (the default is 1), in shield ID order. See "Shield memos" below                                                                                                                                                                                                                   |
+| `GET /path/{leaf}`                  | The Merkle path of the leaf with this index to the current root. See "Merkle path" below                                                                                                                                                                                                                                                               |
+| `GET /bundle/{ghostAddress}`        | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered`                                                                                                                                                                  |
 
 - `ghostAddress` in the path can be all lower case or all upper case. The answer has the lower-case address.
 - A bad address gives status 400 with the code `InvalidGhostAddress` and a `reason` (as in `InvalidGhostAddressError`). An address with no bundle gives status 404 with the code `BundleNotFound`.
@@ -521,6 +522,29 @@ The **Indexer** reads the chain and serves these routes over HTTP. The bodies ar
 
 - `noteCount` is the number of leaves in the tree, and `root` is its root. `next` is the `from` of the next page, or `null` on the last page. A `from` at or after `noteCount` gives no notes.
 - The notes come from the `NotesCommitted` events (see "Committed notes"). A **Bag** finds its notes when it opens the memos.
+
+### Shield memos
+
+```json
+{
+  "from": "1",
+  "shieldCount": "3",
+  "next": null,
+  "memos": [
+    {
+      "shieldId": "1",
+      "memo": "0x11…",
+      "blockNumber": "50417580",
+      "transactionHash": "0x…"
+    }
+  ]
+}
+```
+
+- The memos are the `memo` of each `ShieldQueued` event, with every status (queued, approved, rejected, refunded). Shield IDs are decimal strings.
+- `shieldCount` is the highest shield ID that the indexer read. `next` is the shield ID of the next page, or `null` after the last page. Ask again with `from` = the last `shieldId` + 1 to read only new shields.
+- A bad `from` gives status 400 with the code `InvalidShieldId`. An indexer that follows no **Pool** answers 503 with the code `ShieldMemosNotIndexed`.
+- A wallet uses the memo tags to skip the message numbers of its self channel that a queued **Shield** already uses.
 
 ### Merkle path
 

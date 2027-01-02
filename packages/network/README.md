@@ -83,7 +83,7 @@ Before the **Leader** calls `land(result)`, it puts the signed result on its **P
 
 ## Indexer
 
-The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves each **Key bundle** by its **Ghost address**. When `INDEXER_POOL_ADDRESS` is set, it also reads the `NotesCommitted` logs of the **Pool**, keeps a copy of the note tree, and serves the notes and their Merkle paths. It keeps its data in memory, so after a restart it reads the logs again from `INDEXER_DIRECTORY_FROM_BLOCK` and `INDEXER_POOL_FROM_BLOCK`.
+The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves each **Key bundle** by its **Ghost address**. When `INDEXER_POOL_ADDRESS` is set, it also reads the `NotesCommitted` logs of the **Pool**, keeps a copy of the note tree, and serves the notes and their Merkle paths. It also reads the `ShieldQueued` logs of the **Pool** and serves the memo of each queued **Shield**, so a wallet can find the free message numbers of its self channel without a full log scan. It keeps its data in memory, so after a restart it reads the logs again from `INDEXER_DIRECTORY_FROM_BLOCK` and `INDEXER_POOL_FROM_BLOCK`.
 
 - It asks for logs in ranges of `INDEXER_LOG_RANGE` blocks, from the first block up to the chain head, and then waits `INDEXER_POLL_MS` before it asks for the new blocks.
 - When a read fails, it writes one line to stderr without the RPC URL, and it reads the same range again at the next poll. It does not skip a block.
@@ -92,7 +92,7 @@ The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves
 - It writes no client IP address to its logs or its output.
 - It reads only the blocks that are `INDEXER_CONFIRMATIONS` blocks or more below the chain head.
 
-Each data source has its own files in `src/indexer/`, its own log follower (`followLogs`) and its own routes, which `createIndexerApp` puts together: `bundles.ts` and `bundle-route.ts` for the **Key bundles**, and `notes.ts`, `notes-route.ts` and `pool-logs.ts` for the notes.
+Each data source has its own files in `src/indexer/`, its own log follower (`followLogs`) and its own routes, which `createIndexerApp` puts together: `bundles.ts` and `bundle-route.ts` for the **Key bundles**, `notes.ts`, `notes-route.ts` and `pool-logs.ts` for the notes, and `shield-memos.ts`, `shield-memos-route.ts` and `shield-logs.ts` for the shield memos.
 
 ### Notes and reorgs
 
@@ -125,16 +125,17 @@ For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the ad
 
 ### Routes
 
-| Route                        | Response                                                                                                                            |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                | The last block of each log follower (`null` before the first read), and the state of the note tree (`null` with no **Pool**)        |
-| `GET /bundle/{ghostAddress}` | The **Key bundle** of the address, with its commitment, block and transaction. See [`docs/interfaces.md`](../../docs/interfaces.md) |
-| `GET /notes?from={leaf}`     | Up to 1000 notes from a leaf index, with their memos and the current root                                                           |
-| `GET /path/{leaf}`           | The Merkle path of a leaf to the current root                                                                                       |
+| Route                               | Response                                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                       | The last block of each log follower (`null` before the first read), and the state of the note tree (`null` with no **Pool**)        |
+| `GET /bundle/{ghostAddress}`        | The **Key bundle** of the address, with its commitment, block and transaction. See [`docs/interfaces.md`](../../docs/interfaces.md) |
+| `GET /notes?from={leaf}`            | Up to 1000 notes from a leaf index, with their memos and the current root                                                           |
+| `GET /path/{leaf}`                  | The Merkle path of a leaf to the current root                                                                                       |
+| `GET /shield-memos?from={shieldId}` | Up to 1000 memos of queued **Shields** from a shield ID, in shield ID order                                                         |
 
 ### Start
 
-`startIndexer(env)` reads the config, loads the crypto library when it follows a **Pool**, starts the log followers and then the HTTP server. It returns a `Result` with the port, `directoryBlock()`, `poolBlock()`, `notes()` and a `close` function that stops the followers and the server, or the error that stopped the start (`CryptoLibraryLoadError` when the WASM module does not load).
+`startIndexer(env)` reads the config, loads the crypto library when it follows a **Pool**, starts the log followers and then the HTTP server. It returns a `Result` with the port, `directoryBlock()`, `poolBlock()`, `notes()`, `shieldMemos()` and a `close` function that stops the followers and the server, or the error that stopped the start (`CryptoLibraryLoadError` when the WASM module does not load).
 
 ## Relayer
 

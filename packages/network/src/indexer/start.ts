@@ -14,6 +14,9 @@ import { confirmedHead, followLogs } from "./log-follower.ts";
 import { addNoteLogs, emptyNoteIndex } from "./notes.ts";
 import type { NoteIndex } from "./notes.ts";
 import { poolReader } from "./pool-logs.ts";
+import { shieldLogReader } from "./shield-logs.ts";
+import { addShieldMemoLogs, EMPTY_SHIELD_MEMO_INDEX } from "./shield-memos.ts";
+import type { ShieldMemoIndex } from "./shield-memos.ts";
 
 export type IndexerStartError = IndexerConfigError | CryptoLibraryLoadError | ListenError;
 
@@ -21,11 +24,17 @@ export type RunningIndexer = RunningService & {
   readonly directoryBlock: () => bigint | undefined;
   readonly poolBlock: () => bigint | undefined;
   readonly notes: () => NoteIndex | undefined;
+  readonly shieldMemos: () => ShieldMemoIndex | undefined;
 };
 
 type NotesFeed = {
   readonly follower: LogFollower;
   readonly notes: () => NoteIndex;
+};
+
+type ShieldMemosFeed = {
+  readonly follower: LogFollower;
+  readonly shieldMemos: () => ShieldMemoIndex;
 };
 
 type Head = () => Promise<Result<bigint, ChainReadError>>;
@@ -82,6 +91,26 @@ const followNotes = (
   return { follower, notes: () => notes };
 };
 
+const followShieldMemos = (config: IndexerConfig, head: Head): ShieldMemosFeed | undefined => {
+  if (config.pool === undefined) {
+    return undefined;
+  }
+  const reader = shieldLogReader(config.rpcUrl, config.pool.address);
+  let shieldMemos = EMPTY_SHIELD_MEMO_INDEX;
+  const follower = followLogs({
+    fromBlock: config.pool.fromBlock,
+    maxBlocks: config.logRange,
+    intervalMs: config.pollIntervalMs,
+    head,
+    read: reader.read,
+    apply: (logs) => {
+      shieldMemos = addShieldMemoLogs(shieldMemos, logs);
+    },
+    onError: reportReadError,
+  });
+  return { follower, shieldMemos: () => shieldMemos };
+};
+
 const loadEmptyNotes = async (
   config: IndexerConfig,
 ): Promise<Result<NoteIndex | undefined, CryptoLibraryLoadError>> =>
@@ -117,20 +146,24 @@ export const startIndexer = (env: Env): Promise<Result<RunningIndexer, IndexerSt
     });
     const feed = empty === undefined ? undefined : followNotes(config, head, empty);
     const notes = (): NoteIndex | undefined => feed?.notes();
+    const shieldFeed = followShieldMemos(config, head);
+    const shieldMemos = (): ShieldMemoIndex | undefined => shieldFeed?.shieldMemos();
     const poolBlock = (): bigint | undefined => feed?.follower.lastBlock();
     const app = createIndexerApp({
       bundles: () => bundles,
       directoryBlock: follower.lastBlock,
       notes,
       poolBlock,
+      shieldMemos,
     });
-    const followers = [follower, feed?.follower];
+    const followers = [follower, feed?.follower, shieldFeed?.follower];
     const service = yield* Result.await(serveOrStop(app, config.http, followers));
     return Result.ok({
       port: service.port,
       directoryBlock: follower.lastBlock,
       poolBlock,
       notes,
+      shieldMemos,
       close: async () => {
         await stopAll(followers);
         await service.close();

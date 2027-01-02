@@ -235,3 +235,25 @@ export {
 } from "./indexer/notes-route.ts";
 export { type IndexerNotesHealth } from "./indexer/health.ts";
 export { NOTES_COMMITTED_EVENT, poolReader, type PoolReader } from "./indexer/pool-logs.ts";
+export {
+  addShieldMemoLogs,
+  EMPTY_SHIELD_MEMO_INDEX,
+  type ShieldMemoIndex,
+  type ShieldMemoRecord,
+  type ShieldMemoLog,
+} from "./indexer/shield-memos.ts";
+export {
+  InvalidShieldMemosFromError,
+  parseShieldMemosFrom,
+  SHIELD_MEMOS_PAGE_SIZE,
+  SHIELD_MEMOS_PATH,
+  shieldMemosPage,
+  type ShieldMemosRouteDeps,
+  type WireShieldMemo,
+  type WireShieldMemosPage,
+} from "./indexer/shield-memos-route.ts";
+export {
+  SHIELD_QUEUED_EVENT,
+  shieldLogReader,
+  type ShieldLogReader,
+} from "./indexer/shield-logs.ts";
