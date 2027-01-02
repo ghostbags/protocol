@@ -228,3 +228,46 @@ Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integ
 An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
 
 A node signs the signed result digest of at most one result for each nonce, and it signs only nonces higher than the last nonce that it signed. The signature is ML-DSA-65 over the 32-byte digest, the same message that `CommitteeVerifier` checks.
+
+### Co-sign route (node to node)
+
+The **Leader** sends `POST /internal/cosign` to each of the other 2 nodes. The body is JSON:
+
+```json
+{
+  "request": { "kind": "commitShields", "input": {} },
+  "fields": {
+    "chainId": "1952",
+    "pool": "0x…",
+    "kind": "commitShields",
+    "proofHash": "0x…",
+    "publicData": "0x…",
+    "oldRoot": "0x…",
+    "newRoot": "0x…",
+    "nonce": "7"
+  },
+  "leader": { "nodeId": 1, "signature": "0x…" }
+}
+```
+
+- `request` is what the co-signer needs to recompute the result. `kind` is `transact` or `commitShields`. The form of `input` depends on the kind.
+- `fields` are the fields of the signed result digest that the **Leader** built. `chainId` and `nonce` are decimal strings.
+- `leader.signature` is the ML-DSA-65 signature of the **Leader** over the co-sign request message `keccak256("GhostBags.v1.cosign" ‖ digest)`, where `digest` is the signed result digest of `fields` and the tag is 19 ASCII bytes. This message is never a result digest, so this signature cannot count as a result signature.
+
+The co-signer checks, in this order: the body has this form, this node is not the **Leader**, `leader.nodeId` is the **Leader** in its own config, the digest of `fields` can be computed, and `leader.signature` is valid for the committee public key of the **Leader**. Then it recomputes the result from `request` and its own view of the chain. It signs only if its own digest is the same, and only under the nonce rule above.
+
+A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest": "0x…", "signature": "0x…" }`, where `signature` is over `digest`. The **Leader** checks this signature with the committee public key of that node before it uses it. A refusal has an error body:
+
+| Status | `error`              | Reason                                                           |
+| ------ | -------------------- | ---------------------------------------------------------------- |
+| 400    | `BadRequest`         | The body does not have the form above, or a field is not valid   |
+| 403    | `NotLeader`          | `leader.nodeId` is not the **Leader** in the config of this node |
+| 403    | `BadLeaderSignature` | `leader.signature` is not valid for the key of the **Leader**    |
+| 409    | `NotCosigner`        | This node is the **Leader**, so it does not co-sign              |
+| 409    | `NonceAlreadySigned` | This node signed a different result for this nonce               |
+| 409    | `StaleNonce`         | This node signed a higher nonce                                  |
+| 422    | `CannotRecompute`    | This node cannot build a result from `request`                   |
+| 422    | `ResultMismatch`     | The result that this node builds is different from `fields`      |
+| 503    | `Unavailable`        | This node cannot store its signed nonce, so it does not sign     |
+
+The result that the **Leader** hands over has 2 or 3 signatures, in ascending node order, the order that `CommitteeVerifier` needs.
