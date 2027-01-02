@@ -167,6 +167,19 @@ describe("getAppEarnings", () => {
     });
   });
 
+  it("reads only the new blocks when the next read starts after the last toBlock", async () => {
+    const { client: first } = fakeChain(LOGS.slice(0, 2));
+    const earlier = await getAppEarnings(first, { appId: 1, toBlock: 1200n });
+    const { client, filters } = fakeChain(LOGS);
+
+    const later = await getAppEarnings(client, { appId: 1, fromBlock: earlier.toBlock + 1n });
+
+    expect(filters.map((filter) => [filter.fromBlock, filter.toBlock])).toStrictEqual([
+      ["0x4b1", "0x4e2"],
+    ]);
+    expect(later.earnings).toStrictEqual([{ token: getAddress(USDG), amount: 250n }]);
+  });
+
   it("is empty for an App that earned nothing", async () => {
     const { client } = fakeChain(LOGS);
 

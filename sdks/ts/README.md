@@ -170,7 +170,7 @@ for (const { token, amount } of earnings) {
 - `plan.feeTiming` is `"now"` (a lower or equal fee), `"after24Hours"` (a higher fee) or `"atPendingIncrease"` (the same fee as the pending increase, which keeps its time). `plan.current` is the App before the change.
 - `submitAppChange` simulates the call first, then sends it from `account` (or the first wallet account), and returns the change when it is in a block. `feeEffectiveAt` is the Unix time in seconds at which the new fee takes effect.
 - `getApp` returns the fee that takes effect now, the fee recipient, the nonce and `pendingFeeIncrease` (`{ feeBps, effectiveAt }`, or `undefined`).
-- `getAppEarnings` adds up the **App fee** events of the **Pool** for the App, for each token, from the block in which the **Pool** was deployed (or `fromBlock`) to the latest block (or `toBlock`). The events have no user addresses. It reads the logs in ranges of 100 blocks.
+- `getAppEarnings` adds up the **App fee** events of the **Pool** for the App, for each token, from the block in which the **Pool** was deployed (or `fromBlock`) to the latest block (or `toBlock`). The events have no user addresses. It reads the logs in ranges of 100 blocks. A read from the deploy block grows with the age of the **Pool** (about 864 log requests for each day of blocks). Keep the totals and `toBlock` of the last read, pass `fromBlock: toBlock + 1n` to the next read, and add its `earnings` to the totals.
 
 | Error                      | When                                                                                                 |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
