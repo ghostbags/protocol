@@ -32,7 +32,7 @@ export type VerifyRequest = {
   readonly token: Address;
 };
 
-export type PoolView = {
+export type PoolSnapshot = {
   readonly nonce: bigint;
   readonly root: Hex;
   readonly tree: NoteTree;
@@ -42,7 +42,7 @@ export type PoolView = {
 export type TransactChain = {
   readonly chainId: bigint;
   readonly pool: Address;
-  readonly view: () => Promise<Result<PoolView, ChainReadError>>;
+  readonly view: () => Promise<Result<PoolSnapshot, ChainReadError>>;
   readonly spent: (nullifiers: Pair<Hex>) => Promise<Result<Pair<boolean>, ChainReadError>>;
   readonly assetOf: (token: Address) => Promise<Result<number, ChainReadError>>;
 };
@@ -294,7 +294,10 @@ const checkToken = async (
 
 const sameHex = (left: Hex, right: Hex): boolean => left.toLowerCase() === right.toLowerCase();
 
-const checkRoots = (view: PoolView, data: PrivateSendData): Result<PoolView, UnknownRootError> => {
+const checkRoots = (
+  view: PoolSnapshot,
+  data: PrivateSendData,
+): Result<PoolSnapshot, UnknownRootError> => {
   const unknown = data.roots.find(
     (root) => !view.recentRoots.some((recent) => sameHex(recent, root)),
   );
@@ -336,7 +339,7 @@ export type CheckedTransact = {
   readonly request: VerifyRequest;
   readonly proofHash: Hex;
   readonly data: PrivateSendData;
-  readonly view: PoolView;
+  readonly view: PoolSnapshot;
 };
 
 export const cheapChecks = (

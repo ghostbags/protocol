@@ -6,7 +6,7 @@ import { CryptoLibraryLoadError, loadCryptoLibrary } from "../shared/crypto-libr
 import type { Env, EnvError } from "../shared/env.ts";
 import { loadVerifierConfig } from "./config.ts";
 import type { VerifierConfig } from "./config.ts";
-import { poolChain } from "./pool-chain.ts";
+import { poolChain, poolTransactChain } from "./pool-chain.ts";
 import type { VerifierPoolConfig } from "./pool-config.ts";
 import { loadVerifierPoolConfig } from "./pool-config.ts";
 import { poolResultServices, sleep } from "./pool-services.ts";
@@ -16,6 +16,9 @@ import type { CommitOutcome, ShieldCommitter } from "./shield-committer.ts";
 import { startShieldCommitter } from "./shield-committer.ts";
 import { startVerifier } from "./start.ts";
 import type { RunningVerifier, VerifierStartError } from "./start.ts";
+import type { TransactDeps, VerifyProof } from "./transact.ts";
+import { libraryVerifyProof } from "./transact.ts";
+import { loadVerifyConfig } from "./verify-config.ts";
 
 export type PoolVerifierStartError =
   | VerifierStartError
@@ -31,7 +34,11 @@ export type RunningPoolVerifier = RunningVerifier & {
 export type PoolVerifierDeps = {
   readonly onCommit: (outcome: CommitOutcome) => void;
   readonly onReadError: (error: ReadFailure) => void;
+  readonly verifyProof?: VerifyProof;
 };
+
+export const SNAPSHOT_RETRIES = 20;
+export const SNAPSHOT_RETRY_MS = 500;
 
 const describeCommit = (outcome: CommitOutcome): string => {
   const ids = outcome.shieldIds.join(", ");
@@ -74,6 +81,7 @@ const startWithPool = (
   deps: PoolVerifierDeps,
 ): Promise<Result<RunningPoolVerifier, PoolVerifierStartError>> =>
   Result.gen(async function* () {
+    const limits = yield* loadVerifyConfig(env);
     yield* Result.await(loadCryptoLibrary());
     const chain = poolChain(config.rpcUrl, poolConfig.pool.address);
     const chainId = yield* Result.await(chain.chainId());
@@ -89,17 +97,32 @@ const startWithPool = (
       },
       onError: deps.onReadError,
     });
+    const transact: TransactDeps = {
+      chain: poolTransactChain({
+        chainId,
+        pool: poolConfig.pool.address,
+        chain,
+        view: () => view,
+        retries: SNAPSHOT_RETRIES,
+        retryMs: SNAPSHOT_RETRY_MS,
+        sleep,
+      }),
+      networkFee: limits.networkFee,
+      maxProofBytes: limits.maxProofBytes,
+      verifyProof: deps.verifyProof ?? libraryVerifyProof,
+    };
     const services = poolResultServices({
       chainId,
       pool: poolConfig.pool.address,
       view: () => view,
       readState: chain.readState,
+      transact,
       pollMs: poolConfig.pollMs,
       landTimeoutMs: poolConfig.landTimeoutMs,
       now: () => Date.now(),
       sleep,
     });
-    const started = await startVerifier(env, services);
+    const started = await startVerifier(env, services, { transact });
     if (started.isErr()) {
       await follower.stop();
     }

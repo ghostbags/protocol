@@ -14,7 +14,7 @@ import type { Address, Hex } from "viem";
 import { bytesToHex, getAddress } from "viem";
 import { expect } from "vite-plus/test";
 import { ChainReadError } from "../src/index.ts";
-import type { TransactPoolView, TransactChain, VerifyRequest } from "../src/index.ts";
+import type { PoolSnapshot, TransactChain, VerifyRequest } from "../src/index.ts";
 
 export const SEND_CHAIN_ID = 1952n;
 export const SEND_POOL: Address = getAddress("0x5eed00000000000000000000000000000000a001");
@@ -112,7 +112,7 @@ export const makePrivateSends = (
 
 export type FakeTransactChain = {
   readonly chain: TransactChain;
-  readonly view: () => TransactPoolView;
+  readonly view: () => PoolSnapshot;
   readonly spend: (nullifier: Hex) => void;
   readonly land: (fields: SignedResultFields) => void;
   readonly breakReads: (broken: boolean) => void;
@@ -129,7 +129,7 @@ export const fakeTransactChain = (
   sends: Pick<PrivateSends, "tree" | "root">,
   options: { readonly nonce?: bigint } = {},
 ): FakeTransactChain => {
-  let view: TransactPoolView = {
+  let view: PoolSnapshot = {
     nonce: options.nonce ?? 0n,
     root: sends.root,
     tree: sends.tree,

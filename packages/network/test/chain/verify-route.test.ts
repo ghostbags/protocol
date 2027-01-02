@@ -2,26 +2,21 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { decodeTransactData, emptySubtrees, resultDigest } from "@ghostbags/crypto";
-import { Result } from "better-result";
 import type { Address, Hex } from "viem";
 import { createPublicClient, createWalletClient, http, keccak256, parseAbi } from "viem";
 import { foundry } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
-  buildNoResults,
   decodePendingResult,
   loadCryptoLibrary,
-  ResultNotLandedError,
-  startIndexer,
-  startVerifier,
+  startPoolVerifier,
   verifyRequestInput,
 } from "../../src/index.ts";
 import type {
-  CommitteeResult,
   NodeId,
   PendingResult,
-  RunningIndexer,
-  RunningVerifier,
+  PoolVerifierDeps,
+  RunningPoolVerifier,
   VerifyRequest,
 } from "../../src/index.ts";
 import { TEST_NODES, verifierEnv } from "../committee-keys.ts";
@@ -52,7 +47,6 @@ type Setup = {
   readonly pool: Address;
   readonly deployBlock: bigint;
   readonly sends: PrivateSends;
-  readonly indexer: RunningIndexer;
   readonly urls: readonly [string, string, string];
 };
 
@@ -89,48 +83,46 @@ const sendTx = async (rpcUrl: string, hash: Hex): Promise<void> => {
   expect(receipt.status).toBe("success");
 };
 
-const landOnStub =
-  (rpcUrl: string, account: Address, pool: Address) =>
-  async (result: CommitteeResult): Promise<Result<void, ResultNotLandedError>> => {
-    const { wallet } = clients(rpcUrl);
-    const data = decodeTransactData(result.fields.publicData).unwrap();
-    await sendTx(
-      rpcUrl,
-      await wallet.writeContract({
-        account,
-        chain: foundry,
-        address: pool,
-        abi: POOL_ABI,
-        functionName: "spend",
-        args: [[...data.nullifiers]],
-      }),
-    );
-    await sendTx(
-      rpcUrl,
-      await wallet.writeContract({
-        account,
-        chain: foundry,
-        address: pool,
-        abi: POOL_ABI,
-        functionName: "commitNotes",
-        args: [[...data.commitments], [...data.memos], result.fields.newRoot],
-      }),
-    );
-    return result.fields.kind === "transact"
-      ? Result.ok()
-      : Result.err(new ResultNotLandedError({ nonce: result.fields.nonce, message: "kind" }));
-  };
+const landOnStub = async (result: PendingResult): Promise<void> => {
+  const { anvil, account, pool } = ready();
+  const { wallet } = clients(anvil.rpcUrl);
+  const data = decodeTransactData(result.fields.publicData).unwrap();
+  await sendTx(
+    anvil.rpcUrl,
+    await wallet.writeContract({
+      account,
+      chain: foundry,
+      address: pool,
+      abi: POOL_ABI,
+      functionName: "spend",
+      args: [[...data.nullifiers]],
+    }),
+  );
+  await sendTx(
+    anvil.rpcUrl,
+    await wallet.writeContract({
+      account,
+      chain: foundry,
+      address: pool,
+      abi: POOL_ABI,
+      functionName: "commitNotes",
+      args: [[...data.commitments], [...data.memos], result.fields.newRoot],
+    }),
+  );
+};
+
+const QUIET: PoolVerifierDeps = { onCommit: () => undefined, onReadError: () => undefined };
 
 const startNode = async (
   nodeId: NodeId,
   urls: ReadonlyArray<string>,
   base: Omit<Setup, "urls">,
   port: string,
-): Promise<RunningVerifier> => {
+): Promise<RunningPoolVerifier> => {
   await mkdir(SCRATCH, { recursive: true });
   const folder = await mkdtemp(join(SCRATCH, "node-"));
   const node = TEST_NODES[nodeId - 1] ?? expect.fail("No test node.");
-  const started = await startVerifier(
+  const started = await startPoolVerifier(
     verifierEnv(node, {
       PORT: port,
       RPC_URL: base.anvil.rpcUrl,
@@ -138,9 +130,10 @@ const startNode = async (
       VERIFIER_NONCE_FILE: join(folder, "nonce.json"),
       VERIFIER_COSIGN_TIMEOUT_MS: "20000",
       VERIFIER_POOL_ADDRESS: base.pool,
-      VERIFIER_INDEXER_URL: `http://127.0.0.1:${base.indexer.port}`,
+      VERIFIER_POOL_FROM_BLOCK: base.deployBlock.toString(),
+      VERIFIER_POLL_MS: "50",
     }),
-    { build: buildNoResults, land: landOnStub(base.anvil.rpcUrl, base.account, base.pool) },
+    QUIET,
   );
   const value = started.isOk() ? started.value : expect.fail(started.error.message);
   running.push(value);
@@ -196,18 +189,7 @@ const deploy = async (anvil: Anvil): Promise<Omit<Setup, "urls">> => {
       args: [[...sends.leaves], sends.leaves.map((): Hex => `0x11${"00".repeat(100)}`), sends.root],
     }),
   );
-  const indexer = await startIndexer({
-    RPC_URL: anvil.rpcUrl,
-    PORT: "0",
-    INDEXER_DIRECTORY_ADDRESS: pool.address,
-    INDEXER_DIRECTORY_FROM_BLOCK: pool.block.toString(),
-    INDEXER_POOL_ADDRESS: pool.address,
-    INDEXER_POOL_FROM_BLOCK: pool.block.toString(),
-    INDEXER_POLL_MS: "50",
-  });
-  const started = indexer.isOk() ? indexer.value : expect.fail(indexer.error.message);
-  running.push(started);
-  return { anvil, account, pool: pool.address, deployBlock: pool.block, sends, indexer: started };
+  return { anvil, account, pool: pool.address, deployBlock: pool.block, sends };
 };
 
 beforeAll(async () => {
@@ -283,7 +265,7 @@ const poolRead = <T extends "nonce" | "currentRoot">(functionName: T) =>
     functionName,
   });
 
-describe("POST /verify against a local chain and a local Indexer", () => {
+describe("POST /verify against a local chain", () => {
   it("gives a private send back with 3 signatures and lands it", async () => {
     const reply = await postVerify(ready().urls[0], send(0));
     expect(reply.status).toBe(200);
@@ -293,12 +275,13 @@ describe("POST /verify against a local chain and a local Indexer", () => {
     expect(result.fields.proofHash).toBe(keccak256(send(0).proof));
     expect(result.fields.nonce).toBe(1n);
     expect(result.fields.oldRoot).toBe(ready().sends.root);
+    await landOnStub(result);
     await waitUntilLanded(result.fields.proofHash);
     expect(await poolRead("nonce")).toBe(2n);
     expect(await poolRead("currentRoot")).toBe(result.fields.newRoot);
   }, 60_000);
 
-  it("builds the next result through node 2 on the root that the Indexer gives", async () => {
+  it("builds the next result through node 2 on the root that the Pool logs give", async () => {
     const before = await poolRead("currentRoot");
     const reply = await postVerify(ready().urls[1], send(1));
     expect(reply.status).toBe(200);
@@ -306,6 +289,7 @@ describe("POST /verify against a local chain and a local Indexer", () => {
     expect(result.fields.nonce).toBe(2n);
     expect(result.fields.oldRoot).toBe(before);
     expect(result.signatures).toHaveLength(3);
+    await landOnStub(result);
     await waitUntilLanded(result.fields.proofHash);
   }, 60_000);
 

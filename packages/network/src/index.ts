@@ -377,6 +377,7 @@ export {
   type PoolLog,
   type PoolNotesLog,
   type PoolView,
+  RECENT_ROOTS,
   type ShieldEntry,
   type ShieldQueuedLog,
   type ShieldState as PoolShieldState,
@@ -392,11 +393,14 @@ export {
 } from "./verifier/commit-shields.ts";
 export { poolResultServices, type PoolServicesDeps, type Sleep } from "./verifier/pool-services.ts";
 export {
+  POOL_SETTINGS_ABI,
   POOL_STATE_ABI,
   POOL_VIEW_EVENTS,
   type PoolChain,
   poolChain,
+  poolTransactChain,
   toPoolLogs,
+  type TransactChainDeps,
 } from "./verifier/pool-chain.ts";
 export {
   DEFAULT_COMMIT_BATCH,
@@ -418,6 +422,8 @@ export {
   type PoolVerifierDeps,
   type PoolVerifierStartError,
   type RunningPoolVerifier,
+  SNAPSHOT_RETRIES,
+  SNAPSHOT_RETRY_MS,
   startPoolVerifier,
 } from "./verifier/start-pool.ts";
 export {
@@ -434,7 +440,7 @@ export {
   libraryVerifyProof,
   MemoHashMismatchError,
   NullifierSpentError,
-  type PoolView as TransactPoolView,
+  type PoolSnapshot,
   ProofTooLargeError,
   proofHashOf,
   type TransactChain,
@@ -452,25 +458,6 @@ export {
   verifyTransact,
 } from "./verifier/transact.ts";
 export {
-  addNotes,
-  decodeNotesPage,
-  emptyHistory,
-  type IndexedNote,
-  indexerNotes,
-  type NoteHistory,
-  type NotesPage,
-  type NotesSource,
-  type OnChainPool,
-  POOL_SETTINGS_ABI,
-  type PoolChainDeps,
-  type PoolReads,
-  poolReads,
-  poolTransactChain,
-  RECENT_ROOTS,
-  syncHistory,
-  TRANSACT_POOL_ABI,
-} from "./verifier/pool-chain.ts";
-export {
   createProofStatuses,
   MAX_PROOF_STATUSES,
   type ProofStatus,
@@ -484,7 +471,6 @@ export {
   DEFAULT_RATE_WINDOW_MS,
   DEFAULT_VERIFY_WAIT_MS,
   loadVerifyConfig,
-  type TransactPool,
   type VerifyConfig,
   VERIFY_ENV,
 } from "./verifier/verify-config.ts";

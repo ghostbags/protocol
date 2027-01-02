@@ -1,4 +1,5 @@
 import type { CommittableShield } from "@ghostbags/crypto";
+import type { Hex } from "viem";
 import type { NoteIndex, NotesCommittedLog } from "../indexer/notes.ts";
 import { addNoteLogs } from "../indexer/notes.ts";
 
@@ -20,12 +21,19 @@ export type ShieldState = "waiting" | "approved" | "committed";
 
 export type ShieldEntry = CommittableShield & { readonly state: ShieldState };
 
+export const RECENT_ROOTS = 100;
+
 export type PoolView = {
   readonly shields: Readonly<Record<string, ShieldEntry>>;
   readonly notes: NoteIndex;
+  readonly recentRoots: ReadonlyArray<Hex>;
 };
 
-export const emptyPoolView = (notes: NoteIndex): PoolView => ({ shields: {}, notes });
+export const emptyPoolView = (notes: NoteIndex): PoolView => ({
+  shields: {},
+  notes,
+  recentRoots: [notes.root],
+});
 
 const withShield = (view: PoolView, entry: ShieldEntry): PoolView => ({
   ...view,
@@ -36,6 +44,11 @@ const stepShield = (view: PoolView, shieldId: bigint, state: ShieldState): PoolV
   const entry = view.shields[shieldId.toString()];
   return entry === undefined ? view : withShield(view, { ...entry, state });
 };
+
+const withNotes = (view: PoolView, notes: NoteIndex): PoolView =>
+  notes.status === "synced" && notes.root !== view.notes.root
+    ? { ...view, notes, recentRoots: [...view.recentRoots, notes.root].slice(-RECENT_ROOTS) }
+    : { ...view, notes };
 
 const addLog = (view: PoolView, log: PoolLog): PoolView => {
   switch (log.kind) {
@@ -48,7 +61,7 @@ const addLog = (view: PoolView, log: PoolLog): PoolView => {
     case "committed":
       return stepShield(view, log.shieldId, "committed");
     case "notes":
-      return { ...view, notes: addNoteLogs(view.notes, [log.notes]) };
+      return withNotes(view, addNoteLogs(view.notes, [log.notes]));
     default: {
       const unreachable: never = log;
       return unreachable;

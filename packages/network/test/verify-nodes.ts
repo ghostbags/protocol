@@ -3,12 +3,19 @@ import { join } from "node:path";
 import { Result } from "better-result";
 import { expect } from "vite-plus/test";
 import {
-  buildNoResults,
+  buildTransact,
   libraryVerifyProof,
+  loadVerifyConfig,
   startVerifier,
   verifyRequestInput,
 } from "../src/index.ts";
-import type { NodeId, RunningVerifier, VerifyProof, VerifyRequest } from "../src/index.ts";
+import type {
+  NodeId,
+  RunningVerifier,
+  TransactDeps,
+  VerifyProof,
+  VerifyRequest,
+} from "../src/index.ts";
 import { TEST_NODES, verifierEnv } from "./committee-keys.ts";
 import { stopped } from "./committee-nodes.ts";
 import type { FakeTransactChain } from "./private-sends.ts";
@@ -64,21 +71,29 @@ const startNode = async (
   env: Readonly<Record<string, string>>,
 ): Promise<RunningVerifier> => {
   const node = TEST_NODES[nodeId - 1] ?? expect.fail(`No test node ${nodeId}`);
+  const nodeEnv = verifierEnv(node, {
+    VERIFIER_NODE_URLS: urls.join(","),
+    VERIFIER_NONCE_FILE: await nonceFile(),
+    VERIFIER_COSIGN_TIMEOUT_MS: "20000",
+    ...env,
+  });
+  const limits = loadVerifyConfig(nodeEnv).unwrap();
+  const transact: TransactDeps = {
+    chain: fake.chain,
+    networkFee: limits.networkFee,
+    maxProofBytes: limits.maxProofBytes,
+    verifyProof: stark.verifyProof,
+  };
   const started = await startVerifier(
-    verifierEnv(node, {
-      VERIFIER_NODE_URLS: urls.join(","),
-      VERIFIER_NONCE_FILE: await nonceFile(),
-      VERIFIER_COSIGN_TIMEOUT_MS: "20000",
-      ...env,
-    }),
+    nodeEnv,
     {
-      build: buildNoResults,
+      build: buildTransact(transact),
       land: (result) => {
         fake.land(result.fields);
         return Promise.resolve(Result.ok());
       },
     },
-    { transactChain: fake.chain, verifyProof: stark.verifyProof },
+    { transact },
   );
   if (started.isErr()) {
     return expect.fail(started.error.message);
