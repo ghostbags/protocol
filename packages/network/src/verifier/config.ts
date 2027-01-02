@@ -15,6 +15,7 @@ import { readListenConfig } from "../shared/http.ts";
 import type { ListenConfig } from "../shared/http.ts";
 
 export const COMMITTEE_SIZE = 3;
+export const SIGNATURE_THRESHOLD = 2;
 export const ML_DSA_65_SEED_BYTES = 32;
 export const ML_DSA_65_PUBLIC_KEY_BYTES = 1952;
 

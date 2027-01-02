@@ -4,16 +4,25 @@ import { Result, TaggedError } from "better-result";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Hex } from "viem";
+import { concatHex, keccak256, stringToHex } from "viem";
 import type { ErrorBody } from "../shared/http.ts";
-import type { Committee, NodeId } from "./config.ts";
+import type { Committee, NodeId, NodeKey } from "./config.ts";
 import { committeeKey } from "./config.ts";
 import type { BuildResult, ResultBuildError } from "./result.ts";
 import type { NodeSignature, ResultSigner, SignResultError } from "./signer.ts";
-import { verifyNodeSignature } from "./signer.ts";
+import { signMessage, verifyNodeSignature } from "./signer.ts";
 import type { CosignRequest, WireNodeSignature } from "./wire.ts";
 import { CosignRequestFormatError, decodeCosignRequest, encodeNodeSignature } from "./wire.ts";
 
 export const COSIGN_PATH = "/internal/cosign";
+
+export const COSIGN_REQUEST_TAG = "GhostBags.v1.cosign";
+
+export const cosignRequestMessage = (digest: Hex): Hex =>
+  keccak256(concatHex([stringToHex(COSIGN_REQUEST_TAG), digest]));
+
+export const signCosignRequest = (key: NodeKey, digest: Hex): Hex =>
+  signMessage(key, cosignRequestMessage(digest));
 
 export type CosignDeps = {
   readonly nodeId: NodeId;
@@ -82,12 +91,16 @@ const checkLeaderSignature = (
   cosign: CosignRequest,
   digest: Hex,
 ): Result<void, LeaderSignatureError> =>
-  verifyNodeSignature(committeeKey(deps.committee, deps.leaderId), digest, cosign.leader.signature)
+  verifyNodeSignature(
+    committeeKey(deps.committee, deps.leaderId),
+    cosignRequestMessage(digest),
+    cosign.leader.signature,
+  )
     ? Result.ok()
     : Result.err(
         new LeaderSignatureError({
           leaderId: deps.leaderId,
-          message: `The Leader signature is not a valid signature of node ${deps.leaderId} on the result digest.`,
+          message: `The Leader signature is not a valid signature of node ${deps.leaderId} on the co-sign request.`,
         }),
       );
 

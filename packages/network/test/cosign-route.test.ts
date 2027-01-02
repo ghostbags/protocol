@@ -11,6 +11,7 @@ import {
   memoryNonceStore,
   nodeKeyFromSeed,
   openResultSigner,
+  signCosignRequest,
 } from "../src/index.ts";
 import type { NodeId, ResultRequest, ResultSigner } from "../src/index.ts";
 import { TEST_NODES } from "./committee-keys.ts";
@@ -50,23 +51,26 @@ const cosignerApp = async (
   return { app, signer };
 };
 
-const signAs = async (node: TestNode, fields: SignedResultFields): Promise<Hex> => {
-  const signed = await (await signerOf(node)).sign(fields);
-  return signed.isOk() ? signed.value.signature : expect.fail(signed.error.message);
+const digestOf = (fields: SignedResultFields): Hex => {
+  const digest = resultDigest(fields);
+  return digest.isOk() ? digest.value : expect.fail(digest.error.message);
 };
 
-const cosignBody = async (
+const signAs = (node: TestNode, fields: SignedResultFields): Hex =>
+  signCosignRequest(nodeKeyFromSeed(hexToBytes(node.seed)), digestOf(fields));
+
+const cosignBody = (
   request: ResultRequest,
   fields: SignedResultFields,
   leader: { readonly nodeId: NodeId; readonly signedBy?: TestNode } = { nodeId: 1 },
-): Promise<string> =>
+): string =>
   JSON.stringify(
     encodeCosignRequest({
       request,
       fields,
       leader: {
         nodeId: leader.nodeId,
-        signature: await signAs(leader.signedBy ?? TEST_NODES[leader.nodeId - 1] ?? node1, fields),
+        signature: signAs(leader.signedBy ?? TEST_NODES[leader.nodeId - 1] ?? node1, fields),
       },
     }),
   );
@@ -80,16 +84,11 @@ const post = (app: Readonly<Pick<CosignerApp, "request">>, body: string) =>
     headers: { "content-type": "application/json" },
   });
 
-const digestOf = (fields: SignedResultFields): Hex => {
-  const digest = resultDigest(fields);
-  return digest.isOk() ? digest.value : expect.fail(digest.error.message);
-};
-
 describe("POST /internal/cosign", () => {
   it("signs a result that the co-signer recomputes itself", async () => {
     const { app } = await cosignerApp(node2);
     const fields = fieldsFor(GENESIS, "shield-1");
-    const response = await post(app, await cosignBody(valueRequest("shield-1"), fields));
+    const response = await post(app, cosignBody(valueRequest("shield-1"), fields));
     expect(response.status).toBe(200);
     const signed = decodeNodeSignature(await response.json());
     expect(signed).toMatchObject({ nodeId: 2, nonce: 0n, digest: digestOf(fields) });
@@ -105,7 +104,7 @@ describe("POST /internal/cosign", () => {
   it("refuses a result that it cannot recompute", async () => {
     const { app, signer } = await cosignerApp(node2);
     const request: ResultRequest = { kind: "commitShields", input: { other: 1 } };
-    const response = await post(app, await cosignBody(request, fieldsFor(GENESIS, "shield-1")));
+    const response = await post(app, cosignBody(request, fieldsFor(GENESIS, "shield-1")));
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ error: "CannotRecompute" });
     expect(signer.lastNonce()).toBeUndefined();
@@ -116,7 +115,7 @@ describe("POST /internal/cosign", () => {
     const { app, signer } = await cosignerApp(node2, { pool });
     const response = await post(
       app,
-      await cosignBody(valueRequest("shield-1"), fieldsFor(GENESIS, "shield-1")),
+      cosignBody(valueRequest("shield-1"), fieldsFor(GENESIS, "shield-1")),
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ error: "ResultMismatch" });
@@ -126,12 +125,28 @@ describe("POST /internal/cosign", () => {
   it("refuses a request from a node that is not the Leader", async () => {
     const { app } = await cosignerApp(node2);
     const fields = fieldsFor(GENESIS, "shield-1");
-    const response = await post(
-      app,
-      await cosignBody(valueRequest("shield-1"), fields, { nodeId: 3 }),
-    );
+    const response = await post(app, cosignBody(valueRequest("shield-1"), fields, { nodeId: 3 }));
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "NotLeader" });
+  });
+
+  it("refuses a Leader signature on the result digest in place of the co-sign request", async () => {
+    const { app } = await cosignerApp(node2);
+    const fields = fieldsFor(GENESIS, "shield-1");
+    const leaderSigner = await signerOf(node1);
+    const resultSignature = await leaderSigner.sign(fields);
+    const body = JSON.stringify(
+      encodeCosignRequest({
+        request: valueRequest("shield-1"),
+        fields,
+        leader: {
+          nodeId: 1,
+          signature: resultSignature.isOk() ? resultSignature.value.signature : "0x",
+        },
+      }),
+    );
+    const response = await post(app, body);
+    expect(response.status).toBe(403);
   });
 
   it("refuses a request that the Leader key did not sign", async () => {
@@ -139,7 +154,7 @@ describe("POST /internal/cosign", () => {
     const fields = fieldsFor(GENESIS, "shield-1");
     const response = await post(
       app,
-      await cosignBody(valueRequest("shield-1"), fields, { nodeId: 1, signedBy: node3 }),
+      cosignBody(valueRequest("shield-1"), fields, { nodeId: 1, signedBy: node3 }),
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "BadLeaderSignature" });
@@ -149,11 +164,8 @@ describe("POST /internal/cosign", () => {
   it("follows the Leader that the config names", async () => {
     const { app } = await cosignerApp(node2, { leaderId: 3 });
     const fields = fieldsFor(GENESIS, "shield-1");
-    const fromNode1 = await post(app, await cosignBody(valueRequest("shield-1"), fields));
-    const fromNode3 = await post(
-      app,
-      await cosignBody(valueRequest("shield-1"), fields, { nodeId: 3 }),
-    );
+    const fromNode1 = await post(app, cosignBody(valueRequest("shield-1"), fields));
+    const fromNode3 = await post(app, cosignBody(valueRequest("shield-1"), fields, { nodeId: 3 }));
     expect(fromNode1.status).toBe(403);
     expect(fromNode3.status).toBe(200);
   });
@@ -161,7 +173,7 @@ describe("POST /internal/cosign", () => {
   it("does not co-sign on the Leader node", async () => {
     const { app } = await cosignerApp(node1);
     const fields = fieldsFor(GENESIS, "shield-1");
-    const response = await post(app, await cosignBody(valueRequest("shield-1"), fields));
+    const response = await post(app, cosignBody(valueRequest("shield-1"), fields));
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: "NotCosigner" });
   });
@@ -169,10 +181,10 @@ describe("POST /internal/cosign", () => {
   it("refuses a second, different result for a nonce that it has signed", async () => {
     const pool = fakePool();
     const { app } = await cosignerApp(node2, { pool });
-    await post(app, await cosignBody(valueRequest("shield-1"), fieldsFor(GENESIS, "shield-1")));
+    await post(app, cosignBody(valueRequest("shield-1"), fieldsFor(GENESIS, "shield-1")));
     const response = await post(
       app,
-      await cosignBody(valueRequest("shield-2"), fieldsFor(GENESIS, "shield-2")),
+      cosignBody(valueRequest("shield-2"), fieldsFor(GENESIS, "shield-2")),
     );
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: "NonceAlreadySigned" });
