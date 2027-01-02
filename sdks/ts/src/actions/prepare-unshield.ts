@@ -1,7 +1,6 @@
 import {
   InvalidUnshieldError,
   NoteTooSmallError,
-  nextMessageNumber,
   randomBlinding,
   sealShieldNote,
 } from "@ghostbags/crypto";
@@ -9,22 +8,26 @@ import type { Bag, CryptoNotLoadedError, MerklePath } from "@ghostbags/crypto";
 import { panic, Result } from "better-result";
 import { getAddress, isAddress } from "viem";
 import type { Hex } from "viem";
-import type { BagNote, BagState } from "../bag/bag-state.ts";
+import type { BagNote, BagState, SelfChannelState } from "../bag/bag-state.ts";
+import { checkBagState } from "../bag/check-bag-state.ts";
 import type { Address, ChainContract } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
-import { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
+import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import { InvalidAppFeeError } from "../errors/invalid-app-fee-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
-import { DEFAULT_NETWORK_FEE } from "../pool/network-fee.ts";
+import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
+import { takeSelfMessage } from "../memos/self-message.ts";
 import { notePath } from "../pool/note-path.ts";
 import type { NotePathError } from "../pool/note-path.ts";
 import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
 import { quoteUnshield } from "../pool/unshield-quote.ts";
 import type { UnshieldQuote } from "../pool/unshield-quote.ts";
 import { indexerOf } from "../services/indexer-of.ts";
+import { networkFee as readNetworkFee } from "../services/network-fee.ts";
+import { verifiersOf } from "../services/verifiers-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 
 export type PrepareUnshieldParameters = {
@@ -35,7 +38,6 @@ export type PrepareUnshieldParameters = {
   readonly recipient: Address;
   readonly note?: BagNote;
   readonly maxAppFeeBps?: number;
-  readonly networkFee?: bigint;
 };
 
 export type UnshieldChange = {
@@ -67,6 +69,7 @@ export type UnshieldPlan = {
   readonly root: Hex;
   readonly path: MerklePath;
   readonly change: UnshieldChange | undefined;
+  readonly state: BagState;
 };
 
 export type PrepareUnshieldReturnType = UnshieldPlan;
@@ -80,7 +83,8 @@ export type PrepareUnshieldErrorType =
   | InvalidUnshieldError
   | NotePathError
   | NoteTooSmallError
-  | ServiceNotConfiguredError;
+  | ServiceNotConfiguredError
+  | VerifierUnavailableError;
 
 const invalid = (field: string, expected: string): InvalidUnshieldError =>
   new InvalidUnshieldError({
@@ -97,39 +101,6 @@ const checkRecipient = (recipient: string): Result<Address, InvalidUnshieldError
   isAddress(recipient, { strict: false })
     ? Result.ok(getAddress(recipient))
     : Result.err(invalid("recipient", "a 20-byte EVM address"));
-
-const checkState = (
-  client: GhostClientData,
-  pool: ChainContract,
-  parameters: PrepareUnshieldParameters,
-): Result<BagState, BagStateMismatchError> => {
-  const { state } = parameters;
-  if (state.chainId !== client.chain.id) {
-    return Result.err(
-      new BagStateMismatchError({
-        field: "chainId",
-        message: `The Bag state is for chain ${state.chainId}, but the client is for chain ${client.chain.id}. Pass the state that scanBag gave on this chain.`,
-      }),
-    );
-  }
-  if (state.pool.toLowerCase() !== pool.address.toLowerCase()) {
-    return Result.err(
-      new BagStateMismatchError({
-        field: "pool",
-        message: `The Bag state is for Pool ${state.pool}, but the chain has Pool ${pool.address}. Scan the Bag again.`,
-      }),
-    );
-  }
-  return state.owner === parameters.bag.owner
-    ? Result.ok(state)
-    : Result.err(
-        new BagStateMismatchError({
-          field: "owner",
-          message:
-            "The Bag state is for another Bag. Pass the state that scanBag gave for this Bag.",
-        }),
-      );
-};
 
 const sameAddress = (left: Address, right: Address): boolean =>
   left.toLowerCase() === right.toLowerCase();
@@ -184,26 +155,31 @@ const checkMaxAppFee = (
       );
 };
 
+type Change = {
+  readonly change: UnshieldChange | undefined;
+  readonly self: SelfChannelState;
+};
+
 const changeOf = (
   client: GhostClientData,
   pool: ChainContract,
   parameters: PrepareUnshieldParameters,
   asset: number,
   value: bigint,
-): Promise<Result<UnshieldChange | undefined, ChainError | CryptoNotLoadedError>> =>
+): Promise<Result<Change, ChainError | CryptoNotLoadedError>> =>
   Result.gen(async function* () {
+    const { self } = parameters.state.channels;
     if (value === 0n) {
-      return Result.ok(undefined);
+      return Result.ok({ change: undefined, self });
     }
     const shieldTags = yield* Result.await(shieldMemoTags(client, pool));
-    const free = yield* nextMessageNumber(parameters.bag.selfChannel, shieldTags);
-    const messageNumber = Math.max(free, parameters.state.channels.self.nextMessage);
+    const taken = yield* takeSelfMessage(parameters.bag, self, shieldTags);
     const blinding = randomBlinding(client.randomBytes);
     const sealed = yield* sealShieldNote({
       bag: parameters.bag,
       asset,
       value,
-      messageNumber,
+      messageNumber: taken.messageNumber,
       blinding,
     }).mapError((error) =>
       error._tag === "InvalidShieldNoteError"
@@ -211,11 +187,14 @@ const changeOf = (
         : error,
     );
     return Result.ok({
-      value,
-      blinding,
-      messageNumber,
-      commitment: sealed.commitment,
-      memo: sealed.memo,
+      change: {
+        value,
+        blinding,
+        messageNumber: taken.messageNumber,
+        commitment: sealed.commitment,
+        memo: sealed.memo,
+      },
+      self: taken.self,
     });
   });
 
@@ -227,9 +206,16 @@ const prepare = async (
     const amount = yield* checkAmount(parameters.amount);
     const recipient = yield* checkRecipient(parameters.recipient);
     const pool = yield* ghostPoolContract(client);
-    yield* checkState(client, pool, parameters);
+    const state = yield* checkBagState(parameters.state, {
+      chainId: client.chain.id,
+      pool: pool.address,
+      owner: parameters.bag.owner,
+      action: "unshield",
+      hint: "Pass the state that scanBag gave for this Bag on this Pool.",
+    });
     const indexer = yield* indexerOf(client);
-    const networkFee = parameters.networkFee ?? DEFAULT_NETWORK_FEE;
+    const verifiers = yield* verifiersOf(client);
+    const networkFee = yield* Result.await(readNetworkFee(verifiers));
     const note = yield* pickNote(parameters, networkFee);
     const appId = client.appId ?? 0;
     const quote = yield* Result.await(
@@ -237,7 +223,7 @@ const prepare = async (
     );
     const maxAppFeeBps = yield* checkMaxAppFee(quote, parameters.maxAppFeeBps);
     const { root, path } = yield* Result.await(notePath(client, indexer, pool.address, note));
-    const change = yield* Result.await(
+    const { change, self } = yield* Result.await(
       changeOf(client, pool, parameters, note.asset, note.value - amount - networkFee),
     );
     return Result.ok({
@@ -261,6 +247,7 @@ const prepare = async (
       root,
       path,
       change,
+      state: { ...state, channels: { ...state.channels, self } },
     });
   });
 

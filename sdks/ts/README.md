@@ -516,29 +516,29 @@ const { transactionHash } = await submitUnshield(client, plan);
 ```
 
 - `prepareUnshield` picks the smallest unspent **Note** of the token that holds `amount` and the **Network fee**, or the `note` that you pass. It reads the **Protocol fee** and the **App fee** of `client.appId` from the **Pool** (`quoteUnshield`), reads all notes from the indexer to make the Merkle path of the **Note** on the device, and checks the root against the **Pool**. It sends nothing. Show the fees to the user before `submitUnshield`.
-- The recipient gets `netAmount` = `amount` - **Protocol fee** - **App fee**. The **Bag** spends `total` = `amount` + **Network fee**. The rest of the **Note** goes to a change **Note** in the self channel of the **Bag** (`plan.change`), so a restore from the 24 words finds it.
+- The recipient gets `netAmount` = `amount` - **Protocol fee** - **App fee**. The **Bag** spends `total` = `amount` + **Network fee**. The rest of the **Note** goes to a change **Note** in the self channel of the **Bag** (`plan.change`), so a restore from the 24 words finds it. The change takes its message number with the same rule as the change of a send. Keep `plan.state` after `prepareUnshield`, as after `prepareSend`.
 - The plan accepts at most the **App fee** that it shows (`maxAppFeeBps`), or the `maxAppFeeBps` that you pass. If the **App fee** goes up above it, the **Verifier nodes** refuse the **Unshield**.
-- `networkFee` is 2000 base units (0.002) unless you pass another value. The **Verifier nodes** refuse a lower fee.
-- `submitUnshield` makes the STARK proof on the device (`orbinum/unshield/v1`, about 170 KB, with `localProver()` only for now), sends it to `POST /verify` of the **Verifier nodes** with `fallback`, waits until the result lands (`GET /status/{proofHash}`), and finds the transaction by the `Unshielded` event of the **Pool**. `onStatus` gets `proving`, `verifying`, `signed` and `landed`.
+- `prepareUnshield` reads the **Network fee** of the nodes (`GET /network-fee`), as `prepareSend` does.
+- `submitUnshield` makes the STARK proof on the device (`orbinum/unshield/v1`, about 170 KB, with `localProver()` only for now), sends it to `POST /verify` of the **Verifier nodes** with `fallback`, and then follows the same steps as `submitSend`: the next node on failure with the same proof, `GET /status/{proofHash}`, and the same proof again after a short refusal. It finds the transaction by the `Unshielded` event of the **Pool**. `onStatus` gets the same values as in `submitSend`. It returns `proofHash`, `nonce`, `transactionHash`, `blockNumber`, `recipient`, `amount` and `netAmount`.
 - The proof binds the chain, the **Pool**, the App ID, the max **App fee**, the token, the recipient and the change memo. A change to any of them makes the proof or the `transact` fail.
 
-| Error                                                 | When                                                                                                                                      |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `InvalidUnshieldError`                                | A field is bad, for example a recipient that is not an address or an amount that is not positive. Field: `field`                          |
-| `NoteTooSmallError`                                   | No unspent **Note** holds the amount and the **Network fee**. Merge **Notes** first. Fields: `noteValue`, `amount`, `fee`                 |
-| `InvalidAppFeeError`                                  | The **App fee** now is above the max **App fee**. Fields: `feeBps`, `maxFeeBps`                                                           |
-| `NoteNotInTreeError`                                  | The indexer has another commitment at the leaf of the **Note**. Scan the **Bag** again. Field: `leafIndex`                                |
-| `UnshieldRejectedError`                               | The **Verifier nodes** refused the **Unshield**. Field: `reason`, for example `NullifierSpent`, `AppFeeTooHigh` or `TokenTransferRefused` |
-| `UnshieldNotLandedError`                              | The result did not land before `timeoutMs` (180 s), or the **Pool** has no `Unshielded` log for it yet. Field: `proofHash`                |
-| `VerifierUnavailableError`                            | No **Verifier node** took the proof                                                                                                       |
-| `ProverWorkerError`                                   | The client has a worker prover. Use `localProver()` to unshield                                                                           |
-| `UnshieldProveError`                                  | `@orbinum/crypto` refused the witness                                                                                                     |
-| `ServiceNotConfiguredError`                           | The client has no `indexer` or no `verifiers`. Field: `service`                                                                           |
-| `BagStateMismatchError`                               | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                       |
-| `IndexerUnavailableError`, `InvalidIndexerNotesError` | As in `scanBag`                                                                                                                           |
-| `ContractNotDeployedError`                            | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                               |
-| `CryptoNotLoadedError`                                | `loadCrypto` did not run                                                                                                                  |
-| `RpcRequestError`                                     | The chain RPC failed                                                                                                                      |
+| Error                                                 | When                                                                                                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InvalidUnshieldError`                                | A field is bad, for example a recipient that is not an address or an amount that is not positive. Field: `field`                                      |
+| `NoteTooSmallError`                                   | No unspent **Note** holds the amount and the **Network fee**. Merge **Notes** first. Fields: `noteValue`, `amount`, `fee`                             |
+| `InvalidAppFeeError`                                  | The **App fee** now is above the max **App fee**. Fields: `feeBps`, `maxFeeBps`                                                                       |
+| `NoteNotInTreeError`                                  | The indexer has another commitment at the leaf of the **Note**. Scan the **Bag** again. Field: `leafIndex`                                            |
+| `UnshieldRejectedError`                               | The **Verifier nodes** refused the **Unshield**. Fields: `proofHash`, `code`, for example `NullifierSpent`, `AppFeeTooHigh` or `TokenTransferRefused` |
+| `UnshieldNotLandedError`                              | The result was not in a block after `timeoutMs` (default 120000). Fields: `proofHash`, `status`, `timeoutMs`                                          |
+| `VerifierUnavailableError`                            | No **Verifier node** gave the **Network fee** or took the proof                                                                                       |
+| `ProverWorkerError`                                   | The client has a worker prover. Use `localProver()` to unshield                                                                                       |
+| `UnshieldProveError`                                  | `@orbinum/crypto` refused the witness                                                                                                                 |
+| `ServiceNotConfiguredError`                           | The client has no `indexer` or no `verifiers`. Field: `service`                                                                                       |
+| `BagStateMismatchError`                               | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                                   |
+| `IndexerUnavailableError`, `InvalidIndexerNotesError` | As in `scanBag`                                                                                                                                       |
+| `ContractNotDeployedError`                            | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                           |
+| `CryptoNotLoadedError`                                | `loadCrypto` did not run                                                                                                                              |
+| `RpcRequestError`                                     | The chain RPC failed                                                                                                                                  |
 
 ## Errors
 

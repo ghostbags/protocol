@@ -19,28 +19,31 @@ import { toChainError } from "../errors/to-chain-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import { UnshieldNotLandedError } from "../errors/unshield-not-landed-error.ts";
 import { UnshieldRejectedError } from "../errors/unshield-rejected-error.ts";
-import { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
+import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
 import { blockRanges, readInRanges } from "../pool/block-ranges.ts";
 import type { BlockRange } from "../pool/block-ranges.ts";
-import { getFromService } from "../services/get-from-service.ts";
-import type { ServiceResponse } from "../services/get-from-service.ts";
-import { postToService } from "../services/post-to-service.ts";
+import { latestBlock } from "../pool/committed-notes.ts";
+import {
+  DEFAULT_PROOF_TIMEOUT_MS,
+  postUntilTaken,
+  waitForLanded,
+  waitUntilFound,
+} from "../services/proof-watch.ts";
+import type { ProofStatus, ProofWatch, WatchErrors } from "../services/proof-watch.ts";
 import { verifiersOf } from "../services/verifiers-of.ts";
-import { delay } from "../shell/defaults.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
-import type { ServiceTransport } from "../transports/types.ts";
 import type { UnshieldPlan } from "./prepare-unshield.ts";
 
-export type UnshieldStatus = "proving" | "verifying" | "signed" | "landed";
+export type UnshieldStatus = ProofStatus;
 
 export type SubmitUnshieldParameters = UnshieldPlan & {
   readonly onStatus?: (status: UnshieldStatus) => void;
-  readonly pollMs?: number;
   readonly timeoutMs?: number;
 };
 
 export type SubmitUnshieldReturnType = {
   readonly proofHash: Hex;
+  readonly nonce: bigint;
   readonly transactionHash: Hex;
   readonly blockNumber: bigint;
   readonly recipient: Address;
@@ -59,11 +62,6 @@ export type SubmitUnshieldErrorType =
   | UnshieldProveError
   | UnshieldRejectedError
   | VerifierUnavailableError;
-
-const DEFAULT_POLL_MS = 1000;
-const DEFAULT_TIMEOUT_MS = 180_000;
-const HTTP_OK = 200;
-const HTTP_ACCEPTED = 202;
 
 const prove = (
   client: GhostClientData,
@@ -115,79 +113,24 @@ const requestBody = (plan: UnshieldPlan, proved: UnshieldProof): string =>
     changeMemo: plan.change?.memo ?? "0x",
   });
 
-const textField = (body: unknown, name: string): string | undefined => {
-  if (typeof body !== "object" || body === null) {
-    return undefined;
-  }
-  const value: unknown = Object.entries(body).find(([key]) => key === name)?.[1];
-  return typeof value === "string" ? value : undefined;
-};
-
-const unavailable = (cause: unknown): VerifierUnavailableError =>
-  new VerifierUnavailableError({
-    message: "No Verifier node took the unshield. Try again later or use other Verifier nodes.",
-    cause,
-  });
-
-type NodeStatus = "checking" | "signed" | "landed";
-
-const statusOf = (response: ServiceResponse): Result<NodeStatus, UnshieldRejectedError> => {
-  const status = textField(response.body, "status");
-  if (
-    (response.status === HTTP_OK || response.status === HTTP_ACCEPTED) &&
-    (status === "checking" || status === "signed" || status === "landed")
-  ) {
-    return Result.ok(status);
-  }
-  const reason = textField(response.body, "error") ?? `HTTP${response.status}`;
-  const detail = textField(response.body, "message") ?? "The Verifier node gave no reason.";
-  return Result.err(
-    new UnshieldRejectedError({
-      reason,
-      message: `The Verifier nodes refused the unshield (${reason}): ${detail}`,
-    }),
-  );
-};
-
-const postProof = async (
-  verifiers: ServiceTransport,
-  body: string,
-): Promise<Result<NodeStatus, VerifierUnavailableError | UnshieldRejectedError>> =>
-  (await postToService(verifiers, "/verify", body)).mapError(unavailable).andThen(statusOf);
-
-const waitForLanded = async (
-  client: GhostClientData,
-  verifiers: ServiceTransport,
+const unshieldErrors = (
   proofHash: Hex,
-  parameters: SubmitUnshieldParameters,
-  first: NodeStatus,
-): Promise<Result<void, UnshieldRejectedError | UnshieldNotLandedError>> => {
-  const deadline = client.now() + (parameters.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  let status = first;
-  let signedSeen = false;
-  while (status !== "landed") {
-    if (status === "signed" && !signedSeen) {
-      signedSeen = true;
-      parameters.onStatus?.("signed");
-    }
-    if (client.now() >= deadline) {
-      return Result.err(
-        new UnshieldNotLandedError({
-          proofHash,
-          message: `The unshield ${proofHash} did not land in time. Its status was ${status}. Read its status again later.`,
-        }),
-      );
-    }
-    await delay(parameters.pollMs ?? DEFAULT_POLL_MS);
-    const read = await getFromService(verifiers, `/status/${proofHash}`);
-    const next = read.isOk() ? statusOf(read.value) : Result.ok(status);
-    if (next.isErr()) {
-      return Result.err(next.error);
-    }
-    status = next.value;
-  }
-  return Result.ok();
-};
+  timeoutMs: number,
+): WatchErrors<UnshieldRejectedError, UnshieldNotLandedError> => ({
+  rejected: (refusal) =>
+    new UnshieldRejectedError({
+      proofHash,
+      code: refusal.code,
+      message: `The verifier nodes refused the unshield (${refusal.code}: ${refusal.message}). The note is not spent. Scan the Bag and prepare the unshield again.`,
+    }),
+  notLanded: (status) =>
+    new UnshieldNotLandedError({
+      proofHash,
+      status,
+      timeoutMs,
+      message: `The unshield was not in a block after ${timeoutMs} ms (last status: ${status}). A signed result can still land later, so scan the Bag before you spend this note again.`,
+    }),
+});
 
 type Landed = { readonly transactionHash: Hex; readonly blockNumber: bigint };
 
@@ -196,7 +139,7 @@ const findUnshielded = async (
   plan: UnshieldPlan,
   nullifier: string,
   fromBlock: bigint,
-): Promise<Result<ReadonlyArray<Landed>, ChainError>> =>
+): Promise<Result<Landed | undefined, ChainError>> =>
   Result.tryPromise({
     try: async () => {
       const reader = toPublicClient(client);
@@ -215,28 +158,13 @@ const findUnshielded = async (
             ? []
             : [{ transactionHash: log.transactionHash, blockNumber: log.blockNumber }],
         );
-      return readInRanges(readRange, blockRanges(fromBlock, latest));
+      const found = await readInRanges(readRange, blockRanges(fromBlock, latest));
+      return found.at(0);
     },
     catch: toChainError,
   });
 
-const landedTransaction = (
-  found: ReadonlyArray<Landed>,
-  proofHash: Hex,
-): Result<Landed, UnshieldNotLandedError> => {
-  const [first] = found;
-  return first === undefined
-    ? Result.err(
-        new UnshieldNotLandedError({
-          proofHash,
-          message: `The Verifier nodes say that the unshield ${proofHash} landed, but the Pool has no Unshielded log for its note yet. Read the Pool logs again later.`,
-        }),
-      )
-    : Result.ok(first);
-};
-
-const headBlock = (client: GhostClientData): Promise<Result<bigint, ChainError>> =>
-  Result.tryPromise({ try: () => toPublicClient(client).getBlockNumber(), catch: toChainError });
+const noStatus = (): void => undefined;
 
 const submit = async (
   client: GhostClientData,
@@ -244,20 +172,33 @@ const submit = async (
 ): Promise<Result<SubmitUnshieldReturnType, SubmitUnshieldErrorType>> =>
   Result.gen(async function* () {
     const plan = parameters;
+    const onStatus = parameters.onStatus ?? noStatus;
+    const timeoutMs = parameters.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS;
     const verifiers = yield* verifiersOf(client);
-    parameters.onStatus?.("proving");
+    onStatus({ status: "proving" });
     const proved = checkChange(plan, yield* prove(client, parameters));
-    const fromBlock = yield* Result.await(headBlock(client));
-    parameters.onStatus?.("verifying");
-    const first = yield* Result.await(postProof(verifiers, requestBody(plan, proved)));
-    yield* Result.await(waitForLanded(client, verifiers, proved.proofHash, parameters, first));
-    const found = yield* Result.await(
-      findUnshielded(client, plan, proved.statement.nullifier, fromBlock),
+    const fromBlock = yield* Result.await(latestBlock(client));
+    const errors = unshieldErrors(proved.proofHash, timeoutMs);
+    const watch: ProofWatch = {
+      client,
+      verifiers,
+      proofHash: proved.proofHash,
+      body: requestBody(plan, proved),
+      deadline: client.now() + timeoutMs,
+      onStatus,
+    };
+    const first = yield* Result.await(postUntilTaken(watch));
+    const nonce = yield* Result.await(waitForLanded(watch, first, errors));
+    const landed = yield* Result.await(
+      waitUntilFound(
+        watch,
+        () => findUnshielded(client, plan, proved.statement.nullifier, fromBlock),
+        errors.notLanded,
+      ),
     );
-    const landed = yield* landedTransaction(found, proved.proofHash);
-    parameters.onStatus?.("landed");
     return Result.ok({
       proofHash: proved.proofHash,
+      nonce,
       transactionHash: landed.transactionHash,
       blockNumber: landed.blockNumber,
       recipient: plan.recipient,

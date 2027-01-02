@@ -288,15 +288,31 @@ const verifyBodyOf = (text: string): VerifyBody | undefined => {
     : undefined;
 };
 
-const acceptingVerifier = (refusal?: string): Verifier => {
+type VerifierOptions = {
+  readonly refusal?: string;
+  readonly networkFee?: bigint;
+};
+
+const NONCE = "3";
+
+const statusBody = (status: "signed" | "landed") => ({
+  proofHash: "0x",
+  status,
+  result: { fields: { kind: "transact", nonce: NONCE } },
+});
+
+const acceptingVerifier = (options: VerifierOptions = {}): Verifier => {
   let posted = 0;
   let verified: string | undefined;
   const fetch: Fetch = async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname === "/network-fee") {
+      return Response.json({ networkFee: (options.networkFee ?? 2000n).toString() });
+    }
     if (url.pathname === "/verify") {
       posted += 1;
-      if (refusal !== undefined) {
-        return Response.json({ error: refusal, message: "refused" }, { status: 422 });
+      if (options.refusal !== undefined) {
+        return Response.json({ error: options.refusal, message: "refused" }, { status: 422 });
       }
       const body = verifyBodyOf(typeof init?.body === "string" ? init.body : "null");
       if (body === undefined) {
@@ -316,31 +332,32 @@ const acceptingVerifier = (refusal?: string): Verifier => {
         return Response.json({ error: "InvalidProof", message: "bad" }, { status: 422 });
       }
       verified = body.statement.nullifier;
-      return Response.json({ proofHash: "0x", status: "signed" });
+      return Response.json(statusBody("signed"));
     }
-    return Response.json({ proofHash: "0x", status: "landed" });
+    return Response.json(statusBody("landed"));
   };
   return { fetch, posted: () => posted, verifiedNullifier: () => verified };
 };
 
-const clientOf = (
-  setup: Setup,
-  options: ChainOptions & { readonly verifier?: Verifier; readonly indexer?: boolean } = {},
-) =>
-  createGhostClient({
+type ClientOptions = ChainOptions & {
+  readonly verifier?: Verifier | false;
+  readonly indexer?: boolean;
+};
+
+const clientOf = (setup: Setup, options: ClientOptions = {}) => {
+  const verifier = options.verifier ?? acceptingVerifier();
+  return createGhostClient({
     chain: chainWithPool,
     appId: 1,
     transport: chainTransport(setup.leaves, {
       ...(options.appFeeBps === undefined ? null : { appFeeBps: options.appFeeBps }),
-      ...(options.verifier === undefined
-        ? null
-        : { landedNullifier: options.verifier.verifiedNullifier }),
+      ...(verifier === false ? null : { landedNullifier: verifier.verifiedNullifier }),
     }),
     ...(options.indexer === false ? null : { indexer: indexerFor(setup.leaves) }),
-    ...(options.verifier === undefined
-      ? null
-      : { verifiers: http(VERIFIER, { fetch: options.verifier.fetch }) }),
+    ...(verifier === false ? null : { verifiers: http(VERIFIER, { fetch: verifier.fetch }) }),
+    sleep: () => Promise.resolve(),
   });
+};
 
 const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> =>
   run().then(
@@ -359,7 +376,7 @@ beforeAll(async () => {
 const planFor = (
   setup: Setup,
   amount = 600_000n,
-  options: ChainOptions = {},
+  options: ClientOptions = {},
 ): Promise<UnshieldPlan> =>
   prepareUnshield(clientOf(setup, options), {
     bag: setup.bag,
@@ -396,6 +413,34 @@ describe("prepareUnshield", () => {
     expect(plan.change?.value).toBe(398_000n);
     expect(plan.change?.messageNumber).toBe(4);
     expect(plan.change?.memo).toHaveLength(2 + 101 * 2);
+    expect(plan.state.channels.self.nextMessage).toBe(5);
+  });
+
+  it("takes the Network fee from the verifier nodes", async () => {
+    const setup = setupOf([1_000_000n]);
+
+    const plan = await planFor(setup, 600_000n, {
+      verifier: acceptingVerifier({ networkFee: 2500n }),
+    });
+
+    expect(plan).toMatchObject({ networkFee: 2500n, total: 602_500n });
+    expect(plan.change?.value).toBe(397_500n);
+  });
+
+  it("numbers the change note from the next self-channel number of the state, after the change of a send", async () => {
+    const setup = setupOf([1_000_000n]);
+    const afterSend: Setup = {
+      ...setup,
+      state: {
+        ...setup.state,
+        channels: { ...setup.state.channels, self: { nextMessage: 9 } },
+      },
+    };
+
+    const plan = await planFor(afterSend);
+
+    expect(plan.change?.messageNumber).toBe(9);
+    expect(plan.state.channels.self.nextMessage).toBe(10);
   });
 
   it("has no change note when the whole note leaves", async () => {
@@ -404,6 +449,7 @@ describe("prepareUnshield", () => {
     const plan = await planFor(setup);
 
     expect(plan.change).toBeUndefined();
+    expect(plan.state.channels.self).toStrictEqual(setup.state.channels.self);
   });
 
   it("rejects with a NoteTooSmallError when no note holds the amount and the Network fee", async () => {
@@ -485,7 +531,6 @@ describe("submitUnshield", () => {
 
     const landed = await submitUnshield(client, {
       ...plan,
-      pollMs: 1,
       onStatus: (status) => {
         statuses.push(status);
       },
@@ -494,30 +539,37 @@ describe("submitUnshield", () => {
     expect(verifier.posted()).toBe(1);
     expect(verifier.verifiedNullifier()).toBe(setup.state.notes[0]?.nullifier.slice(2));
     expect(landed).toMatchObject({
+      nonce: 3n,
       transactionHash: LANDED_TX,
       blockNumber: BLOCK + 2n,
       recipient: RECIPIENT,
       amount: 600_000n,
       netAmount: 598_200n,
     });
-    expect(statuses).toEqual(["proving", "verifying", "signed", "landed"]);
+    expect(statuses).toStrictEqual([
+      { status: "proving" },
+      { status: "signed", proofHash: landed.proofHash },
+      { status: "landed", proofHash: landed.proofHash },
+    ]);
   }, 30_000);
 
   it("rejects with an UnshieldRejectedError with the reason of the Verifier nodes", async () => {
     const setup = setupOf([1_000_000n]);
-    const client = clientOf(setup, { verifier: acceptingVerifier("AppFeeTooHigh") });
+    const client = clientOf(setup, { verifier: acceptingVerifier({ refusal: "AppFeeTooHigh" }) });
     const plan = await planFor(setup);
 
     const error = await rejectionOf(() => submitUnshield(client, plan));
 
-    expect(error).toMatchObject({ _tag: "UnshieldRejectedError", reason: "AppFeeTooHigh" });
+    expect(error).toMatchObject({ _tag: "UnshieldRejectedError", code: "AppFeeTooHigh" });
   }, 30_000);
 
   it("rejects with a ServiceNotConfiguredError when the client has no Verifier nodes", async () => {
     const setup = setupOf([1_000_000n]);
     const plan = await planFor(setup);
 
-    const error = await rejectionOf(() => submitUnshield(clientOf(setup), plan));
+    const error = await rejectionOf(() =>
+      submitUnshield(clientOf(setup, { verifier: false }), plan),
+    );
 
     expect(error).toMatchObject({ _tag: "ServiceNotConfiguredError", service: "verifiers" });
   });
