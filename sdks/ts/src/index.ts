@@ -1,7 +1,22 @@
+export type { Bag } from "@ghostbags/crypto";
+export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
+export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
+export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
+export { createBagSeed } from "./bag/create-bag-seed.ts";
+export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
+export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
 export { formatAmount } from "./amounts/format-amount.ts";
 export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
+export { loadBagSeed } from "./bag/load-bag-seed.ts";
+export type { LoadBagSeedErrorType, LoadBagSeedParameters } from "./bag/load-bag-seed.ts";
+export { mnemonicToBagSeed } from "./bag/mnemonic-to-bag-seed.ts";
+export type { MnemonicToBagSeedErrorType } from "./bag/mnemonic-to-bag-seed.ts";
+export { openBag } from "./bag/open-bag.ts";
+export type { OpenBagErrorType } from "./bag/open-bag.ts";
 export { parseAmount } from "./amounts/parse-amount.ts";
 export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
+export { saveBagSeed } from "./bag/save-bag-seed.ts";
+export type { SaveBagSeedErrorType, SaveBagSeedParameters } from "./bag/save-bag-seed.ts";
 export { createGhostClient } from "./client/create-ghost-client.ts";
 export type {
   GhostClient,
@@ -11,7 +26,12 @@ export type {
 export { AppKeyAlreadyRegisteredError } from "./errors/app-key-already-registered-error.ts";
 export { AppRegistrationFailedError } from "./errors/app-registration-failed-error.ts";
 export { AppRegistrationRejectedError } from "./errors/app-registration-rejected-error.ts";
+export { BagSeedExistsError } from "./errors/bag-seed-exists-error.ts";
+export { BagSeedNotFoundError } from "./errors/bag-seed-not-found-error.ts";
+export { BagSeedStorageError } from "./errors/bag-seed-storage-error.ts";
 export { ContractNotDeployedError } from "./errors/contract-not-deployed-error.ts";
+export { CryptoLoadError } from "./errors/crypto-load-error.ts";
+export { CryptoNotLoadedError } from "./errors/crypto-not-loaded-error.ts";
 export { InvalidAmountTextError } from "./errors/invalid-amount-text-error.ts";
 export { InvalidAppFeeError } from "./errors/invalid-app-fee-error.ts";
 export { InvalidAppKeyError } from "./errors/invalid-app-key-error.ts";
@@ -19,10 +39,16 @@ export { InvalidAppKeyIndexError } from "./errors/invalid-app-key-index-error.ts
 export { InvalidAppRegistrationError } from "./errors/invalid-app-registration-error.ts";
 export { InvalidBagSeedError } from "./errors/invalid-bag-seed-error.ts";
 export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
+export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-seed-error.ts";
+export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
+export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
+export { WrongPasswordError } from "./errors/wrong-password-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
+export { loadCrypto } from "./shell/load-crypto.ts";
+export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";
 export { custom } from "./transports/custom.ts";
 export { fallback } from "./transports/fallback.ts";
 export { http } from "./transports/http.ts";
