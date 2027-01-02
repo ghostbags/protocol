@@ -622,6 +622,58 @@ if (await userAccepts(plan.merges.length, fees, plan.protocolFee, plan.appFee, p
 | `SendRejectedError`       | The **Verifier nodes** refused a **Merge**. Fields: `proofHash`, `code`                                                      |
 | `SendNotLandedError`      | A **Merge** was not in a block after `timeoutMs`. Fields: `proofHash`, `status`, `timeoutMs`                                 |
 
+## GhostAccount
+
+A **GhostAccount** is a public account that only an ML-DSA-65 key of the **Bag** controls. Its address comes from the key, so an **Unshield** can pay it before it exists. Deploy it when you want to spend, then call any contract with a signed `execute`. Your normal wallet sends these transactions and pays their gas.
+
+```ts
+import { deriveAccountKey } from "@ghostbags/sdk";
+import {
+  getGhostAccount,
+  prepareDeployGhostAccount,
+  prepareGhostAccountExecute,
+  prepareUnshield,
+  submitDeployGhostAccount,
+  submitGhostAccountExecute,
+  submitUnshield,
+} from "@ghostbags/sdk/actions";
+import { encodeFunctionData, erc20Abi } from "viem";
+
+const accountKey = deriveAccountKey(bagSeed, 0);
+const { address } = await getGhostAccount(client, { accountKey });
+
+const unshield = await prepareUnshield(client, { bag, state, token, amount, recipient: address });
+await submitUnshield(client, unshield);
+
+await submitDeployGhostAccount(client, await prepareDeployGhostAccount(client, { accountKey }));
+
+const call = await prepareGhostAccountExecute(client, {
+  accountKey,
+  to: token,
+  data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, amount] }),
+});
+const { transactionHash } = await submitGhostAccountExecute(client, call);
+```
+
+- `deriveAccountKey(bagSeed, n)` makes the ML-DSA-65 key with the label `ghostbags/account/mldsa/{n}`. It is a pure helper. The same seed and `n` always give the same key, and another `n` gives another account.
+- `getGhostAccount` reads the address from the GhostAccount factory (`accountAddress(keccak256(publicKey))`), and whether the account is deployed and its nonce. It sends nothing.
+- `prepareDeployGhostAccount` refuses an account that is already deployed. `submitDeployGhostAccount` sends `deploy` from the wallet account (`account`, or the first account of the wallet) and returns `ghostAccount`, `transactionHash` and `blockNumber`.
+- `prepareGhostAccountExecute` reads the nonce, signs the execute digest with the account key on the device and returns the plan: `ghostAccount`, `call` (`to`, `value`, `data`; `value` and `data` are `0n` and `0x` if you do not pass them), `nonce`, `digest`, `publicKey` and `signature`. `submitGhostAccountExecute` runs the call first and sends it only if it does not revert. It returns `transactionHash`, `blockNumber` and `nonce`. A plan is good for one nonce: prepare the next call after the last one is in a block.
+
+| Error                                    | When                                                                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `InvalidAccountKeyIndexError`            | The key number is not a whole number from 0 to 4294967295. Field: `index`                                                        |
+| `InvalidBagSeedError`                    | The **Bag seed** is not 32 bytes. Field: `length`                                                                                |
+| `InvalidAccountKeyError`                 | The account key cannot sign. Derive it again                                                                                     |
+| `InvalidGhostAccountCallError`           | `to` is not an address, `value` is negative, or `data` is not hex bytes. Field: `field`                                          |
+| `GhostAccountAlreadyDeployedError`       | The account is already deployed. Field: `ghostAccount`                                                                           |
+| `GhostAccountNotDeployedError`           | The account is not deployed yet. Deploy it first. Field: `ghostAccount`                                                          |
+| `GhostAccountRejectedError`              | The transaction would revert, so it was not sent. Fields: `reason`, for example `WrongNonce`, `InvalidSignature` or `CallFailed` |
+| `GhostAccountFailedError`                | The transaction reverted or has no `AccountDeployed` or `Executed` event. Field: `transactionHash`                               |
+| `NoWalletAccountError`                   | The wallet has no account                                                                                                        |
+| `ContractNotDeployedError`               | The chain has no `ghostAccountFactory`. Fields: `contract`, `chainId`                                                            |
+| `WalletRejectedError`, `RpcRequestError` | The wallet rejected the transaction, or the chain RPC failed                                                                     |
+
 ## Errors
 
 An action that fails rejects with a Ghost Bags error. Each error is an `Error` subclass with a `_tag` field. `isGhostBagsError` narrows an unknown error, so a `switch` on `_tag` needs no cast.

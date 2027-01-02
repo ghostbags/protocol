@@ -229,6 +229,38 @@ The TypeScript test checks each vector against the packed encoding of viem and a
 
 The first 4 vectors are 2 paths of changes with nonces 1, 2 and 3: a decrease from 30 to 10, an increase to 20 with a new fee recipient, then either the same fee with the first fee recipient (the pending increase stays) or a decrease to 5 (the pending increase is cancelled). One vector has a fee of 31 with a good signature, so a test can show that the fee check fails. One vector is signed with App key 1, which is not the key of App 1.
 
+## Suite `account-executes`
+
+Signed `execute` calls of a **GhostAccount**. Each vector is one account key from a **Bag seed** and one call that it signs. [`interfaces.md`](interfaces.md#ghostaccount) gives the key label and the execute digest. All vectors are for a local chain (chain ID 31337), with accounts at the fixed addresses `0xacc0…0001` and `0xacc0…0002`.
+
+| Field             | Bytes | Value                                                                          |
+| ----------------- | ----- | ------------------------------------------------------------------------------ |
+| `name`            |       | A unique sentence                                                              |
+| `chainId`         |       | The EVM chain ID, a decimal string                                             |
+| `account`         | 20    | The **GhostAccount** address                                                   |
+| `to`              | 20    | The called address                                                             |
+| `value`           |       | The OKB of the call in wei, a decimal string                                   |
+| `data`            |       | The call data                                                                  |
+| `nonce`           |       | The signed nonce, a decimal string                                             |
+| `bagSeed`         | 32    | The **Bag seed** of the account key. It is a public test seed.                 |
+| `accountKeyIndex` |       | The account key number `n`                                                     |
+| `salt`            | 12    | The HKDF salt: UTF-8 `GhostBags.v1`                                            |
+| `label`           |       | The HKDF info: `ghostbags/account/mldsa/{n}`                                   |
+| `accountKeySeed`  | 32    | The HKDF output and ML-DSA-65 key generation seed                              |
+| `publicKey`       | 1952  | The account public key                                                         |
+| `publicKeyHash`   | 32    | `keccak256(publicKey)`, the CREATE2 salt and the hash that the account stores  |
+| `encoded`         | 168   | The packed execute digest input                                                |
+| `digest`          | 32    | `keccak256(encoded)`, the message that the account key signs                   |
+| `mlDsaSignature`  | 3309  | A deterministic signature of `digest`                                          |
+| `signature`       |       | `abi.encode(publicKey, mlDsaSignature)`, the `signature` argument of `execute` |
+| `precompile`      | 20    | `0x786c617965720000000000000000000000000100` (ML-DSA-65)                       |
+| `input`           | 5293  | The precompile input: `publicKey ‖ mlDsaSignature ‖ digest`                    |
+| `output`          | 32    | The precompile result: `0x00…01`                                               |
+
+Two vectors are calls 0 and 1 of the same account (a token transfer, then 1 wei with no call data), so a test can run them in order and replay them. The third vector uses another **Bag seed** and the last key number.
+
+The TypeScript test checks each seed against the HKDF of Node.js, each encoding against viem, and each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`). The Foundry test `contracts/test/GhostAccount.t.sol` installs the stub with these inputs (`AccountExecuteVectors.asPrecompileVectors`), deploys each account at its vector address and calls `execute`.
+
 ## Suite `committee-signatures`
 
 ML-DSA-65 signatures of a test **Committee** over a signed result digest. Each vector is the signature of one node, and one precompile call that returns 1. The 3 nodes sign the same digest: the `digest` of the `result-digests` vector that `result` names.
