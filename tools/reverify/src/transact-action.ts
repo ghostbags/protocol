@@ -1,18 +1,33 @@
-import { decodeTransactData, PRIVATE_SEND_ACTION } from "@ghostbags/crypto";
-import type { PrivateSendData, TransactDataError } from "@ghostbags/crypto";
+import {
+  decodeTransactData,
+  PRIVATE_SEND_ACTION,
+  privateSendStatement,
+  verifyTransferProof,
+} from "@ghostbags/crypto";
+import type {
+  CryptoNotLoadedError,
+  DigestFieldError,
+  ProofChain,
+  TransactDataError,
+  TransferStatement,
+} from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
 import { decodeAbiParameters } from "viem";
 import type { Hex } from "viem";
 
-export type TransactAction = {
+export type ActionProof = {
   readonly action: "privateSend";
-  readonly data: PrivateSendData;
+  readonly claimedMemoHash: Hex;
+  readonly statement: TransferStatement;
+  readonly verify: (proof: Uint8Array) => Result<boolean, CryptoNotLoadedError>;
 };
 
 export class UnknownActionError extends TaggedError("UnknownActionError")<{
   action: number | undefined;
   message: string;
 }> {}
+
+export type ActionProofError = UnknownActionError | TransactDataError | DigestFieldError;
 
 const ACTION_WORD = [{ type: "uint8" }] as const;
 
@@ -31,16 +46,36 @@ const actionWord = (publicData: Hex): Result<number, UnknownActionError> =>
     catch: () => unknownAction(undefined),
   });
 
-export const transactAction = (
+const verifyTransfer =
+  (statement: TransferStatement) =>
+  (proof: Uint8Array): Result<boolean, CryptoNotLoadedError> =>
+    verifyTransferProof(statement, proof).match({
+      ok: () => Result.ok(true),
+      err: (error) =>
+        error._tag === "InvalidTransferProofError" ? Result.ok(false) : Result.err(error),
+    });
+
+const privateSendProof = (
+  chain: ProofChain,
   publicData: Hex,
-): Result<TransactAction, UnknownActionError | TransactDataError> =>
+): Result<ActionProof, TransactDataError | DigestFieldError> =>
+  decodeTransactData(publicData).andThen((data) =>
+    privateSendStatement({ ...chain, data }).map((statement) => ({
+      action: "privateSend" as const,
+      claimedMemoHash: data.memoHash,
+      statement,
+      verify: verifyTransfer(statement),
+    })),
+  );
+
+export const actionProof = (
+  chain: ProofChain,
+  publicData: Hex,
+): Result<ActionProof, ActionProofError> =>
   actionWord(publicData).andThen((action) => {
     switch (action) {
       case PRIVATE_SEND_ACTION:
-        return decodeTransactData(publicData).map((data) => ({
-          action: "privateSend" as const,
-          data,
-        }));
+        return privateSendProof(chain, publicData);
       default:
         return Result.err(unknownAction(action));
     }

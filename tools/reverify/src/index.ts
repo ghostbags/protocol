@@ -24,7 +24,12 @@ export {
   type ReverifyProofError,
   type ReverifyProofParameters,
 } from "./reverify-proof.ts";
-export { type TransactAction, transactAction, UnknownActionError } from "./transact-action.ts";
+export {
+  type ActionProof,
+  actionProof,
+  type ActionProofError,
+  UnknownActionError,
+} from "./transact-action.ts";
 export {
   type CommittedNotes,
   type CommittedShield,

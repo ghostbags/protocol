@@ -10,7 +10,7 @@ export const proofReportLines = (report: ProofReport, landed: boolean): Readonly
   `action: ${report.action}`,
   `proof hash on chain: ${report.proofHash}`,
   `keccak256 of the proof: ${report.servedProofHash} ${okFail(report.proofHashMatches)}`,
-  `memo hash from the memos, chain ID and Pool: 0x${report.statement.memoHash} ${okFail(report.memoHashMatches)}`,
+  `memo hash from the memos, chain ID and Pool: ${report.memoHash} ${okFail(report.memoHashMatches)}`,
   `STARK proof with the on-chain statement: ${okFail(report.starkValid)}`,
   `re-verify: ${report.valid ? "VALID" : "INVALID"}`,
   `the Pool accepted this result: ${yesNo(landed)}`,

@@ -1,17 +1,10 @@
-import { privateSendStatement, verifyTransferProof } from "@ghostbags/crypto";
-import type {
-  CryptoNotLoadedError,
-  DigestFieldError,
-  ProofChain,
-  TransactDataError,
-  TransferStatement,
-} from "@ghostbags/crypto";
+import type { CryptoNotLoadedError, ProofChain } from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
 import { keccak256 } from "viem";
 import type { Hex } from "viem";
 import type { PoolCall } from "./pool-call.ts";
-import { transactAction } from "./transact-action.ts";
-import type { TransactAction, UnknownActionError } from "./transact-action.ts";
+import { actionProof } from "./transact-action.ts";
+import type { ActionProof, ActionProofError } from "./transact-action.ts";
 
 export type ReverifyProofParameters = {
   readonly chain: ProofChain;
@@ -20,12 +13,13 @@ export type ReverifyProofParameters = {
 };
 
 export type ProofReport = {
-  readonly action: TransactAction["action"];
+  readonly action: ActionProof["action"];
   readonly proofHash: Hex;
   readonly servedProofHash: Hex;
   readonly proofHashMatches: boolean;
+  readonly memoHash: Hex;
   readonly memoHashMatches: boolean;
-  readonly statement: TransferStatement;
+  readonly statement: ActionProof["statement"];
   readonly starkValid: boolean;
   readonly valid: boolean;
 };
@@ -35,12 +29,7 @@ export class NotATransactResultError extends TaggedError("NotATransactResultErro
   message: string;
 }> {}
 
-export type ReverifyProofError =
-  | NotATransactResultError
-  | UnknownActionError
-  | TransactDataError
-  | DigestFieldError
-  | CryptoNotLoadedError;
+export type ReverifyProofError = NotATransactResultError | ActionProofError | CryptoNotLoadedError;
 
 const onlyTransact = (call: PoolCall): Result<PoolCall, NotATransactResultError> =>
   call.kind === "transact"
@@ -52,37 +41,29 @@ const onlyTransact = (call: PoolCall): Result<PoolCall, NotATransactResultError>
         }),
       );
 
-const starkCheck = (
-  statement: TransferStatement,
-  proof: Uint8Array,
-): Result<boolean, CryptoNotLoadedError> =>
-  verifyTransferProof(statement, proof).match({
-    ok: () => Result.ok(true),
-    err: (error) =>
-      error._tag === "InvalidTransferProofError" ? Result.ok(false) : Result.err(error),
-  });
+const bare = (value: string): string => value.replace(/^0x/, "").toLowerCase();
 
-const sameHex = (left: string, right: string): boolean =>
-  left.replace(/^0x/, "").toLowerCase() === right.replace(/^0x/, "").toLowerCase();
+const sameHex = (left: string, right: string): boolean => bare(left) === bare(right);
 
 export const reverifyProof = (
   parameters: ReverifyProofParameters,
 ): Result<ProofReport, ReverifyProofError> =>
   Result.gen(function* () {
     const call = yield* onlyTransact(parameters.call);
-    const decoded = yield* transactAction(call.result.publicData);
-    const statement = yield* privateSendStatement({ ...parameters.chain, data: decoded.data });
-    const starkValid = yield* starkCheck(statement, parameters.proof);
+    const checked = yield* actionProof(parameters.chain, call.result.publicData);
+    const starkValid = yield* checked.verify(parameters.proof);
     const servedProofHash = keccak256(parameters.proof);
     const proofHashMatches = sameHex(servedProofHash, call.result.proofHash);
-    const memoHashMatches = sameHex(statement.memoHash, decoded.data.memoHash);
+    const memoHash: Hex = `0x${bare(checked.statement.memoHash)}`;
+    const memoHashMatches = sameHex(memoHash, checked.claimedMemoHash);
     return Result.ok({
-      action: decoded.action,
+      action: checked.action,
       proofHash: call.result.proofHash,
       servedProofHash,
       proofHashMatches,
+      memoHash,
       memoHashMatches,
-      statement,
+      statement: checked.statement,
       starkValid,
       valid: proofHashMatches && memoHashMatches && starkValid,
     });
