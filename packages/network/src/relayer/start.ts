@@ -2,7 +2,12 @@ import { Result } from "better-result";
 import type { Address } from "viem";
 import type { ListenConfig, ListenError, RunningService } from "../shared/http.ts";
 import { createServiceApp, serveApp } from "../shared/http.ts";
+import type { Env, EnvError } from "../shared/env.ts";
+import type { ResultCall } from "./calls.ts";
+import { poolCall } from "./calls.ts";
+import { loadRelayerConfig } from "./config.ts";
 import { subscribePending } from "./feed-client.ts";
+import { chainSender } from "./send.ts";
 import type { RelayerStatus } from "./health.ts";
 import { relayerHealthRoutes } from "./health.ts";
 import type { ReceiveOutcome, SendResult } from "./relayer.ts";
@@ -67,4 +72,37 @@ export const runRelayer = (
         await service.close();
       },
     });
+  });
+
+export type RelayerStartError = EnvError | ListenError;
+
+const describeOutcome = (outcome: ReceiveOutcome): string => {
+  switch (outcome.status) {
+    case "sent":
+      return `relayer: sent the result with nonce ${outcome.nonce} in ${outcome.txHash}`;
+    case "skipped":
+      return `relayer: skipped the result with nonce ${outcome.nonce} (${outcome.reason})`;
+    case "failed":
+      return `relayer: did not send the result with nonce ${outcome.nonce} (${outcome.reason})`;
+    default: {
+      const unreachable: never = outcome;
+      return unreachable;
+    }
+  }
+};
+
+export const logOutcome: OnOutcome = (outcome) => {
+  console.info(describeOutcome(outcome));
+};
+
+export const startRelayer = (
+  env: Env,
+  call: ResultCall = poolCall,
+  onOutcome: OnOutcome = logOutcome,
+): Promise<Result<RunningRelayer, RelayerStartError>> =>
+  Result.gen(async function* () {
+    const config = yield* loadRelayerConfig(env);
+    const send = chainSender({ rpcUrl: config.rpcUrl, account: config.account, call });
+    const running = yield* Result.await(runRelayer(config, send, onOutcome));
+    return Result.ok(running);
   });

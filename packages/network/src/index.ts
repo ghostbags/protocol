@@ -199,3 +199,11 @@ export {
   runRelayer,
   type RunningRelayer,
 } from "./relayer/start.ts";
+export {
+  DEFAULT_RETRY_MS,
+  loadRelayerConfig,
+  RELAYER_ENV,
+  type RelayerConfig,
+} from "./relayer/config.ts";
+export { chainSender, type ChainSenderDeps } from "./relayer/send.ts";
+export { logOutcome, type RelayerStartError, startRelayer } from "./relayer/start.ts";
