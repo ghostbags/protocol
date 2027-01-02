@@ -1,9 +1,18 @@
+export { bagBalance } from "./bag/bag-balance.ts";
 export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { bagSeedToMnemonic } from "./bag/bag-seed-to-mnemonic.ts";
 export type { BagSeedToMnemonicErrorType } from "./bag/bag-seed-to-mnemonic.ts";
+export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
+export type {
+  BagChannels,
+  BagNote,
+  BagState,
+  SelfChannelState,
+  TokenAsset,
+} from "./bag/bag-state.ts";
+export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
 export { createBagSeed } from "./bag/create-bag-seed.ts";
 export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
-export { DEFAULT_BAG_SEED_KEY } from "./bag/bag-seed-storage.ts";
 export { formatAmount } from "./amounts/format-amount.ts";
 export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
 export { loadBagSeed } from "./bag/load-bag-seed.ts";
@@ -21,6 +30,7 @@ export type {
   MerklePath,
   MerklePathStep,
   NewNote,
+  NoteFrontier,
   PrivateSendMemos,
   SpentNote,
   TransferProof,
@@ -40,6 +50,7 @@ export { AppRegistrationRejectedError } from "./errors/app-registration-rejected
 export { BagSeedExistsError } from "./errors/bag-seed-exists-error.ts";
 export { BagSeedNotFoundError } from "./errors/bag-seed-not-found-error.ts";
 export { BagSeedStorageError } from "./errors/bag-seed-storage-error.ts";
+export { BagStateMismatchError } from "./errors/bag-state-mismatch-error.ts";
 export { BundleAlreadyRegisteredError } from "./errors/bundle-already-registered-error.ts";
 export { BundleNotFoundError } from "./errors/bundle-not-found-error.ts";
 export { BundleNotRegisteredError } from "./errors/bundle-not-registered-error.ts";
@@ -59,11 +70,13 @@ export { InvalidBagSeedError } from "./errors/invalid-bag-seed-error.ts";
 export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
 export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-seed-error.ts";
 export { InvalidGhostAddressError } from "./errors/invalid-ghost-address-error.ts";
+export { InvalidIndexerNotesError } from "./errors/invalid-indexer-notes-error.ts";
 export { InvalidKeyBundleError } from "./errors/invalid-key-bundle-error.ts";
 export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
 export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
 export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts";
 export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.ts";
+export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { ProverWorkerError } from "./errors/prover-worker-error.ts";
@@ -77,12 +90,12 @@ export { ShieldNotFoundError } from "./errors/shield-not-found-error.ts";
 export { ShieldRejectedError } from "./errors/shield-rejected-error.ts";
 export { TransferProveError } from "./errors/transfer-prove-error.ts";
 export { UnknownAppError } from "./errors/unknown-app-error.ts";
+export { UnknownAssetError } from "./errors/unknown-asset-error.ts";
 export { UnknownShieldStatusError } from "./errors/unknown-shield-status-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongAppKeyError } from "./errors/wrong-app-key-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";
-export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { loadCrypto } from "./shell/load-crypto.ts";
 export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";

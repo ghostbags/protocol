@@ -119,6 +119,7 @@ console.log(JSON.stringify({ names, chainId: client.chain.id, bag, proof }));
 
 const consumerTypes = `
 import {
+  bagBalance,
   createGhostClient,
   deriveAppKey,
   fallback,
@@ -128,7 +129,7 @@ import {
   openBag,
   workerProver,
 } from "@ghostbags/sdk";
-import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
+import type { Bag, BagNote, BagSeedStorage, BagState, TransferProof } from "@ghostbags/sdk";
 import {
   getAppEarnings,
   getBundle,
@@ -138,6 +139,7 @@ import {
   prepareRegisterApp,
   prepareShield,
   provePrivateSend,
+  scanBag,
   submitShield,
 } from "@ghostbags/sdk/actions";
 import type {
@@ -152,6 +154,7 @@ import type {
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
   RegisterAppPlan,
+  ScanBagErrorType,
   ShieldPlan,
   SubmitShieldErrorType,
 } from "@ghostbags/sdk/actions";
@@ -251,6 +254,15 @@ export const ownShieldStatus = async (shieldId: bigint): Promise<string> =>
 
 export const shieldStatusFailure = (error: GetShieldStatusErrorType): string => error._tag;
 
+export const balance = async (bag: Bag, state?: BagState): Promise<bigint> => {
+  const scanned: BagState = await scanBag(client, state === undefined ? { bag } : { bag, state });
+  const again: BagState = await client.scanBag({ bag, state: scanned });
+  const notes: ReadonlyArray<BagNote> = again.notes;
+  return notes.length >= 0 ? bagBalance(again, "0x0000000000000000000000000000000000000002") : 0n;
+};
+
+export const scanFailure = (error: ScanBagErrorType): string => error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
@@ -264,6 +276,7 @@ export const tagOf = (error: unknown): string => {
     case "BagSeedExistsError":
     case "BagSeedNotFoundError":
     case "BagSeedStorageError":
+    case "BagStateMismatchError":
     case "BundleAlreadyRegisteredError":
     case "BundleNotFoundError":
     case "BundleNotRegisteredError":
@@ -283,6 +296,7 @@ export const tagOf = (error: unknown): string => {
     case "InvalidDecimalsError":
     case "InvalidEncryptedBagSeedError":
     case "InvalidGhostAddressError":
+    case "InvalidIndexerNotesError":
     case "InvalidKeyBundleError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
@@ -301,6 +315,7 @@ export const tagOf = (error: unknown): string => {
     case "ShieldRejectedError":
     case "TransferProveError":
     case "UnknownAppError":
+    case "UnknownAssetError":
     case "UnknownShieldStatusError":
     case "ValueNotConservedError":
     case "WalletRejectedError":

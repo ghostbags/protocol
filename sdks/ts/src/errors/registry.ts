@@ -6,6 +6,7 @@ import { AppRegistrationRejectedError } from "./app-registration-rejected-error.
 import { BagSeedExistsError } from "./bag-seed-exists-error.ts";
 import { BagSeedNotFoundError } from "./bag-seed-not-found-error.ts";
 import { BagSeedStorageError } from "./bag-seed-storage-error.ts";
+import { BagStateMismatchError } from "./bag-state-mismatch-error.ts";
 import { BundleAlreadyRegisteredError } from "./bundle-already-registered-error.ts";
 import { BundleNotFoundError } from "./bundle-not-found-error.ts";
 import { BundleNotRegisteredError } from "./bundle-not-registered-error.ts";
@@ -25,6 +26,7 @@ import { InvalidBagSeedError } from "./invalid-bag-seed-error.ts";
 import { InvalidDecimalsError } from "./invalid-decimals-error.ts";
 import { InvalidEncryptedBagSeedError } from "./invalid-encrypted-bag-seed-error.ts";
 import { InvalidGhostAddressError } from "./invalid-ghost-address-error.ts";
+import { InvalidIndexerNotesError } from "./invalid-indexer-notes-error.ts";
 import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
@@ -43,6 +45,7 @@ import { ShieldNotFoundError } from "./shield-not-found-error.ts";
 import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
 import { UnknownAppError } from "./unknown-app-error.ts";
+import { UnknownAssetError } from "./unknown-asset-error.ts";
 import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
@@ -58,6 +61,7 @@ export const GHOST_BAGS_ERRORS = {
   BagSeedExistsError,
   BagSeedNotFoundError,
   BagSeedStorageError,
+  BagStateMismatchError,
   BundleAlreadyRegisteredError,
   BundleNotFoundError,
   BundleNotRegisteredError,
@@ -77,6 +81,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidDecimalsError,
   InvalidEncryptedBagSeedError,
   InvalidGhostAddressError,
+  InvalidIndexerNotesError,
   InvalidKeyBundleError,
   InvalidMnemonicError,
   InvalidPasswordError,
@@ -95,6 +100,7 @@ export const GHOST_BAGS_ERRORS = {
   ShieldRejectedError,
   TransferProveError,
   UnknownAppError,
+  UnknownAssetError,
   UnknownShieldStatusError,
   ValueNotConservedError,
   WalletRejectedError,
