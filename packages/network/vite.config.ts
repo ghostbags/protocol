@@ -5,7 +5,7 @@ export default defineConfig({
     dts: {
       generator: "tsrs",
     },
-    exports: true,
+    exports: { devExports: true },
   },
   test: {
     projects: [
@@ -20,6 +20,7 @@ export default defineConfig({
         test: {
           name: "chain",
           include: ["test/chain/**/*.test.ts"],
+          fileParallelism: false,
           testTimeout: 30_000,
         },
       },

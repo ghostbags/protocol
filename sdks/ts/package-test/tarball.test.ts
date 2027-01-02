@@ -130,6 +130,7 @@ import {
 } from "@ghostbags/sdk";
 import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
 import {
+  getBundle,
   ghostActions,
   prepareRegisterApp,
   prepareShield,
@@ -137,6 +138,7 @@ import {
   submitShield,
 } from "@ghostbags/sdk/actions";
 import type {
+  GetBundleErrorType,
   PrepareRegisterAppErrorType,
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
@@ -203,6 +205,14 @@ export const resubmit = (shieldPlan: ShieldPlan) => submitShield(client, shieldP
 export const shieldFailure = (error: PrepareShieldErrorType | SubmitShieldErrorType): string =>
   error._tag;
 
+export const receiverOwner = async (ghostAddress: string): Promise<string> =>
+  (await getBundle(client, { ghostAddress })).owner;
+
+export const registerOwnBundle = async (bag: Bag): Promise<bigint> =>
+  (await client.submitRegisterBundle(await client.prepareRegisterBundle({ bag }))).blockNumber;
+
+export const bundleFailure = (error: GetBundleErrorType): string => error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
@@ -214,9 +224,15 @@ export const tagOf = (error: unknown): string => {
     case "BagSeedExistsError":
     case "BagSeedNotFoundError":
     case "BagSeedStorageError":
+    case "BundleAlreadyRegisteredError":
+    case "BundleNotFoundError":
+    case "BundleNotRegisteredError":
+    case "BundleRegistrationFailedError":
+    case "BundleRegistrationRejectedError":
     case "ContractNotDeployedError":
     case "CryptoLoadError":
     case "CryptoNotLoadedError":
+    case "IndexerUnavailableError":
     case "InvalidAmountTextError":
     case "InvalidAppFeeError":
     case "InvalidAppKeyError":
@@ -225,13 +241,17 @@ export const tagOf = (error: unknown): string => {
     case "InvalidBagSeedError":
     case "InvalidDecimalsError":
     case "InvalidEncryptedBagSeedError":
+    case "InvalidGhostAddressError":
+    case "InvalidKeyBundleError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
     case "InvalidPrivateSendError":
     case "InvalidShieldAmountError":
+    case "KeyBundleMismatchError":
     case "NoWalletAccountError":
     case "ProverWorkerError":
     case "RpcRequestError":
+    case "ServiceNotConfiguredError":
     case "ShieldFailedError":
     case "ShieldRejectedError":
     case "TransferProveError":

@@ -173,6 +173,19 @@ describe("parseKeyBundle", () => {
     expect(parsed.xWingPublicKey).toHaveLength(2 + 2 * 1216);
   });
 
+  it("accepts a library owner with a word above 2^31 - 2^27 + 1", () => {
+    const { owner, bundle } = libraryAddress(new Uint8Array(32));
+
+    expect(owner.slice(8, 16)).toBe("86ec197d");
+    expect(parseKeyBundle(bundle).unwrap()).toMatchObject({ owner, bytes: bundle });
+  });
+
+  it("accepts an owner word of p - 1", () => {
+    const bundle = `0x01${"0000007f"}${libraryAddress(SEED_A).bundle.slice(12)}` as const;
+
+    expect(parseKeyBundle(bundle).isOk()).toBe(true);
+  });
+
   it.each([
     ["no 0x prefix", (bundle: Hex) => bundle.slice(2), "hex"],
     ["an odd number of digits", (bundle: Hex) => `${bundle}0`, "hex"],
@@ -180,7 +193,7 @@ describe("parseKeyBundle", () => {
     ["one byte too few", (bundle: Hex) => bundle.slice(0, -2), "length"],
     ["one byte too many", (bundle: Hex) => `${bundle}00`, "length"],
     ["version 2", (bundle: Hex) => withByte(bundle, 0, 2), "version"],
-    ["an owner word of p", (bundle: Hex) => `0x01${"01000078"}${bundle.slice(12)}`, "owner"],
+    ["an owner word of p", (bundle: Hex) => `0x01${"0100007f"}${bundle.slice(12)}`, "owner"],
   ] as const)("refuses %s", (_name, change, reason) => {
     const result = parseKeyBundle(change(libraryAddress(SEED_A).bundle));
 

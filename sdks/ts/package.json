@@ -50,6 +50,7 @@
   },
   "devDependencies": {
     "@ghostbags/crypto": "workspace:*",
+    "@ghostbags/network": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"

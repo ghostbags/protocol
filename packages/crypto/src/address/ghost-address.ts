@@ -2,6 +2,7 @@ import { sha3_256 } from "@noble/hashes/sha3.js";
 import { bech32m } from "@scure/base";
 import { Result, TaggedError } from "better-result";
 import { bytesToHex, hexToBytes, keccak256 } from "viem";
+import { isDigest } from "../field/digest.ts";
 import type { Hex } from "../vectors/file.ts";
 
 export const GHOST_ADDRESS_PREFIX = "gb";
@@ -17,8 +18,6 @@ export const ADDRESS_HASH_LABEL = "orbinum/v1/address";
 const ADDRESS_HASH_LENGTH = 32;
 const BECH32_MAX_LENGTH = 90;
 const BECH32_TEXT = /^[a-z0-9]+1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{6,}$/;
-const DIGEST_FIELD_MODULUS = 2_013_265_921;
-const DIGEST_WORD_BYTES = 4;
 
 export type KeyBundle = {
   readonly version: typeof KEY_BUNDLE_VERSION;
@@ -169,13 +168,6 @@ const keyBundleBytes = (keyBundle: string): Result<Uint8Array, InvalidKeyBundleE
     ? Result.ok(hexToBytes(`0x${keyBundle.slice(2).toLowerCase()}`))
     : Result.err(keyBundleError("hex", keyBundle.length));
 
-const isCanonicalDigest = (digest: Uint8Array): boolean => {
-  const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
-  return Array.from({ length: digest.length / DIGEST_WORD_BYTES }, (_, word) =>
-    view.getUint32(word * DIGEST_WORD_BYTES, true),
-  ).every((word) => word < DIGEST_FIELD_MODULUS);
-};
-
 const OWNER_END = 1 + KEY_BUNDLE_OWNER_LENGTH;
 
 const readKeyBundle = (bytes: Uint8Array): Result<KeyBundle, InvalidKeyBundleError> => {
@@ -186,10 +178,11 @@ const readKeyBundle = (bytes: Uint8Array): Result<KeyBundle, InvalidKeyBundleErr
     return Result.err(keyBundleError("version", bytes.length));
   }
   const owner = bytes.slice(1, OWNER_END);
-  return isCanonicalDigest(owner)
+  const ownerDigest = bytesToHex(owner).slice(2);
+  return isDigest(ownerDigest)
     ? Result.ok({
         version: KEY_BUNDLE_VERSION,
-        owner: bytesToHex(owner).slice(2),
+        owner: ownerDigest,
         xWingPublicKey: bytesToHex(bytes.slice(OWNER_END)),
         bytes: bytesToHex(bytes),
       })

@@ -332,6 +332,9 @@ importers:
       '@ghostbags/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
+      '@ghostbags/network':
+        specifier: workspace:*
+        version: link:../../packages/network
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

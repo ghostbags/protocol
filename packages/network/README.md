@@ -5,6 +5,7 @@ The network services of Ghost Bags: the **Verifier node**, the screener, the rel
 | Folder          | Contents                                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server                                     |
+| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index, the bundle route and the health route                     |
 | `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route and the health route |
 | `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                 |
 | `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                   |
@@ -73,9 +74,46 @@ An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }
 
 `submit(request)` on the **Leader** builds the result, collects the signatures, lands the result and returns it with its signatures in node order. On another node, `submit` returns `NotLeaderNodeError`.
 
+## Indexer
+
+The **Indexer** reads the `BundleRegistered` logs of `GhostDirectory` and serves each **Key bundle** by its **Ghost address**. It keeps its data in memory, so after a restart it reads the logs again from `INDEXER_DIRECTORY_FROM_BLOCK`.
+
+- It asks for logs in ranges of `INDEXER_LOG_RANGE` blocks, from the first block up to the chain head, and then waits `INDEXER_POLL_MS` before it asks for the new blocks.
+- When a read fails, it writes one line to stderr without the RPC URL, and it reads the same range again at the next poll. It does not skip a block.
+- It computes the **Ghost address** of each bundle itself. It skips a bundle that has no valid address, and it keeps the first bundle of each address.
+- A sender must not trust the answer. The SDK checks each bundle against the address and against `GhostDirectory` (see [`docs/interfaces.md`](../../docs/interfaces.md)).
+- It writes no client IP address to its logs or its output.
+
+Other indexer data (for example notes and Merkle paths) goes in new files in `src/indexer/`. Each one has its own log follower (`followLogs`) and its own routes, which `createIndexerApp` adds next to the bundle route.
+
+### Environment
+
+| Variable                       | Required | Value                                                                                                           |
+| ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `RPC_URL`                      | yes      | The `http` or `https` RPC URL of the chain                                                                      |
+| `INDEXER_DIRECTORY_ADDRESS`    | yes      | The `GhostDirectory` address. Lower case, or with a correct EIP-55 checksum                                     |
+| `INDEXER_DIRECTORY_FROM_BLOCK` | yes      | The block in which `GhostDirectory` was deployed (`blockNumber` in its deployments file)                        |
+| `INDEXER_LOG_RANGE`            | no       | The most blocks in one log request, from 1 to 100000. The default is `100`, the limit of the public X Layer RPC |
+| `INDEXER_POLL_MS`              | no       | The wait between 2 polls of the chain head, in milliseconds, from 1 to 600000. The default is `2000`            |
+| `PORT`                         | yes      | The TCP port of the HTTP server. `0` takes a free port                                                          |
+| `HOST`                         | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                |
+
+For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the address and the block.
+
+### Routes
+
+| Route                        | Response                                                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580" }`. `directoryBlock` is `null` before the first read          |
+| `GET /bundle/{ghostAddress}` | The **Key bundle** of the address, with its commitment, block and transaction. See [`docs/interfaces.md`](../../docs/interfaces.md) |
+
+### Start
+
+`startIndexer(env)` reads the config, starts the HTTP server and then the log follower. It returns a `Result` with the port, `directoryBlock()` and a `close` function that stops the follower and the server, or the error that stopped the start.
+
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The test files run one after another, and each one starts its own anvil.
 
 `vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 
