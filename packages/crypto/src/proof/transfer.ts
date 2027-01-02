@@ -5,6 +5,7 @@ import {
 } from "@orbinum/crypto";
 import { Result, TaggedError } from "better-result";
 import { concatHex, keccak256 } from "viem";
+import { randomExactly } from "../bag/bag-seed.ts";
 import type { RandomBytes } from "../bag/bag-seed.ts";
 import { CryptoNotLoadedError } from "../bag/open-bag.ts";
 import { proofChainDomain } from "../digest/result-digest.ts";
@@ -353,7 +354,7 @@ export const proveTransfer = (
     .andThen(toTransferProof);
 
 export const proverEntropy = (randomBytes: RandomBytes): Uint8Array =>
-  Uint8Array.from(randomBytes(PROVER_ENTROPY_BYTES));
+  randomExactly(randomBytes, PROVER_ENTROPY_BYTES, "the prover entropy");
 
 export const provePrivateSend = (
   parameters: PrivateSendParameters,

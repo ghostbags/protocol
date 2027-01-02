@@ -17,6 +17,7 @@ import {
   noteTreeRoot,
   privateSendMemoHash,
   provePrivateSend,
+  proverEntropy,
   verifyPrivateSend,
 } from "../src/index.ts";
 import type { PrivateSendParameters } from "../src/index.ts";
@@ -284,5 +285,13 @@ describe("provePrivateSend with a bad pool address", () => {
       _tag: "InvalidPrivateSendError",
       field: "pool",
     });
+  });
+});
+
+describe("proverEntropy", () => {
+  it("stops when the random source gives too few bytes", () => {
+    expect(() => proverEntropy((length) => new Uint8Array(length - 1))).toThrow(
+      "The random source gave 63 bytes for the prover entropy, but the prover entropy needs 64 bytes.",
+    );
   });
 });

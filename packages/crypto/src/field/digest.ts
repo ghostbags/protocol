@@ -1,4 +1,6 @@
-import { panic, Result, TaggedError } from "better-result";
+import { Result, TaggedError } from "better-result";
+import { randomExactly } from "../bag/bag-seed.ts";
+import type { RandomBytes } from "../bag/bag-seed.ts";
 
 export const FIELD_MODULUS = 0x7f_00_00_01;
 
@@ -50,11 +52,5 @@ export const RANDOM_DIGEST_BYTES = DIGEST_WORDS * RANDOM_BYTES_PER_WORD;
 export const digestFromRandom = (bytes: Uint8Array): string =>
   Array.from({ length: DIGEST_WORDS }, (_, word) => wordFromRandom(bytes, word)).join("");
 
-export const randomDigest = (randomBytes: (length: number) => Uint8Array): string => {
-  const bytes = randomBytes(RANDOM_DIGEST_BYTES);
-  return bytes.length === RANDOM_DIGEST_BYTES
-    ? digestFromRandom(bytes)
-    : panic(
-        `The random source gave ${bytes.length} bytes for a random digest, but a random digest needs ${RANDOM_DIGEST_BYTES} bytes.`,
-      );
-};
+export const randomDigest = (randomBytes: RandomBytes): string =>
+  digestFromRandom(randomExactly(randomBytes, RANDOM_DIGEST_BYTES, "a random digest"));
