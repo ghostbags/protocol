@@ -79,6 +79,7 @@ jobs:
           cache: true
       - run: vp run -r test
       - run: vp run -r build
+      - run: vp run @ghostbags/sdk#test:package
 
   contracts:
     name: Contracts
