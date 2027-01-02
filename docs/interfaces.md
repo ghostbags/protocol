@@ -136,3 +136,15 @@ In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chai
 In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` is 1). A root that is not 48 bytes reverts with `InvalidRootLength(length)`.
 
 The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.
+
+## Verifier node routes
+
+Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integers that can be larger than 2^53 - 1, such as a nonce, are decimal strings.
+
+| Route         | Response                                                                                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
+
+An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
+
+A node signs the signed result digest of at most one result for each nonce, and it signs only nonces higher than the last nonce that it signed. The signature is ML-DSA-65 over the 32-byte digest, the same message that `CommitteeVerifier` checks.

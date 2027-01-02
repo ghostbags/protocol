@@ -7,4 +7,22 @@ export default defineConfig({
     },
     exports: true,
   },
+  test: {
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["test/**/*.test.ts"],
+          exclude: ["test/chain/**"],
+        },
+      },
+      {
+        test: {
+          name: "chain",
+          include: ["test/chain/**/*.test.ts"],
+          testTimeout: 30_000,
+        },
+      },
+    ],
+  },
 });
