@@ -4,7 +4,7 @@ The TypeScript SDK for Ghost Bags: post-quantum privacy for stablecoins on X Lay
 
 The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. It is ESM with types, and it runs in browsers and in Node.js.
 
-> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). They contain the client, the transports, the chains, the **Bag** helpers, the App key, the App registration and the **Private send** proof. The other actions come in later versions. The API can change in each `0.0.x` version.
+> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). The API can change in each `0.0.x` version.
 
 ## Install
 
@@ -140,6 +140,8 @@ const { appId, transactionHash } = await submitRegisterApp(client, plan);
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
+
+`provePrivateSend` is a low-level action for advanced use. It proves the notes and memos that you give, and it does not plan a send, read a Bag state or take message numbers.
 
 ```ts
 import { createGhostClient, custom, loadCrypto, workerProver } from "@ghostbags/sdk";

@@ -329,7 +329,7 @@ describe("the packed @ghostbags/sdk tarball", () => {
     expect(run(join(SDK_DIR, "node_modules", ".bin", "tsc"), ["-p", "."], CONSUMER_DIR)).toBe("");
   });
 
-  it("bundles for the browser from all 3 entry points", async () => {
+  it("bundles for the browser from the main, actions and chains entry points", async () => {
     const { code, assets } = await bundleForBrowser(
       "all",
       `import { createBagSeed, createGhostClient, custom, isGhostBagsError, loadBagSeed, loadCrypto, openBag, saveBagSeed } from "@ghostbags/sdk";
