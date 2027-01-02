@@ -834,7 +834,7 @@ Every SDK sends a **Private send** in these steps:
 3. Read all notes from `/notes`, build the note tree, check its root with `isRecentRoot(root)`, and take the Merkle path of each spent **Note** from this tree. Do not ask the indexer for the path, so that it does not learn which **Notes** are spent.
 4. Use a message number of the self channel for the change memo that no queued **Shield** (`ShieldQueued` memos) and no known **Note** of the **Bag** uses. A message number is never used for 2 different notes.
 5. Prove the send, then `POST /verify` to a node. When the node does not answer, answers with a 5xx status, `404` or `429`, send the same body to the next node. Do not make a new proof: the proof hash stays the same, and the **Leader** gives the same answer for the same proof.
-6. Read `GET /status/{proofHash}` until the status is `landed` or `rejected`. On `404 UnknownProof`, send the same body with `POST /verify` again.
+6. Read `GET /status/{proofHash}` until the status is `landed` or `rejected`. On `404 UnknownProof`, or on `rejected` with a code that can pass later (`PreviousResultNotLanded`, `NotEnoughSignatures`, `ChainUnavailable`, `LeaderUnavailable`, `NotLeader`, `Unavailable`), send the same body with `POST /verify` again.
 7. After `landed`, find the `NotesCommitted` event whose first commitment is the first commitment of the statement. Its transaction is the transaction of the send.
 
 The notes are spent only when the result is in a block. A refused proof or a result that reverts spends no **Note**.
