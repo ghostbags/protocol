@@ -108,10 +108,7 @@ export class InvalidTransferProofError extends TaggedError("InvalidTransferProof
   cause?: unknown;
 }> {}
 
-export type TransferWitnessError =
-  | InvalidPrivateSendError
-  | ValueNotConservedError
-  | DigestFieldError;
+export type TransferWitnessError = InvalidPrivateSendError | ValueNotConservedError;
 
 export type ProveTransferError = TransferProveError | CryptoNotLoadedError;
 
@@ -247,7 +244,9 @@ export const transferWitness = (
     const inputs = yield* Result.all(parameters.inputs.map((note, at) => checkInput(sk, note, at)));
     const outputs = yield* Result.all(parameters.outputs.map(checkOutput));
     yield* checkConservation(parameters);
-    const memoHash = yield* privateSendMemoHash(parameters);
+    const memoHash = yield* privateSendMemoHash(parameters).mapError((error) =>
+      invalid(error.field, "a valid value for the proof chain domain"),
+    );
     return Result.ok({
       inputs: padInputs(inputs, parameters.randomBytes),
       outputs: padOutputs(outputs, parameters.randomBytes),

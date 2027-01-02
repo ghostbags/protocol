@@ -275,3 +275,14 @@ describe("provePrivateSend with bad input", () => {
     expect(result.isErr() && result.error).toMatchObject({ _tag: "TransferProveError" });
   });
 });
+
+describe("provePrivateSend with a bad pool address", () => {
+  it("gives an InvalidPrivateSendError for the pool", () => {
+    const result = provePrivateSend(parameters({ pool: "0x1234" }));
+
+    expect(result.isErr() && result.error).toMatchObject({
+      _tag: "InvalidPrivateSendError",
+      field: "pool",
+    });
+  });
+});
