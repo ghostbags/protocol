@@ -24,7 +24,8 @@
     "sample-proofs": "node scripts/write-sample-proofs.ts",
     "committee-keys": "node scripts/write-committee-keys.ts",
     "admin-keygen": "node scripts/admin-keygen.ts",
-    "screener-key": "node scripts/write-screener-key.ts"
+    "screener-key": "node scripts/write-screener-key.ts",
+    "admin-sign": "node scripts/admin-sign.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",

@@ -322,3 +322,4 @@ export {
   adminActionVectorFile,
   parseAdminActionVectors,
 } from "./vectors/admin-actions.ts";
+export { InvalidAdminActionArgsError, parseAdminActionArgs } from "./admin/admin-action-args.ts";
