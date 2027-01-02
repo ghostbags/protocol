@@ -43,7 +43,7 @@ const withMethods = client.extend(ghostActions);
 ```
 
 - `transport` connects to the chain. `custom(provider)` takes any EIP-1193 wallet. `http(url)` takes an RPC URL.
-- `verifiers`, `indexer` and `archive` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
+- `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
 - `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
 

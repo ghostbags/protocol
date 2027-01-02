@@ -8,7 +8,6 @@ export type GhostClientConfig = {
   readonly transport: ChainTransport;
   readonly verifiers?: ServiceTransport;
   readonly indexer?: ServiceTransport;
-  readonly archive?: ServiceTransport;
   readonly now?: () => number;
   readonly randomBytes?: (length: number) => Uint8Array;
 };
@@ -19,7 +18,6 @@ export type GhostClientData = {
   readonly transport: ChainTransport;
   readonly verifiers: ServiceTransport | undefined;
   readonly indexer: ServiceTransport | undefined;
-  readonly archive: ServiceTransport | undefined;
   readonly now: () => number;
   readonly randomBytes: (length: number) => Uint8Array;
 };
@@ -49,7 +47,6 @@ export const createGhostClient = (config: GhostClientConfig): GhostClient =>
     transport: config.transport,
     verifiers: config.verifiers,
     indexer: config.indexer,
-    archive: config.archive,
     now: config.now ?? systemNow,
     randomBytes: config.randomBytes ?? secureRandomBytes,
   });

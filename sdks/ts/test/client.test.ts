@@ -34,7 +34,7 @@ describe("createGhostClient", () => {
       ],
     });
     expect(client.indexer).toStrictEqual({ type: "http", url: "https://indexer.example" });
-    expect(client.archive).toBeUndefined();
+    expect(Object.keys(client)).not.toContain("archive");
     expect(client.now()).toBe(1_700_000_000_000);
     expect(client.randomBytes(3)).toStrictEqual(new Uint8Array([7, 7, 7]));
   });
