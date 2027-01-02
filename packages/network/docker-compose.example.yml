@@ -1,0 +1,62 @@
+name: ghostbags-network
+
+x-network-service: &network-service
+  image: ${NETWORK_IMAGE:-ghcr.io/ghostbags/network:main}
+  restart: unless-stopped
+  init: true
+
+services:
+  verifier-1:
+    <<: *network-service
+    environment:
+      ROLE: verifier
+    env_file: [env/verifier.env, env/verifier-1.env]
+    volumes: [verifier-1-data:/data]
+    ports: ["127.0.0.1:${VERIFIER_1_PORT:-8081}:8080"]
+
+  verifier-2:
+    <<: *network-service
+    environment:
+      ROLE: verifier
+    env_file: [env/verifier.env, env/verifier-2.env]
+    volumes: [verifier-2-data:/data]
+    ports: ["127.0.0.1:${VERIFIER_2_PORT:-8082}:8080"]
+
+  verifier-3:
+    <<: *network-service
+    environment:
+      ROLE: verifier
+    env_file: [env/verifier.env, env/verifier-3.env]
+    volumes: [verifier-3-data:/data]
+    ports: ["127.0.0.1:${VERIFIER_3_PORT:-8083}:8080"]
+
+  relayer:
+    <<: *network-service
+    environment:
+      ROLE: relayer
+    env_file: [env/relayer.env]
+    volumes: ["${RELAYER_LOCK_DIR:-./locks}:/locks"]
+    ports: ["127.0.0.1:${RELAYER_PORT:-8084}:8080"]
+    depends_on:
+      verifier-1: { condition: service_healthy }
+      verifier-2: { condition: service_healthy }
+
+  screener:
+    <<: *network-service
+    environment:
+      ROLE: screener
+    env_file: [env/screener.env]
+    volumes: ["${SCREENER_LOCK_DIR:-./locks}:/locks"]
+    ports: ["127.0.0.1:${SCREENER_PORT:-8086}:8080"]
+
+  indexer:
+    <<: *network-service
+    environment:
+      ROLE: indexer
+    env_file: [env/indexer.env]
+    ports: ["127.0.0.1:${INDEXER_PORT:-8085}:8080"]
+
+volumes:
+  verifier-1-data:
+  verifier-2-data:
+  verifier-3-data:
