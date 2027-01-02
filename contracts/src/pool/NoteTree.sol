@@ -36,6 +36,10 @@ abstract contract NoteTree is PoolBase, INoteTree {
         return isRecent[keccak256(candidate)];
     }
 
+    function isRecentRootHash(bytes32 rootHash) internal view returns (bool) {
+        return isRecent[rootHash];
+    }
+
     function commitNotes(bytes[] memory commitments, bytes[] memory memos, bytes calldata newRoot) internal {
         checkNotes(commitments, memos);
         if (!KoalaBearDigest.isCanonical(newRoot)) revert InvalidRoot();
