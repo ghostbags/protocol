@@ -117,6 +117,79 @@ The statement of a **Private send** proof is the library JSON:
 - A **Private send** always has 2 inputs and 2 outputs. A send with 1 input or 1 output adds a value-0 dummy **Note** with random keys. A dummy input uses the Merkle path of the real input.
 - The proof hash of a **Private send** is `keccak256(proof)`.
 
+## Transact result of a private send
+
+The **Committee** signs a `transact` result for each **Private send** (the signed result digest with `kind` `0x00`). The **Leader** builds it, and each co-signer builds it again on its own and checks the STARK proof itself before it signs.
+
+| Field        | Value                                                                                                                |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `proofHash`  | `keccak256(proof)`: the hash of the raw STARK proof bytes. It is also the name of the proof in the **Proof archive** |
+| `publicData` | The ABI encoding below                                                                                               |
+| `oldRoot`    | `currentRoot()` of the **Pool** when the **Leader** builds the result                                                |
+| `newRoot`    | The root of the note tree after the 2 new commitments of the proof, in output order                                  |
+| `nonce`      | `nonce()` of the **Pool** when the **Leader** builds the result                                                      |
+
+`publicData` is `abi.encode(uint8 action, PrivateSendData data)`, with `action` 0 for a **Private send**:
+
+```solidity
+struct PrivateSendData {
+    bytes[2] roots;
+    bytes[2] nullifiers;
+    bytes[2] commitments;
+    address token;
+    uint32 asset;
+    uint256 fee;
+    bytes32 memoHash;
+    bytes[2] memos;
+}
+```
+
+| Field         | Value                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `roots`       | The 2 roots of the statement (48 bytes each), one for each input. The 2 values are the same when the send has a dummy input |
+| `nullifiers`  | The 2 nullifiers of the statement (48 bytes each)                                                                           |
+| `commitments` | The 2 new note commitments of the statement (48 bytes each), in output order                                                |
+| `token`       | The token of the notes. The **Pool** pays the **Network fee** in this token                                                 |
+| `asset`       | The asset of the statement. It is the asset of `token` in the pool settings                                                 |
+| `fee`         | The fee of the statement: the **Network fee** in base units                                                                 |
+| `memoHash`    | The memo hash of the statement (see "Private send memo hash")                                                               |
+| `memos`       | The memos of the 2 outputs, in output order (101 or 1317 bytes each)                                                        |
+
+The first 32 bytes of `publicData` are `action`, and the next 32 bytes are `0x…40`, the offset of `data`. Other actions (for example an **Unshield**) use other values of `action` and their own struct.
+
+With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement of the proof: the memo hash comes from the chain ID, the **Pool** and the 2 memos (see "Private send memo hash"), and the other fields come from `data`. Then the proof from the **Proof archive** must verify with `verifyTransfer` of `@orbinum/crypto` 0.3.1.
+
+### What the Pool checks in transact
+
+`transact(result, signatures)` checks a **Private send** result in this order:
+
+1. `result.nonce` is `nonce()`. A late copy fails here at low cost.
+2. `result.oldRoot` is `currentRoot()`.
+3. Each of `data.roots` is one of the last 100 roots of the **Pool**.
+4. Each of `data.nullifiers` is not spent.
+5. `assetOf(data.token)` in the pool settings is `data.asset`, and it is not 0.
+6. `data.memoHash` is `keccak256(domain ‖ keccak256(data.memos[0]) ‖ keccak256(data.memos[1]))`, with the domain of `block.chainid` and `address(this)`.
+7. `proofVerifier.verify(digest, signatures)` accepts the signed result digest, with `kind` `Transact`, `keccak256(publicData)` and the other fields of `result`.
+
+Then it marks the 2 nullifiers spent, adds the 2 commitments as leaves and emits one `NotesCommitted` with `data.commitments`, `data.memos` and `result.newRoot`. It stores `result.newRoot` as the current root, adds 1 to the nonce and pays `data.fee` of `data.token` to `msg.sender`. The **Pool** does not recompute `newRoot` or check the proof: the **Committee** signs them, and anyone can check them from the public data.
+
+### Pool reads for the Verifier nodes
+
+The **Verifier nodes** read these functions of the **Pool** for their checks:
+
+| Function                                              | Value                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `nonce() view returns (uint256)`                      | The nonce of the next result. It starts at 0 and goes up by 1 for each `commitShields` and `transact` |
+| `currentRoot() view returns (bytes)`                  | The current root (see "Committed notes")                                                              |
+| `nullifierSpent(bytes nullifier) view returns (bool)` | True when a `transact` has spent the nullifier (48 bytes)                                             |
+| `settings() view returns (address)`                   | The pool settings. `assetOf(token)` is the asset that the token got when it was listed, or 0          |
+
+A node checks the token of a statement with `assetOf(token)`, not with `poolSettings(token).asset`. So a token that the **Admin** removed (no new shields) can still be sent and unshielded.
+
+`nullifierSpent` comes with the `transact` function of the **Pool**. Until the **Pool** has it, a node answers `POST /verify` with `ChainUnavailable`.
+
+The nodes take the note tree and the recent roots from the `NotesCommitted` logs of the **Pool**: `e_20`, then the `newRoot` of each event, the last 100 of them. These are the roots that `isRecentRoot(root)` accepts. A node uses its tree only when its root is `currentRoot()` at the block of the nonce read.
+
 ## Committee signatures
 
 The **Committee** has 3 **Verifier nodes**, numbered 1, 2 and 3. Each node has an ML-DSA-65 key. `GhostAdmin` stores `keyHash = keccak256(publicKey)` for each node, and `CommitteeVerifier` reads the 3 key hashes from it (`ICommitteeKeys.committeeKeyHashes()`) in each call. So a change of the **Committee** keys waits 48 hours (see [Admin](#admin)). It accepts a signed result only with valid signatures of at least 2 different nodes over the 32-byte digest.
@@ -363,7 +436,7 @@ struct ShieldQuote {
 
 ### Pool settings
 
-`GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved.
+`GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved. `IPoolSettings.assetOf(token)` returns the asset that the token got when it was listed, also after a removal, or 0 for a token that was never listed.
 
 For the **Screener**, it reads `IPoolSettings.screeningSettings()` one time for each batch and each refund. It returns `ScreeningSettings { screenerKeyHash, refundDelay, protocolFeeRecipient }`. `screenerKeyHash` is `keccak256` of the ML-DSA-65 public key of the **Screener** (1952 bytes). `refundDelay` is the wait in seconds before a **Refund** with no decision. `protocolFeeRecipient` gets the **Protocol fee** of each **Approval**. A new **Screener** key needs only a new value from this call.
 
@@ -585,6 +658,7 @@ A token that is approved the first time gets the next asset number. A removed to
 | App change           | `appChangeDigest(fields)`, `encodeAppChange(fields)`                                                                                                                                                                | `GhostPass.changeDigest(appId, feeRecipient, feeBps, nonce)`, `GhostPass.changeApp(...)`              |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                                                                                              | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`; `GhostPool.isRecentRoot(root)`         |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })`                                                                    |                                                                                                       |
+| Transact public data | `privateSendData({ statement, token, memos })`, `encodeTransactData(data)`, `decodeTransactData(publicData)`, `privateSendStatement({ chainId, pool, data })`                                                       |                                                                                                       |
 | Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`                                                                          | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`        |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                                                                                                 | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                          |
 | Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                                                                                     | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`              |
@@ -694,14 +768,93 @@ The **Indexer** reads the chain and serves these routes over HTTP. The bodies ar
 
 Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integers that can be larger than 2^53 - 1, such as a nonce, are decimal strings.
 
-| Route          | Response                                                                                                                                                          |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`  | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
-| `GET /pending` | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below          |
+| Route                     | Response                                                                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
+| `GET /pending`            | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below          |
+| `POST /verify`            | Takes the proof of a **Private send** and gives back the signed `transact` result. See "Verify route" below                                                       |
+| `GET /status/{proofHash}` | The state of a proof. See "Verify route" below                                                                                                                    |
 
 An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
 
 A node signs the signed result digest of at most one result for each nonce, and it signs only nonces higher than the last nonce that it signed. The signature is ML-DSA-65 over the 32-byte digest, the same message that `CommitteeVerifier` checks.
+
+### Verify route
+
+`POST /verify` takes a **Private send** on any node. The body is JSON:
+
+```json
+{
+  "proof": "0x…",
+  "statement": {
+    "air": "orbinum/transfer/v1-n2",
+    "roots": ["…", "…"],
+    "nullifiers": ["…", "…"],
+    "commitments": ["…", "…"],
+    "asset": 1,
+    "fee": "2000",
+    "memoHash": "…"
+  },
+  "memos": ["0x…", "0x…"],
+  "token": "0x…"
+}
+```
+
+- `proof` is the raw STARK proof. `statement` is the library statement of the proof (see "Private send memo hash"). `memos` are the memos of the 2 outputs, in output order. `token` is the token of the notes.
+- The node checks, in this order: the size of the body, the rate limit of the client IP, the form, the size of the proof, the 2 memos (each is a tagged or a handshake memo of the library), the fee (at least the **Network fee** of the node), the memo hash (it must bind this chain, this **Pool** and the 2 memos), the token (its asset in the pool settings is the asset of the statement), the roots (each is one of the recent roots of the **Pool**), and the nullifiers (different and not spent). Only then does a node check the STARK proof.
+- Node 2 and node 3 forward the proof to the **Leader** after the cheap checks, and give back the answer of the **Leader**. The **Leader** builds the result, and each co-signer checks the STARK proof again when it builds its own copy.
+- The **Leader** keeps the state of each proof by its `proofHash`. The same proof again, on any node, gives the same answer. It does not make a second result.
+
+The answer is a proof status. It has status 200 when the result is signed, and status 202 when the result is not signed after `VERIFIER_VERIFY_WAIT_MS`:
+
+```json
+{
+  "proofHash": "0x…",
+  "status": "signed",
+  "result": {
+    "fields": { "kind": "transact", "nonce": "7", "…": "…" },
+    "digest": "0x…",
+    "signatures": [{ "nodeId": 1, "publicKey": "0x…", "signature": "0x…" }]
+  }
+}
+```
+
+| `status`   | Meaning                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `checking` | The **Leader** has the proof and builds or signs its result                                                |
+| `signed`   | The result has 2 or 3 signatures and waits to land. `result` has the same form as a **Pending feed** event |
+| `landed`   | The result is on the chain                                                                                 |
+| `rejected` | The **Leader** refused the proof. The answer has `error` and `message`, with the codes below               |
+
+`GET /status/{proofHash}` gives the same status with status 200, on any node (node 2 and node 3 ask the **Leader**). A proof that the **Leader** does not know gives status 404 with the code `UnknownProof`. A value that is not `0x` and 64 hex digits gives status 400 with the code `InvalidProofHash`.
+
+A refusal has the body `{ "error": "<code>", "message": "<text>" }`:
+
+| Status | `error`                   | Reason                                                                     |
+| ------ | ------------------------- | -------------------------------------------------------------------------- |
+| 400    | `BadRequest`              | The body is not JSON or does not have the form above                       |
+| 403    | `BadForwardSignature`     | The forward headers are not a valid signature of another node              |
+| 409    | `NotLeader`               | A node that is not the **Leader** got a forwarded proof                    |
+| 409    | `NullifierSpent`          | The proof spends a note that is spent                                      |
+| 413    | `TooLarge`                | The body is larger than the node takes                                     |
+| 413    | `ProofTooLarge`           | The proof is larger than `VERIFIER_MAX_PROOF_BYTES`                        |
+| 422    | `InvalidMemo`             | A memo is not a tagged memo (101 bytes) or a handshake memo (1317 bytes)   |
+| 422    | `FeeTooLow`               | The fee of the proof is lower than the **Network fee**                     |
+| 422    | `MemoHashMismatch`        | The memo hash is not the hash of this chain, this **Pool** and the 2 memos |
+| 422    | `UnknownToken`            | The **Pool** has no such token with the asset of the statement             |
+| 422    | `UnknownRoot`             | A root of the proof is not one of the recent roots of the **Pool**         |
+| 422    | `DuplicateNullifier`      | The proof spends the same note two times                                   |
+| 422    | `InvalidProof`            | The STARK proof does not verify                                            |
+| 429    | `RateLimited`             | The client IP sent too many proofs in the window. Try again later          |
+| 503    | `ChainUnavailable`        | The node cannot read the **Pool** now, or its logs are behind the **Pool** |
+| 503    | `LeaderUnavailable`       | Node 2 or node 3 cannot reach the **Leader**                               |
+| 503    | `NotEnoughSignatures`     | Fewer than 2 nodes would sign                                              |
+| 503    | `PreviousResultNotLanded` | The **Leader** waits for an earlier result to land                         |
+| 503    | `NotConfigured`           | The node has no **Pool** (`VERIFIER_POOL_ADDRESS`)                         |
+
+### Forwarded proofs (node to node)
+
+Node 2 or node 3 sends `POST /verify` to the **Leader** with the same body and 2 headers: `x-ghostbags-forwarded-by` (its node ID) and `x-ghostbags-forward-signature`, its ML-DSA-65 signature over `keccak256("GhostBags.v1.forward" ‖ proofHash)`, where the tag is 20 ASCII bytes. The **Leader** checks the signature with the committee public key of that node. It does not count a forwarded proof against the IP of the node, because the node counted it against the IP of the client. A request with forward headers that is refused before its signature is valid (bad JSON, a bad form or a bad signature) counts against the IP that sent it, and an IP over its limit gets `RateLimited` first.
 
 ### Co-sign route (node to node)
 

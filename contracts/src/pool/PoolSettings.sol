@@ -19,5 +19,7 @@ struct ScreeningSettings {
 interface IPoolSettings {
     function poolSettings(address token) external view returns (PoolSettings memory);
 
+    function assetOf(address token) external view returns (uint32);
+
     function screeningSettings() external view returns (ScreeningSettings memory);
 }

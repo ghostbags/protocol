@@ -11,11 +11,19 @@ import {
   commitShieldsRequest,
   emptyNoteIndex,
   emptyPoolView,
+  libraryVerifyProof,
   loadCryptoLibrary,
   poolResultServices,
   shieldsToCommit,
 } from "../src/index.ts";
-import type { CommitteeResult, PoolLog, PoolState, PoolView } from "../src/index.ts";
+import type {
+  CommitteeResult,
+  PoolLog,
+  PoolState,
+  PoolView,
+  TransactChain,
+  TransactDeps,
+} from "../src/index.ts";
 
 const VECTORS = new URL("../../../vectors/commit-shields.json", import.meta.url);
 const POOL: Hex = "0x5eed0000000000000000000000000000000000b1";
@@ -206,6 +214,24 @@ const fields = (): SignedResultFields => ({
   nonce: 4n,
 });
 
+const unreadable = () =>
+  Promise.resolve(Result.err(new ChainReadError({ message: "unused", cause: undefined })));
+
+const UNREADABLE_CHAIN: TransactChain = {
+  chainId: 31_337n,
+  pool: POOL,
+  view: unreadable,
+  spent: unreadable,
+  assetOf: unreadable,
+};
+
+const TRANSACT: TransactDeps = {
+  chain: UNREADABLE_CHAIN,
+  networkFee: 2000n,
+  maxProofBytes: 262_144,
+  verifyProof: libraryVerifyProof,
+};
+
 const servicesWith = (nonces: ReadonlyArray<bigint>, landTimeoutMs: number) => {
   let reads = 0;
   let clock = 0;
@@ -219,6 +245,7 @@ const servicesWith = (nonces: ReadonlyArray<bigint>, landTimeoutMs: number) => {
       reads += 1;
       return Promise.resolve(Result.ok({ nonce, root: view.notes.root }));
     },
+    transact: TRANSACT,
     pollMs: 10,
     landTimeoutMs,
     now: () => clock,
@@ -256,11 +283,14 @@ describe("poolResultServices", () => {
     });
   });
 
-  it("builds no transact result yet", async () => {
+  it("sends a transact request to the transact build", async () => {
     const { services } = servicesWith([0n], 50);
 
     const built = await services.build({ kind: "transact", input: {} });
 
-    expect(built.isErr() && built.error.kind).toBe("transact");
+    expect(built.isErr() && built.error).toMatchObject({
+      kind: "transact",
+      cause: { _tag: "VerifyRequestFormatError" },
+    });
   });
 });

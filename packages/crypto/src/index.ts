@@ -361,3 +361,15 @@ export {
   parseAdminActionVectors,
 } from "./vectors/admin-actions.ts";
 export { InvalidAdminActionArgsError, parseAdminActionArgs } from "./admin/admin-action-args.ts";
+export {
+  decodeTransactData,
+  encodeTransactData,
+  PRIVATE_SEND_ACTION,
+  type PrivateSendData,
+  privateSendData,
+  type PrivateSendDataParameters,
+  privateSendStatement,
+  type PrivateSendStatementParameters,
+  TRANSACT_DATA_PARAMETERS,
+  TransactDataError,
+} from "./proof/transact-data.ts";

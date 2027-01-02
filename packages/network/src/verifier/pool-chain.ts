@@ -4,7 +4,8 @@ import type { Address, Hex } from "viem";
 import type { BlockRange } from "../indexer/log-follower.ts";
 import { ChainReadError } from "../indexer/log-follower.ts";
 import type { PoolState } from "./commit-shields.ts";
-import type { PoolLog } from "./pool-view.ts";
+import type { PoolLog, PoolView } from "./pool-view.ts";
+import type { PoolSnapshot, TransactChain } from "./transact.ts";
 
 export const POOL_VIEW_EVENTS = parseAbi([
   "struct ShieldQuote { uint32 asset; uint16 protocolFeeBps; uint16 appFeeBps; uint256 protocolFee; uint256 appFee; uint256 netAmount; }",
@@ -17,6 +18,13 @@ export const POOL_VIEW_EVENTS = parseAbi([
 export const POOL_STATE_ABI = parseAbi([
   "function nonce() view returns (uint256)",
   "function currentRoot() view returns (bytes)",
+  "function nullifierSpent(bytes nullifier) view returns (bool)",
+  "function settings() view returns (address)",
+]);
+
+export const POOL_SETTINGS_ABI = parseAbi([
+  "function poolSettings(address token) view returns ((bool shieldsPaused, uint32 asset, uint16 protocolFeeBps, uint64 minShield, uint64 maxShield, uint64 poolCap))",
+  "function assetOf(address token) view returns (uint32)",
 ]);
 
 export type PoolChain = {
@@ -24,6 +32,8 @@ export type PoolChain = {
   readonly head: () => Promise<Result<bigint, ChainReadError>>;
   readonly readLogs: (range: BlockRange) => Promise<Result<ReadonlyArray<PoolLog>, ChainReadError>>;
   readonly readState: () => Promise<Result<PoolState, ChainReadError>>;
+  readonly spent: (nullifier: Hex) => Promise<Result<boolean, ChainReadError>>;
+  readonly assetOf: (token: Address) => Promise<Result<number, ChainReadError>>;
 };
 
 type RawArgs = {
@@ -135,7 +145,7 @@ export const poolChain = (rpcUrl: string, pool: Address): PoolChain => {
   const readState = async (): Promise<Result<PoolState, ChainReadError>> =>
     Result.tryPromise({
       try: async () => {
-        const blockNumber = await client.getBlockNumber();
+        const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
         const [nonce, root] = await Promise.all([
           client.readContract({
             address: pool,
@@ -182,5 +192,83 @@ export const poolChain = (rpcUrl: string, pool: Address): PoolChain => {
         ),
       }),
     readState,
+    spent: (nullifier) =>
+      Result.tryPromise({
+        try: () =>
+          client.readContract({
+            address: pool,
+            abi: POOL_STATE_ABI,
+            functionName: "nullifierSpent",
+            args: [nullifier],
+          }),
+        catch: readError(`The verifier node cannot read the nullifiers of the Pool ${pool}.`),
+      }),
+    assetOf: (token) =>
+      Result.tryPromise({
+        try: async () => {
+          const settings = await client.readContract({
+            address: pool,
+            abi: POOL_STATE_ABI,
+            functionName: "settings",
+          });
+          return client.readContract({
+            address: settings,
+            abi: POOL_SETTINGS_ABI,
+            functionName: "assetOf",
+            args: [token],
+          });
+        },
+        catch: readError(`The verifier node cannot read the token settings of the Pool ${pool}.`),
+      }),
   };
 };
+
+export type TransactChainDeps = {
+  readonly chainId: bigint;
+  readonly pool: Address;
+  readonly chain: Pick<PoolChain, "readState" | "spent" | "assetOf">;
+  readonly view: () => PoolView;
+  readonly retries: number;
+  readonly retryMs: number;
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+const bare = (value: Hex): string => value.slice(2).toLowerCase();
+
+const snapshotOf = (view: PoolView, state: PoolState): PoolSnapshot | undefined =>
+  view.notes.status === "synced" && bare(view.notes.root) === bare(state.root)
+    ? { nonce: state.nonce, root: state.root, tree: view.notes.tree, recentRoots: view.recentRoots }
+    : undefined;
+
+const notInSync = (): ChainReadError =>
+  new ChainReadError({
+    message: "The Pool logs that this node has read do not give the current root of the Pool yet.",
+    cause: undefined,
+  });
+
+export const poolTransactChain = (deps: TransactChainDeps): TransactChain => ({
+  chainId: deps.chainId,
+  pool: deps.pool,
+  view: async () => {
+    for (let tries = 0; tries <= deps.retries; tries += 1) {
+      const state = await deps.chain.readState();
+      if (state.isErr()) {
+        return state;
+      }
+      const snapshot = snapshotOf(deps.view(), state.value);
+      if (snapshot !== undefined) {
+        return Result.ok(snapshot);
+      }
+      await deps.sleep(deps.retryMs);
+    }
+    return Result.err(notInSync());
+  },
+  spent: async (nullifiers) => {
+    const [first, second] = await Promise.all([
+      deps.chain.spent(nullifiers[0]),
+      deps.chain.spent(nullifiers[1]),
+    ]);
+    return Result.all([first, second]).map(([a, b]) => [a, b] as const);
+  },
+  assetOf: deps.chain.assetOf,
+});

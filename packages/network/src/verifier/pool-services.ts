@@ -4,11 +4,13 @@ import { buildCommitShields } from "./commit-shields.ts";
 import type { LandResult, ResultServices } from "./leader.ts";
 import { ResultNotLandedError } from "./leader.ts";
 import type { BuildResult } from "./result.ts";
-import { buildNoResults } from "./result.ts";
+import type { TransactDeps } from "./transact.ts";
+import { buildTransact } from "./transact.ts";
 
 export type Sleep = (ms: number) => Promise<void>;
 
 export type PoolServicesDeps = CommitShieldsDeps & {
+  readonly transact: TransactDeps;
   readonly pollMs: number;
   readonly landTimeoutMs: number;
   readonly now: () => number;
@@ -20,21 +22,23 @@ export const sleep: Sleep = (ms) =>
     setTimeout(done, ms);
   });
 
-const buildPoolResult =
-  (deps: PoolServicesDeps): BuildResult =>
-  (request) => {
+const buildPoolResult = (deps: PoolServicesDeps): BuildResult => {
+  const commitShields = buildCommitShields(deps);
+  const transact = buildTransact(deps.transact);
+  return (request) => {
     const { kind } = request;
     switch (kind) {
       case "commitShields":
-        return buildCommitShields(deps)(request);
+        return commitShields(request);
       case "transact":
-        return buildNoResults(request);
+        return transact(request);
       default: {
         const unreachable: never = kind;
         return unreachable;
       }
     }
   };
+};
 
 const waitForNonce =
   (deps: PoolServicesDeps): LandResult =>
