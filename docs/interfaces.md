@@ -54,13 +54,48 @@ The input is 257 bytes. The first 64 bytes are the same as the input of the proo
 
 The digest itself does not check `proofHash` or `publicData`. The `transact` and `commitShields` calls of the **Pool** give their meaning.
 
+## Committee signatures
+
+The **Committee** has 3 **Verifier nodes**, numbered 1, 2 and 3. Each node has an ML-DSA-65 key. `CommitteeVerifier` stores `keyHash = keccak256(publicKey)` for each node. It accepts a signed result only with valid signatures of at least 2 different nodes over the 32-byte digest.
+
+`IProofVerifier.verify(bytes32 digest, bytes signatures)` reverts if the signatures are not valid, and returns nothing if they are valid. `signatures` is the ABI encoding of an array of entries:
+
+```solidity
+struct CommitteeSignature {
+    uint8 node;
+    bytes publicKey;
+    bytes signature;
+}
+
+bytes memory signatures = abi.encode(entries);
+```
+
+| Field       | Type    | Bytes | Value                                                         |
+| ----------- | ------- | ----- | ------------------------------------------------------------- |
+| `node`      | `uint8` | 1     | The node number: 1, 2 or 3                                    |
+| `publicKey` | `bytes` | 1952  | The ML-DSA-65 public key of the node                          |
+| `signature` | `bytes` | 3309  | The ML-DSA-65 signature (FIPS 204, empty context) of `digest` |
+
+The rules, in the order that `CommitteeVerifier` checks them:
+
+1. The array has 2 or 3 entries. Fewer entries revert with `NotEnoughSignatures(count, 2)`.
+2. For each entry: the node is 1, 2 or 3 (else `UnknownNode(node)`), and it is larger than the node of the entry before it (else `NodesNotAscending(node)`). So each node signs at most one time.
+3. `keccak256(publicKey)` is the stored key hash of the node (else `WrongPublicKey(node)`).
+4. The ML-DSA-65 precompile at `0x786c617965720000000000000000000000000100` returns the 32-byte word 1 for `publicKey ‖ signature ‖ digest` (else `InvalidSignature(node)`).
+
+All entries must be valid. A third entry that is not valid makes the call revert, also when 2 entries are valid. The 3 stored key hashes must be different and not zero, so 2 valid entries always come from 2 different keys.
+
+On X Layer testnet, a call with 2 signatures uses about 452,000 gas, and most of it is for the 10.5 KB of calldata. A call with 3 signatures uses about 666,000 gas.
+
 ## Code
 
-| Format               | TypeScript (`@ghostbags/crypto`)                                                        | Solidity (`contracts/src/lib/ResultDigest.sol`)                                            |
-| -------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                   | `ResultDigest.domain(chainId, pool)`                                                       |
-| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })` | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)` |
-| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                          |                                                                                            |
+| Format               | TypeScript (`@ghostbags/crypto`)                                                        | Solidity (`contracts/src/`)                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Proof chain domain   | `proofChainDomain({ chainId, pool })`                                                   | `ResultDigest.domain(chainId, pool)`                                                            |
+| Signed result digest | `resultDigest({ chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce })` | `ResultDigest.digest(chainId, pool, kind, proofHash, publicData, oldRoot, newRoot, nonce)`      |
+| Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                          |                                                                                                 |
+| Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                             | `CommitteeVerifier.keyHash(node)`                                                               |
+| Committee signatures |                                                                                         | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 

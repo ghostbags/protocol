@@ -54,3 +54,23 @@ export {
   appKeyVectorFile,
   parseAppKeyVectors,
 } from "./vectors/app-keys.ts";
+export {
+  COMMITTEE_SEED_LENGTH,
+  COMMITTEE_SIZE,
+  type CommitteeKeyError,
+  committeeKeyHash,
+  type CommitteeNode,
+  type CommitteePublicKey,
+  committeePublicKeys,
+  DuplicateCommitteeKeyError,
+  InvalidCommitteeSeedError,
+  InvalidCommitteeSizeError,
+} from "./keys/committee.ts";
+export {
+  COMMITTEE_SIGNATURE_CASES,
+  COMMITTEE_SIGNATURES_SUITE,
+  type CommitteeSignatureCase,
+  type CommitteeSignatureVector,
+  committeeSignatureVectorFile,
+  parseCommitteeSignatureVectors,
+} from "./vectors/committee-signatures.ts";

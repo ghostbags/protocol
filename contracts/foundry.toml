@@ -7,7 +7,11 @@ libs = ["dependencies"]
 solc_version = "0.8.39"
 optimizer = true
 optimizer_runs = 200
-fs_permissions = [{ access = "read", path = "../vectors" }, { access = "read", path = "./deployments" }]
+fs_permissions = [
+  { access = "read", path = "../vectors" },
+  { access = "read", path = "./deployments" },
+  { access = "read", path = "./config" },
+]
 
 [fmt]
 line_length = 120

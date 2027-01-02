@@ -111,6 +111,26 @@ Signed result digests and proof chain domains. [`interfaces.md`](interfaces.md) 
 
 The TypeScript test checks each vector against the packed encoding of viem (`encodePacked`). The Foundry test `contracts/test/ResultDigest.t.sol` checks the Solidity library against each vector.
 
+## Suite `committee-signatures`
+
+ML-DSA-65 signatures of a test **Committee** over a signed result digest. Each vector is the signature of one node, and one precompile call that returns 1. The 3 nodes sign the same digest: the `digest` of the `result-digests` vector that `result` names.
+
+| Field        | Bytes | Value                                                                           |
+| ------------ | ----- | ------------------------------------------------------------------------------- |
+| `name`       |       | A unique sentence                                                               |
+| `node`       |       | The node number: 1, 2 or 3, a JSON number                                       |
+| `seed`       | 32    | The key generation seed. It is a public test seed. Never use it for real funds. |
+| `publicKey`  | 1952  | The public key                                                                  |
+| `keyHash`    | 32    | `keccak256(publicKey)`, the value that `CommitteeVerifier` stores               |
+| `result`     |       | The `name` of a vector in `result-digests`                                      |
+| `message`    | 32    | The signed message: the digest of that result                                   |
+| `signature`  | 3309  | A deterministic signature (FIPS 204 with an empty context)                      |
+| `precompile` | 20    | `0x786c617965720000000000000000000000000100` (ML-DSA-65)                        |
+| `input`      | 5293  | The precompile input: `publicKey ‖ signature ‖ message`                         |
+| `output`     | 32    | The precompile result: `0x00…01`                                                |
+
+The TypeScript test checks each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`), and each `message` against the `result-digests` file. The Foundry test `contracts/test/CommitteeVerifier.t.sol` installs a stub that accepts the 3 inputs, and checks `CommitteeVerifier` with them. Read the file in Solidity with `contracts/test/utils/CommitteeSignatureVectors.sol`. Its `installStub(vectors)` puts an ML-DSA-65 stub that accepts these inputs at the precompile address.
+
 ## Precompile stub for local chains
 
 Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:

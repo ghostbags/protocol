@@ -20,7 +20,8 @@
   "scripts": {
     "build": "vp pack",
     "test": "vp test run",
-    "vectors": "node scripts/write-vectors.ts"
+    "vectors": "node scripts/write-vectors.ts",
+    "committee-keys": "node scripts/write-committee-keys.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

@@ -3,6 +3,9 @@ import {
   APP_KEY_CASES,
   APP_KEYS_SUITE,
   appKeyVectorFile,
+  COMMITTEE_SIGNATURE_CASES,
+  COMMITTEE_SIGNATURES_SUITE,
+  committeeSignatureVectorFile,
   formatVectorFile,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
@@ -18,6 +21,10 @@ const files = [
   {
     name: `${APP_KEYS_SUITE}.json`,
     text: formatVectorFile(appKeyVectorFile(APP_KEY_CASES)),
+  },
+  {
+    name: `${COMMITTEE_SIGNATURES_SUITE}.json`,
+    text: formatVectorFile(committeeSignatureVectorFile(COMMITTEE_SIGNATURE_CASES)),
   },
   {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,
