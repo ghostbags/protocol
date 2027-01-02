@@ -322,7 +322,7 @@ await loadCrypto();
 const bag = openBag(bagSeed);
 const client = createGhostClient({
   chain: xLayerTestnet,
-  transport: http(),
+  transport: http("https://testrpc.xlayer.tech"),
   indexer: http(indexerUrl),
 });
 
