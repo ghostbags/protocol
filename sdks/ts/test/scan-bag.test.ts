@@ -43,7 +43,7 @@ type Leaf = { readonly commitment: string; readonly memo: Hex };
 type ChainView = {
   readonly recentRoots: ReadonlyArray<string>;
   readonly spent?: ReadonlyArray<string>;
-  readonly spendable?: boolean;
+  readonly spentReadFails?: boolean;
 };
 
 type RpcCall = { readonly method: string; readonly params?: unknown };
@@ -125,7 +125,7 @@ const clientWith = (view: ChainView, indexer: ServiceTransport | undefined) => {
     const data = callData(params);
     const name = decodeFunctionData({ abi: chainAbi, data }).functionName;
     calls.push(name);
-    return name === "nullifierSpent" && view.spendable === false
+    return name === "nullifierSpent" && view.spentReadFails === true
       ? Promise.reject(executionReverted())
       : Promise.resolve(answerCall(view, data));
   };
@@ -348,14 +348,13 @@ describe("scanBag", () => {
     expect(bagBalance(after, TOKEN_A)).toBe(0n);
   });
 
-  it("shows every note unspent on a Pool that cannot spend notes yet", async () => {
+  it("rejects the scan when the Pool does not answer the spent status", async () => {
     const mine = bag(0x03);
     const leaves = [shieldLeaf(mine, 1, 10n)];
 
-    const state = await scanOnce(mine, leaves, { spendable: false });
+    const error = await rejectionOf(() => scanOnce(mine, leaves, { spentReadFails: true }));
 
-    expect(state.notes.map((note) => note.spent)).toStrictEqual([false]);
-    expect(bagBalance(state, TOKEN_A)).toBe(10n);
+    expect(error).toMatchObject({ _tag: "RpcRequestError" });
   });
 
   it("rejects notes whose root is not the root of the indexer answer", async () => {

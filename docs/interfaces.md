@@ -787,7 +787,7 @@ A client finds the **Notes** of a **Bag** from `/notes` alone, so the indexer do
 3. Open the memo with `openTagged(selfChannel, n, memo)`. Keep the note only when `noteCommitment(value, asset, owner, blinding)` is the commitment of the leaf. A note whose commitment is another one is fake, and the client drops it.
 4. The nullifier of the note is `nullifier(commitment, spendingKey)`. Two leaves with the same commitment have the same nullifier, and only one of them can be spent, so the client keeps the first one.
 5. At the last page, the root of its tree must be the `root` of the answer, and `isRecentRoot(root)` of the **Pool** must be true. Else the answer is wrong.
-6. A **Note** is spent when `nullifierSpent(nullifier)` of the **Pool** is true. A **Pool** with no `nullifierSpent` function reverts with no data; it has no `transact`, so no note on it is spent.
+6. A **Note** is spent when `nullifierSpent(nullifier)` of the **Pool** is true.
 
 The token of a **Note** is the token whose asset in the pool settings (`tokens()` and `assetOf(token)` of `settings()`) is the asset of the note.
 
