@@ -665,3 +665,26 @@ A result on the feed gives status 200 and `{ "nonce": "7", "digest": "0x…" }`.
 | Route         | Response                                                                                                                                                                                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
+
+## Screener routes
+
+The **Screener** reads the **Shield queue** of one **Pool**, checks each depositor against a public sanctions list and sends one **Approval** or **Reject** batch with its signature (see "Screening" above). It serves these routes over HTTP. The bodies are JSON. Shield IDs and counts are decimal strings.
+
+| Route                           | Response                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /screen/status/{shieldId}` | `{ "shieldId": "3", "status": "rejected", "transactionHash": "0x…" }`. `status` is the status of the **Shield** on the chain: `waiting`, `approved`, `rejected` or `refunded`. `transactionHash` is the `approve` or `reject` transaction that this **Screener** sent for the **Shield**, or `null`                                                             |
+| `GET /health`                   | `{ "service": "screener", "status": "ok", "address": "0x…", "sanctionsList": { "addresses": 127, "updatedAt": "2027-01-02T08:53:05.334Z" }, "shieldCount": "4" }`. `address` is the account that sends the batches. `status` is `degraded` when no sanctions list is loaded or the last read of the chain failed. `shieldCount` is `null` before the first read |
+
+- `shieldId` is a whole number from 1 to 2^256 - 1 with no leading zero, else status 400 with the code `InvalidShieldId`. A shield ID that the **Pool** does not have gives status 404 with the code `UnknownShield`. When the **Screener** cannot read the chain, the route gives status 503 with the code `ChainUnavailable`.
+- The status comes from the chain, so it is also correct after a restart of the **Screener**. A client that can read the chain can get the same status from `getShield(shieldId)` on the **Pool** (`status` 1 = waiting, 2 = approved, 3 = rejected, 4 = refunded).
+
+### Sanctions list
+
+The **Screener** uses the Specially Designated Nationals (SDN) list of the US Treasury Office of Foreign Assets Control (OFAC). By default it loads `https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.XML` from the OFAC Sanctions List Service, with no API key.
+
+- It takes each `<id>` whose `idType` starts with `Digital Currency Address - ` (for example `ETH`, `USDT`, `USDC`, `ARB`, `BSC`) and whose `idNumber` is an EVM address (`0x` and 40 hex digits). An EVM address is the same on every EVM chain, so the **Screener** uses the addresses of every asset tag. It compares addresses in lower case.
+- It can also load a JSON list of address strings, for example a per-asset list of `github.com/0xB10C/ofac-sanctioned-digital-currency-addresses` (branch `lists`). These lists come from the same SDN data, but they can lag behind the OFAC file, and the `ETH` list alone does not have the EVM addresses that OFAC lists under other asset tags.
+- An operator can add a deny list of more addresses. The testnet uses it to reject a test address.
+- It loads the list at start and does not start without it. Then it loads the list again every hour (`SCREENER_LIST_REFRESH_MS`). When a later load fails, it keeps the last good list.
+
+The **Screener** rejects a **Shield** when its depositor is on the list, and it approves all other **Shields**. It puts all **Rejects** of a round in batches, and the **Approvals** in one batch for each token and App.

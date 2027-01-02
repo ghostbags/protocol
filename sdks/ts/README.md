@@ -218,6 +218,24 @@ const { shieldId, transactionHash } = await submitShield(client, plan);
 | `WalletRejectedError`      | The wallet rejected the transaction                                                                                                                                                                          |
 | `RpcRequestError`          | The chain RPC failed                                                                                                                                                                                         |
 
+### Shield status
+
+```ts
+import { getShieldStatus } from "@ghostbags/sdk/actions";
+
+const { status } = await getShieldStatus(client, { shieldId });
+```
+
+- `getShieldStatus` reads the **Shield** from the **Pool** on the chain, so it needs no **Screener** URL and it does not trust a service. It needs no `loadCrypto`.
+- `status` is `waiting` (in the **Shield queue**), `approved`, `rejected` or `refunded`. After a **Reject**, the depositor can take a **Refund** at once. A **Shield** that waits 24 hours can also get a **Refund**.
+
+| Error                      | When                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ShieldNotFoundError`      | The **Pool** has no shield with this ID, or the ID is below 1. Field: `shieldId`                            |
+| `UnknownShieldStatusError` | The **Pool** gives a status that this SDK version does not know. Update the SDK. Fields: `shieldId`, `code` |
+| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                 |
+| `RpcRequestError`          | The chain RPC failed                                                                                        |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
