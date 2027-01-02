@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import type { Address, Hex } from "viem";
+import type { HealthStatus } from "../shared/health.ts";
+import { healthRoute, healthStatus } from "../shared/health.ts";
 import { createServiceApp } from "../shared/http.ts";
 import type { ScreeningPoolReader, ShieldState } from "./pool.ts";
 import type { LoadedSanctionsList } from "./sanctions-source.ts";
@@ -15,7 +17,7 @@ export type WireShieldStatus = {
 
 export type ScreenerHealth = {
   readonly service: "screener";
-  readonly status: "ok" | "degraded";
+  readonly status: HealthStatus;
   readonly address: Address;
   readonly sanctionsList: { readonly addresses: number; readonly updatedAt: string } | null;
   readonly shieldCount: string | null;
@@ -54,7 +56,7 @@ export const screenerHealth = (
   const report = deps.lastReport();
   return {
     service: "screener",
-    status: loaded !== undefined && report?.status === "done" ? "ok" : "degraded",
+    status: healthStatus(loaded !== undefined && report?.status === "done"),
     address: deps.address,
     sanctionsList:
       loaded === undefined
@@ -90,6 +92,6 @@ export const createScreenerApp = (deps: ScreenerAppDeps) =>
   createServiceApp()
     .route(
       "/",
-      new Hono().get("/health", (c) => c.json(screenerHealth(deps))),
+      healthRoute(() => screenerHealth(deps)),
     )
     .route("/", statusRoutes(deps));

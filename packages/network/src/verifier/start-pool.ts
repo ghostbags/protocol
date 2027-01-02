@@ -86,12 +86,21 @@ const startWithPool = (
     const chain = poolChain(config.rpcUrl, poolConfig.pool.address);
     const chainId = yield* Result.await(chain.chainId());
     let view = yield* emptyView();
+    let readFailed = false;
     const follower = followLogs({
       fromBlock: poolConfig.pool.fromBlock,
       maxBlocks: poolConfig.logRange,
       intervalMs: poolConfig.pollMs,
-      head: chain.head,
-      read: chain.readLogs,
+      head: async () => {
+        const head = await chain.head();
+        readFailed = head.isErr();
+        return head;
+      },
+      read: async (range) => {
+        const logs = await chain.readLogs(range);
+        readFailed = logs.isErr();
+        return logs;
+      },
       apply: (logs) => {
         view = addPoolLogs(view, logs);
       },
@@ -122,7 +131,8 @@ const startWithPool = (
       now: () => Date.now(),
       sleep,
     });
-    const started = await startVerifier(env, services, { transact });
+    const healthy = (): boolean => !readFailed && view.notes.status === "synced";
+    const started = await startVerifier(env, services, { transact, healthy });
     if (started.isErr()) {
       await follower.stop();
     }

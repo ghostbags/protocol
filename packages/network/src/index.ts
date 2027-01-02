@@ -184,6 +184,7 @@ export {
   type SkipReason,
 } from "./relayer/relayer.ts";
 export {
+  DEFAULT_FEED_IDLE_MS,
   type FeedSubscription,
   type FeedSubscriptionDeps,
   pendingFeedUrl,
@@ -193,6 +194,7 @@ export {
   type FeedStatus,
   relayerHealth,
   type RelayerHealth,
+  relayerHealthRoutes,
   type RelayerStatus,
 } from "./relayer/health.ts";
 export {
@@ -585,3 +587,58 @@ export {
   UploadQueueError,
 } from "./archive/upload-queue.ts";
 export { type LogLine, loggedStore } from "./archive/logged-store.ts";
+export {
+  HEALTH_HEADERS,
+  HEALTH_PATH,
+  healthRoute,
+  type HealthStatus,
+  healthStatus,
+  type ServiceHealth,
+} from "./shared/health.ts";
+export {
+  type Alert,
+  type BalanceCheck,
+  DEGRADED_REASON,
+  type HealthCheck,
+  initialView,
+  type MonitorRules,
+  type MonitorTarget,
+  type ObservedHealth,
+  type ServiceCheck,
+  type ServiceState,
+  type ServiceStep,
+  type ServiceView,
+  stepService,
+} from "./monitor/checks.ts";
+export {
+  DEFAULT_MIN_BALANCE_WEI,
+  loadMonitorConfig,
+  MONITOR_ENV,
+  type MonitorConfig,
+  type MonitorSettings,
+} from "./monitor/config.ts";
+export {
+  ALERT_SOURCE,
+  AlertDeliveryError,
+  encodeAlert,
+  type PostAlert,
+  webhookPoster,
+  type WireAlert,
+} from "./monitor/alerts.ts";
+export {
+  createMonitorApp,
+  type MonitorAppDeps,
+  type MonitorHealth,
+  MONITOR_STATUS_PATH,
+  type WireServiceView,
+  type WireStatus,
+} from "./monitor/app.ts";
+export { BalanceReadError, chainBalanceReader, type ReadBalance } from "./monitor/balance.ts";
+export { checkHealth, parseHealth } from "./monitor/health-client.ts";
+export {
+  type MonitorDeps,
+  type MonitorStartError,
+  runMonitor,
+  type RunningMonitor,
+  startMonitor,
+} from "./monitor/start.ts";

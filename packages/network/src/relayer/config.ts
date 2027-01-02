@@ -12,18 +12,22 @@ import {
 } from "../shared/env.ts";
 import type { Env, EnvError } from "../shared/env.ts";
 import { readListenConfig } from "../shared/http.ts";
+import { DEFAULT_FEED_IDLE_MS } from "./feed-client.ts";
 import type { FeedUrls, RelayerSettings } from "./start.ts";
 
 export const RELAYER_FEED_COUNT = 2;
 export const RELAYER_KEY_BYTES = 32;
 export const DEFAULT_RETRY_MS = 1000;
 export const MAX_RETRY_MS = 60_000;
+export const MIN_FEED_IDLE_MS = 1000;
+export const MAX_FEED_IDLE_MS = 600_000;
 
 export const RELAYER_ENV = {
   key: "RELAYER_KEY",
   feedUrls: "RELAYER_FEED_URLS",
   pool: "RELAYER_POOL_ADDRESS",
   retryMs: "RELAYER_RETRY_MS",
+  idleMs: "RELAYER_FEED_IDLE_MS",
   rpcUrl: "RPC_URL",
 } as const;
 
@@ -68,6 +72,15 @@ const readPool = (env: Env): Result<Address, EnvError> =>
 const readRetryMs = (env: Env): Result<number, EnvError> =>
   readOptionalInteger(env, RELAYER_ENV.retryMs, 1, MAX_RETRY_MS, DEFAULT_RETRY_MS);
 
+const readIdleMs = (env: Env): Result<number, EnvError> =>
+  readOptionalInteger(
+    env,
+    RELAYER_ENV.idleMs,
+    MIN_FEED_IDLE_MS,
+    MAX_FEED_IDLE_MS,
+    DEFAULT_FEED_IDLE_MS,
+  );
+
 export const loadRelayerConfig = (env: Env): Result<RelayerConfig, EnvError> =>
   Result.gen(function* () {
     const account = yield* readAccount(env);
@@ -75,6 +88,16 @@ export const loadRelayerConfig = (env: Env): Result<RelayerConfig, EnvError> =>
     const pool = yield* readPool(env);
     const rpcUrl = yield* readHttpUrl(env, RELAYER_ENV.rpcUrl);
     const retryMs = yield* readRetryMs(env);
+    const idleMs = yield* readIdleMs(env);
     const http = yield* readListenConfig(env);
-    return Result.ok({ account, address: account.address, feedUrls, pool, rpcUrl, retryMs, http });
+    return Result.ok({
+      account,
+      address: account.address,
+      feedUrls,
+      pool,
+      rpcUrl,
+      retryMs,
+      idleMs,
+      http,
+    });
   });

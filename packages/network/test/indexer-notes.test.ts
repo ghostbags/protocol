@@ -362,6 +362,20 @@ describe("GET /health", () => {
     });
   });
 
+  it("is degraded when the note tree stops because a log does not fit", async () => {
+    const diverged = addNoteLogs(emptyIndex(), [
+      FIVE_LOGS[0] ?? expect.fail("no log"),
+      FIVE_LOGS[2] ?? expect.fail("no log"),
+    ]);
+    const response = await appWith(diverged).request("/health");
+
+    expect(await response.json()).toMatchObject({
+      service: "indexer",
+      status: "degraded",
+      notes: { status: "diverged", noteCount: 1 },
+    });
+  });
+
   it("shows null for the notes when it follows no Pool", async () => {
     const response = await appWith(undefined).request("/health");
 

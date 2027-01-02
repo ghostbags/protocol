@@ -31,7 +31,7 @@ const fakeRoles = (
 
 describe("the role registry", () => {
   it("has the services of the image in name order", () => {
-    const names = ["archive", "indexer", "relayer", "screener", "verifier"];
+    const names = ["archive", "indexer", "monitor", "relayer", "screener", "verifier"];
     expect(roleNames(ROLES)).toStrictEqual(names);
     expect(Object.keys(ROLES)).toStrictEqual(names);
   });

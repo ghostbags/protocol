@@ -46,6 +46,7 @@ export type VerifierStartError =
 export type VerifierOptions = {
   readonly transact?: TransactDeps;
   readonly now?: () => number;
+  readonly healthy?: () => boolean;
 };
 
 export type RunningVerifier = RunningService & {
@@ -178,6 +179,7 @@ export const startVerifier = (
       build: services.build,
       pool: services.pool,
       internalBodyBytes: maxInternalBodyBytes(verify.maxProofBytes),
+      healthy: options.healthy,
       verify: {
         nodeId: config.nodeId,
         leaderId: config.leaderId,

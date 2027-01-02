@@ -693,17 +693,24 @@ In TypeScript, an admin action is a record with a `kind` (`"pause"`, `"unpause"`
 
 The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.
 
-## Indexer routes
+## Health routes
+
+Each service (**Verifier node**, **Screener**, **Relayer**, **Indexer**, **Proof archive**) serves `GET /health` for the public.
+
+- The body is JSON with at least `service` (the name of the service) and `status`: `ok`, or `degraded` when the service runs but cannot do its work. The sections below list the other fields of each service.
+- The status code is 200 while the service answers, also when `status` is `degraded`. A service that does not answer is down.
+- The answer has `Cache-Control: no-store` and `Access-Control-Allow-Origin: *`, so a status page in a browser can read it from any origin.
+- A service that pays gas (the **Relayer** and the **Screener**) gives its account in `address`, so a monitor can read its balance.
 
 The **Indexer** reads the chain and serves these routes over HTTP. The bodies are JSON. Block numbers are decimal strings.
 
-| Route                               | Response                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                       | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580", "poolBlock": "50417580", "notes": { "status": "synced", "noteCount": 5, "root": "0x…" } }`. `directoryBlock` and `poolBlock` are the last blocks of `GhostDirectory` and **Pool** logs that the indexer read, or `null`. `notes` is `null` when the indexer follows no **Pool** |
-| `GET /notes?from={leaf}`            | Up to 1000 notes from leaf index `from` (the default is 0), in leaf order, with the current root. See "Notes" below                                                                                                                                                                                                                                    |
-| `GET /shield-memos?from={shieldId}` | Up to 1000 memos of the `ShieldQueued` events from shield ID `from` (the default is 1), in shield ID order. See "Shield memos" below                                                                                                                                                                                                                   |
-| `GET /path/{leaf}`                  | The Merkle path of the leaf with this index to the current root. See "Merkle path" below                                                                                                                                                                                                                                                               |
-| `GET /bundle/{ghostAddress}`        | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered`                                                                                                                                                                  |
+| Route                               | Response                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                       | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580", "poolBlock": "50417580", "notes": { "status": "synced", "noteCount": 5, "root": "0x…" } }`. `directoryBlock` and `poolBlock` are the last blocks of `GhostDirectory` and **Pool** logs that the indexer read, or `null`. `notes` is `null` when the indexer follows no **Pool**. `status` is `degraded` when `notes.status` is `diverged` |
+| `GET /notes?from={leaf}`            | Up to 1000 notes from leaf index `from` (the default is 0), in leaf order, with the current root. See "Notes" below                                                                                                                                                                                                                                                                                              |
+| `GET /shield-memos?from={shieldId}` | Up to 1000 memos of the `ShieldQueued` events from shield ID `from` (the default is 1), in shield ID order. See "Shield memos" below                                                                                                                                                                                                                                                                             |
+| `GET /path/{leaf}`                  | The Merkle path of the leaf with this index to the current root. See "Merkle path" below                                                                                                                                                                                                                                                                                                                         |
+| `GET /bundle/{ghostAddress}`        | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered`                                                                                                                                                                                                                            |
 
 - `ghostAddress` in the path can be all lower case or all upper case. The answer has the lower-case address.
 - A bad address gives status 400 with the code `InvalidGhostAddress` and a `reason` (as in `InvalidGhostAddressError`). An address with no bundle gives status 404 with the code `BundleNotFound`.
@@ -801,6 +808,8 @@ Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integ
 | `GET /pending`            | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below          |
 | `POST /verify`            | Takes the proof of a **Private send** and gives back the signed `transact` result. See "Verify route" below                                                       |
 | `GET /status/{proofHash}` | The state of a proof. See "Verify route" below                                                                                                                    |
+
+The verifier `status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root. A node with no **Pool** says `ok`.
 
 An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
 
@@ -1017,9 +1026,9 @@ The **Leader** sends each signed `transact` proof to its archive (`VERIFIER_ARCH
 
 ## Relayer routes
 
-| Route         | Response                                                                                                                                                                                                                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
+| Route         | Response                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected, or while the last send failed and the relayer tries it again. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
 
 ## Screener routes
 
@@ -1043,3 +1052,68 @@ The **Screener** uses the Specially Designated Nationals (SDN) list of the US Tr
 - It loads the list at start and does not start without it. Then it loads the list again every hour (`SCREENER_LIST_REFRESH_MS`). When a later load fails, it keeps the last good list.
 
 The **Screener** rejects a **Shield** when its depositor is on the list, and it approves all other **Shields**. It puts all **Rejects** of a round in batches, and the **Approvals** in one batch for each token and App.
+
+## Monitor routes
+
+The monitor reads the health route of each service (see "Health routes" above) and gives the state of the network to the public. Its answers have `Cache-Control: no-store` and `Access-Control-Allow-Origin: *`.
+
+| Route         | Response                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /status` | The state of each service. See "Status" below                                                                                                                                              |
+| `GET /`       | The same state as plain text (`text/plain`): one line for the network, then one line for each service                                                                                      |
+| `GET /health` | `{ "service": "monitor", "status": "ok", "services": 7, "pendingAlerts": 0 }`. `pendingAlerts` is the number of alerts that wait for the webhook. `status` is `degraded` while alerts wait |
+
+### Status
+
+```json
+{
+  "service": "monitor",
+  "status": "degraded",
+  "services": [
+    {
+      "name": "relayer",
+      "url": "https://relayer.example",
+      "state": "down",
+      "reason": "The health route does not answer.",
+      "checkedAt": "2027-01-03T10:00:00.000Z",
+      "health": { "service": "relayer", "status": "ok", "address": "0x…" },
+      "address": "0x…",
+      "balance": "4000000000000000",
+      "lowBalance": true
+    }
+  ]
+}
+```
+
+- `services` has one entry for each configured service, in the configured order.
+- `state` is `unknown` before the first check, then `ok`, `degraded` (the health route says `degraded`) or `down` (the health route does not answer, answers with a status that is not 200, or gives a body with no `service` and `status`). `reason` tells why a service is not `ok`, or is `null`.
+- `health` is the last health body that the service gave, also while it is `down`, or `null`.
+- `address` is the last `address` of the health body, or `null`. `balance` is its last balance on the chain in wei, as a decimal string, or `null`. `lowBalance` is `true` while the balance is under the minimum of the monitor.
+- `status` is `ok` only when every service is `ok` and no balance is low.
+
+### Monitor alerts
+
+The monitor sends one alert for each change of state, as a JSON `POST` (`Content-Type: application/json`) to its webhook. All values are strings. A webhook that does not answer with a 2xx status gets the alert again at the next check, in order.
+
+| `kind`              | When                                                                                | More fields                        |
+| ------------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
+| `service-down`      | A service is `down` or `degraded` in a set number of checks in a row (2 by default) | `state`, `reason`                  |
+| `service-recovered` | A service that had a `service-down` alert is `ok` again                             | none                               |
+| `low-balance`       | The balance of the `address` of a service falls under the minimum                   | `address`, `balance`, `minBalance` |
+| `balance-recovered` | A balance that had a `low-balance` alert is at the minimum or higher again          | `address`, `balance`, `minBalance` |
+
+```json
+{
+  "source": "ghostbags-monitor",
+  "kind": "low-balance",
+  "service": "relayer",
+  "url": "https://relayer.example",
+  "at": "2027-01-03T10:00:00.000Z",
+  "address": "0x…",
+  "balance": "4000000000000000",
+  "minBalance": "10000000000000000",
+  "text": "relayer has a low balance: 0.004 at 0x…, under the minimum 0.01 (https://relayer.example)"
+}
+```
+
+`balance` and `minBalance` are in wei. `text` is one line for a person, with the amounts in whole units of the native token (OKB on X Layer).
