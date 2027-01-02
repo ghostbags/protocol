@@ -397,6 +397,9 @@ describe("prepareUnshield", () => {
     const plan = await planFor(setup);
 
     expect(plan).toMatchObject({
+      status: "ready",
+      merges: [],
+      mergeFees: 0n,
       pool: POOL,
       token: TOKEN,
       appId: 1,
@@ -412,8 +415,9 @@ describe("prepareUnshield", () => {
       total: 602_000n,
       root: `0x${rootOf(setup.leaves)}`,
     });
-    expect(plan.note.leafIndex).toBe(1);
-    expect(plan.path).toHaveLength(20);
+    expect(plan.status === "ready" ? [plan.note.leafIndex, plan.path.length] : []).toStrictEqual([
+      1, 20,
+    ]);
     expect(plan.change?.value).toBe(398_000n);
     expect(plan.change?.messageNumber).toBe(4);
     expect(plan.change?.memo).toHaveLength(2 + 101 * 2);
@@ -456,10 +460,61 @@ describe("prepareUnshield", () => {
     expect(plan.state.channels.self).toStrictEqual(setup.state.channels.self);
   });
 
-  it("rejects with a NoteTooSmallError when no note holds the amount and the Network fee", async () => {
-    const setup = setupOf([500_000n, 300_000n]);
+  it("plans 2 merges for notes of 10, 20 and 15 before an unshield of 40 and shows the 3 fees", async () => {
+    const setup = setupOf([10_000_000n, 20_000_000n, 15_000_000n]);
+
+    const plan = await planFor(setup, 40_000_000n);
+
+    expect(plan.status).toBe("merge-first");
+    expect(plan.merges.map((merge) => [merge.value, merge.fee])).toStrictEqual([
+      [34_998_000n, 2000n],
+      [44_996_000n, 2000n],
+    ]);
+    expect(plan.merges[0]?.inputs).toMatchObject([
+      { source: "note", note: { value: 20_000_000n } },
+      { source: "note", note: { value: 15_000_000n } },
+    ]);
+    expect(plan.merges[1]?.inputs).toMatchObject([
+      { source: "merge", merge: 0 },
+      { source: "note", note: { value: 10_000_000n } },
+    ]);
+    expect(plan).toMatchObject({
+      networkFee: 2000n,
+      mergeFees: 4000n,
+      protocolFee: 40_000n,
+      appFee: 80_000n,
+      netAmount: 39_880_000n,
+      total: 40_006_000n,
+    });
+    expect(plan.change?.value).toBe(4_994_000n);
+  });
+
+  it("rejects with an InsufficientBalanceError when the notes do not hold the amount and every Network fee", async () => {
+    const setup = setupOf([500_000n, 100_000n]);
 
     const error = await rejectionOf(() => planFor(setup));
+
+    expect(error).toMatchObject({
+      _tag: "InsufficientBalanceError",
+      token: TOKEN,
+      required: 604_000n,
+      available: 600_000n,
+    });
+  });
+
+  it("rejects with a NoteTooSmallError when the given note does not hold the amount and the Network fee", async () => {
+    const setup = setupOf([500_000n, 300_000n]);
+
+    const error = await rejectionOf(() =>
+      prepareUnshield(clientOf(setup), {
+        bag: setup.bag,
+        state: setup.state,
+        token: TOKEN,
+        amount: 600_000n,
+        recipient: RECIPIENT,
+        note: setup.state.notes[0] ?? expect.fail("no note"),
+      }),
+    );
 
     expect(error).toMatchObject({
       _tag: "NoteTooSmallError",

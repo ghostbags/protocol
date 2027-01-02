@@ -10,11 +10,14 @@ import { getAddress, isAddress } from "viem";
 import type { Hex } from "viem";
 import type { BagNote, BagState, SelfChannelState, ShieldMemoCursor } from "../bag/bag-state.ts";
 import { checkBagState } from "../bag/check-bag-state.ts";
+import { planMerges } from "../bag/plan-merges.ts";
+import type { Merge, MergeInput } from "../bag/plan-merges.ts";
 import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
 import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
+import { InsufficientBalanceError } from "../errors/insufficient-balance-error.ts";
 import { InvalidAppFeeError } from "../errors/invalid-app-fee-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
@@ -49,7 +52,7 @@ export type UnshieldChange = {
   readonly memo: Hex;
 };
 
-export type UnshieldPlan = {
+type UnshieldPlanBase = {
   readonly bag: Bag;
   readonly chainId: number;
   readonly pool: Address;
@@ -65,13 +68,25 @@ export type UnshieldPlan = {
   readonly protocolFee: bigint;
   readonly appFee: bigint;
   readonly netAmount: bigint;
+  readonly mergeFees: bigint;
   readonly total: bigint;
-  readonly note: BagNote;
-  readonly root: Hex;
-  readonly path: MerklePath;
+  readonly merges: ReadonlyArray<Merge>;
   readonly change: UnshieldChange | undefined;
   readonly state: BagState;
 };
+
+export type ReadyUnshieldPlan = UnshieldPlanBase & {
+  readonly status: "ready";
+  readonly note: BagNote;
+  readonly root: Hex;
+  readonly path: MerklePath;
+};
+
+export type MergeFirstUnshieldPlan = UnshieldPlanBase & {
+  readonly status: "merge-first";
+};
+
+export type UnshieldPlan = ReadyUnshieldPlan | MergeFirstUnshieldPlan;
 
 export type PrepareUnshieldReturnType = UnshieldPlan;
 
@@ -80,6 +95,7 @@ export type PrepareUnshieldErrorType =
   | ChainError
   | ContractNotDeployedError
   | CryptoNotLoadedError
+  | InsufficientBalanceError
   | InvalidAppFeeError
   | InvalidUnshieldError
   | NotePathError
@@ -115,30 +131,62 @@ const tooSmall = (noteValue: bigint, amount: bigint, fee: bigint): NoteTooSmallE
     noteValue,
     amount,
     fee,
-    message: `The largest note for this token holds ${noteValue}, but the amount and the Network fee are ${amount + fee}. Merge notes first or unshield less.`,
+    message: `The note holds ${noteValue}, but the amount and the Network fee are ${amount + fee}. Unshield less, or leave out the note so that the SDK plans merges.`,
   });
 
-const pickNote = (
+type Spends = {
+  readonly merges: ReadonlyArray<Merge>;
+  readonly note: BagNote | undefined;
+  readonly asset: number;
+  readonly value: bigint;
+};
+
+const firstNote = (inputs: ReadonlyArray<MergeInput>): BagNote =>
+  inputs.flatMap((input) => (input.source === "note" ? [input.note] : [])).at(0) ??
+  panic("A merge plan spends at least 1 note.");
+
+const givenNote = (
+  parameters: PrepareUnshieldParameters,
+  given: BagNote,
+  fee: bigint,
+): Result<Spends, NoteTooSmallError | InvalidUnshieldError> => {
+  if (given.spent || !sameAddress(given.token, parameters.token)) {
+    return Result.err(invalid("note", "an unspent note of the token in the Bag state"));
+  }
+  return given.value >= parameters.amount + fee
+    ? Result.ok({ merges: [], note: given, asset: given.asset, value: given.value })
+    : Result.err(tooSmall(given.value, parameters.amount, fee));
+};
+
+const spendsOf = (
   parameters: PrepareUnshieldParameters,
   fee: bigint,
-): Result<BagNote, NoteTooSmallError | InvalidUnshieldError> => {
-  const needed = parameters.amount + fee;
-  const given = parameters.note;
-  if (given !== undefined) {
-    if (given.spent || !sameAddress(given.token, parameters.token)) {
-      return Result.err(invalid("note", "an unspent note of the token in the Bag state"));
-    }
-    return given.value >= needed
-      ? Result.ok(given)
-      : Result.err(tooSmall(given.value, parameters.amount, fee));
+): Result<Spends, InsufficientBalanceError | InvalidUnshieldError | NoteTooSmallError> => {
+  if (parameters.note !== undefined) {
+    return givenNote(parameters, parameters.note, fee);
   }
-  const notes = unspentOf(parameters.state, parameters.token).toSorted((left, right) =>
-    left.value < right.value ? -1 : left.value > right.value ? 1 : 0,
-  );
-  const fitting = notes.find((note) => note.value >= needed);
-  return fitting === undefined
-    ? Result.err(tooSmall(notes.at(-1)?.value ?? 0n, parameters.amount, fee))
-    : Result.ok(fitting);
+  const plan = planMerges(unspentOf(parameters.state, parameters.token), {
+    amount: parameters.amount,
+    fee,
+    action: "unshield",
+  });
+  if (plan.status === "insufficient") {
+    return Result.err(
+      new InsufficientBalanceError({
+        token: parameters.token,
+        required: plan.required,
+        available: plan.available,
+        message: `The unshield needs ${plan.required} base units with its Network fees, but the Bag can spend ${plan.available}.`,
+      }),
+    );
+  }
+  const [input] = plan.inputs;
+  return Result.ok({
+    merges: plan.merges,
+    note: input?.source === "note" ? input.note : undefined,
+    asset: firstNote([...plan.inputs, ...plan.merges.flatMap((merge) => merge.inputs)]).asset,
+    value: plan.value,
+  });
 };
 
 const checkMaxAppFee = (
@@ -202,6 +250,18 @@ const changeOf = (
     });
   });
 
+export const completeUnshield = async (
+  client: GhostClientData,
+  plan: MergeFirstUnshieldPlan,
+  note: BagNote,
+): Promise<Result<ReadyUnshieldPlan, NotePathError | ServiceNotConfiguredError>> =>
+  Result.gen(async function* () {
+    const indexer = yield* indexerOf(client);
+    const { root, path } = yield* Result.await(notePath(client, indexer, plan.pool, note));
+    const ready: ReadyUnshieldPlan = { ...plan, status: "ready", note, root, path };
+    return Result.ok(ready);
+  });
+
 const prepare = async (
   client: GhostClientData,
   parameters: PrepareUnshieldParameters,
@@ -220,22 +280,23 @@ const prepare = async (
     const indexer = yield* indexerOf(client);
     const verifiers = yield* verifiersOf(client);
     const networkFee = yield* Result.await(readNetworkFee(verifiers));
-    const note = yield* pickNote(parameters, networkFee);
+    const spends = yield* spendsOf(parameters, networkFee);
     const appId = client.appId ?? 0;
     const quote = yield* Result.await(
       quoteUnshield(client, pool.address, { token: parameters.token, amount, appId }),
     );
     const maxAppFeeBps = yield* checkMaxAppFee(quote, parameters.maxAppFeeBps);
-    const { root, path } = yield* Result.await(notePath(client, indexer, pool.address, note));
+    const { asset } = spends;
     const { change, self, shieldMemos } = yield* Result.await(
-      changeOf(client, parameters, note.asset, note.value - amount - networkFee),
+      changeOf(client, parameters, asset, spends.value - amount - networkFee),
     );
-    return Result.ok({
+    const mergeFees = spends.merges.reduce((total, merge) => total + merge.fee, 0n);
+    const base: UnshieldPlanBase = {
       bag: parameters.bag,
       chainId: client.chain.id,
       pool: pool.address,
       token: getAddress(parameters.token),
-      asset: note.asset,
+      asset,
       appId,
       recipient,
       amount,
@@ -246,17 +307,25 @@ const prepare = async (
       protocolFee: quote.protocolFee,
       appFee: quote.appFee,
       netAmount: quote.netAmount,
-      total: amount + networkFee,
-      note,
-      root,
-      path,
+      mergeFees,
+      total: amount + networkFee + mergeFees,
+      merges: spends.merges,
       change,
       state: {
         ...state,
         channels: { ...state.channels, self },
         ...(shieldMemos === undefined ? null : { shieldMemos }),
       },
-    });
+    };
+    if (spends.note === undefined) {
+      const plan: MergeFirstUnshieldPlan = { ...base, status: "merge-first" };
+      return Result.ok(plan);
+    }
+    const { root, path } = yield* Result.await(
+      notePath(client, indexer, pool.address, spends.note),
+    );
+    const plan: ReadyUnshieldPlan = { ...base, status: "ready", note: spends.note, root, path };
+    return Result.ok(plan);
   });
 
 export const prepareUnshield: (

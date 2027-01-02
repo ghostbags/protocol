@@ -32,12 +32,18 @@ import {
 import type { ProofStatus, ProofWatch, WatchErrors } from "../services/proof-watch.ts";
 import { verifiersOf } from "../services/verifiers-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
-import type { UnshieldPlan } from "./prepare-unshield.ts";
+import type { NotePathError } from "../pool/note-path.ts";
+import { runMerges } from "../send/run-merges.ts";
+import type { MergeReceipt, PlanStep, RunMergesError } from "../send/run-merges.ts";
+import type { WatchOptions } from "../send/submit-ready-send.ts";
+import { completeUnshield } from "./prepare-unshield.ts";
+import type { ReadyUnshieldPlan, UnshieldPlan } from "./prepare-unshield.ts";
 
 export type UnshieldStatus = ProofStatus;
 
 export type SubmitUnshieldParameters = UnshieldPlan & {
   readonly onStatus?: (status: UnshieldStatus) => void;
+  readonly onStep?: (step: PlanStep) => void;
   readonly timeoutMs?: number;
 };
 
@@ -49,9 +55,14 @@ export type SubmitUnshieldReturnType = {
   readonly recipient: Address;
   readonly amount: bigint;
   readonly netAmount: bigint;
+  readonly merges: ReadonlyArray<MergeReceipt>;
 };
 
+type LandedUnshield = Omit<SubmitUnshieldReturnType, "merges">;
+
 export type SubmitUnshieldErrorType =
+  | NotePathError
+  | RunMergesError
   | ChainError
   | CryptoNotLoadedError
   | InvalidUnshieldError
@@ -65,7 +76,7 @@ export type SubmitUnshieldErrorType =
 
 const prove = (
   client: GhostClientData,
-  plan: SubmitUnshieldParameters,
+  plan: ReadyUnshieldPlan,
 ): Result<UnshieldProof, SubmitUnshieldErrorType> => {
   if (client.prover.type !== "local") {
     return Result.err(
@@ -97,12 +108,12 @@ const prove = (
   );
 };
 
-const checkChange = (plan: UnshieldPlan, proved: UnshieldProof): UnshieldProof =>
+const checkChange = (plan: ReadyUnshieldPlan, proved: UnshieldProof): UnshieldProof =>
   (proved.statement.changeCommitment ?? undefined) === plan.change?.commitment
     ? proved
     : panic("The unshield proof has another change note than the plan.");
 
-const requestBody = (plan: UnshieldPlan, proved: UnshieldProof): string =>
+const requestBody = (plan: ReadyUnshieldPlan, proved: UnshieldProof): string =>
   JSON.stringify({
     proof: bytesToHex(proved.proof),
     statement: proved.statement,
@@ -135,7 +146,7 @@ type Landed = { readonly transactionHash: Hex; readonly blockNumber: bigint };
 
 const findUnshielded = async (
   client: GhostClientData,
-  plan: UnshieldPlan,
+  plan: ReadyUnshieldPlan,
   nullifier: string,
   fromBlock: bigint,
 ): Promise<Result<Landed | undefined, ChainError>> =>
@@ -163,15 +174,14 @@ const findUnshielded = async (
     catch: toChainError,
   });
 
-const noStatus = (): void => undefined;
+const nothing = (): void => undefined;
 
-const submit = async (
+const submitReady = async (
   client: GhostClientData,
-  plan: SubmitUnshieldParameters,
-): Promise<Result<SubmitUnshieldReturnType, SubmitUnshieldErrorType>> =>
+  plan: ReadyUnshieldPlan,
+  { onStatus, timeoutMs }: WatchOptions,
+): Promise<Result<LandedUnshield, SubmitUnshieldErrorType>> =>
   Result.gen(async function* () {
-    const onStatus = plan.onStatus ?? noStatus;
-    const timeoutMs = plan.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS;
     const verifiers = yield* verifiersOf(client);
     onStatus({ status: "proving" });
     const proved = checkChange(plan, yield* prove(client, plan));
@@ -203,6 +213,41 @@ const submit = async (
       amount: plan.amount,
       netAmount: plan.netAmount,
     });
+  });
+
+const submit = async (
+  client: GhostClientData,
+  parameters: SubmitUnshieldParameters,
+): Promise<Result<SubmitUnshieldReturnType, SubmitUnshieldErrorType>> =>
+  Result.gen(async function* () {
+    const watch = {
+      onStatus: parameters.onStatus ?? nothing,
+      timeoutMs: parameters.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS,
+    };
+    const onStep = parameters.onStep ?? nothing;
+    const steps = parameters.merges.length + 1;
+    if (parameters.status === "ready") {
+      onStep({ step: 0, steps, action: "unshield" });
+      const landed = yield* Result.await(submitReady(client, parameters, watch));
+      return Result.ok({ ...landed, merges: [] });
+    }
+    const merged = yield* Result.await(
+      runMerges(client, {
+        ...watch,
+        bag: parameters.bag,
+        state: parameters.state,
+        token: parameters.token,
+        asset: parameters.asset,
+        merges: parameters.merges,
+        onStep,
+        steps,
+      }),
+    );
+    const note = merged.notes.at(-1) ?? panic("A merge-first plan has at least 1 merge.");
+    const ready = yield* Result.await(completeUnshield(client, parameters, note));
+    onStep({ step: steps - 1, steps, action: "unshield" });
+    const landed = yield* Result.await(submitReady(client, ready, watch));
+    return Result.ok({ ...landed, merges: merged.receipts });
   });
 
 export const submitUnshield: (

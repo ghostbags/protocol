@@ -72,9 +72,11 @@ export type {
 } from "./prepare-shield.ts";
 export { prepareUnshield } from "./prepare-unshield.ts";
 export type {
+  MergeFirstUnshieldPlan,
   PrepareUnshieldErrorType,
   PrepareUnshieldParameters,
   PrepareUnshieldReturnType,
+  ReadyUnshieldPlan,
   UnshieldChange,
   UnshieldPlan,
 } from "./prepare-unshield.ts";
