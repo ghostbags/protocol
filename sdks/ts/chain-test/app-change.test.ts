@@ -157,10 +157,10 @@ describe("App fee changes and earnings on a local chain", () => {
     await loadCrypto({
       wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
     });
-    const [deployer, holder, second] = await walletClient.getAddresses();
-    const owner = deployer ?? expect.fail("anvil has no accounts");
-    const user = holder ?? expect.fail("anvil has only 1 account");
-    const newRecipient = second ?? expect.fail("anvil has only 2 accounts");
+    const [, , , , , deployer, holder, second] = await walletClient.getAddresses();
+    const owner = deployer ?? expect.fail("anvil has fewer than 6 accounts");
+    const user = holder ?? expect.fail("anvil has fewer than 7 accounts");
+    const newRecipient = second ?? expect.fail("anvil has fewer than 8 accounts");
     await testClient.setCode({
       address: ML_DSA_65,
       bytecode: artifactCode("PrecompileStub.sol/PrecompileStub.json", "deployedBytecode"),
