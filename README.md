@@ -12,6 +12,7 @@ This repository holds the contracts, the crypto core, the network services, the 
 | `packages/crypto/`   | The crypto core (`@ghostbags/crypto`): a wrapper around `@orbinum/crypto` for X Layer, keys, memos, ghost addresses and test vectors                                     |
 | `packages/network/`  | The network services (`@ghostbags/network`): verifier node, screener, relayer, indexer and proof archive                                                                 |
 | `packages/examples/` | Integration examples with no UI                                                                                                                                          |
+| `packages/e2e/`      | End-to-end tests of the whole stack through the public SDK, on a local chain, on testnet or on mainnet. See [`packages/e2e/README.md`](packages/e2e/README.md)           |
 | `sdks/ts/`           | The TypeScript SDK (`@ghostbags/sdk`). `sdks/` has one folder for each language                                                                                          |
 | `tools/lint/`        | The repository lint rules (`ghostbags/no-comments`, `no-class`, `no-throw` and `no-try`)                                                                                 |
 | `tools/deploy/`      | Writes the deployments files in `contracts/deployments/` from Foundry broadcast logs. See [`docs/deployments.md`](docs/deployments.md)                                   |
@@ -38,6 +39,8 @@ vp run -r test
 vp run -r build
 vp run @ghostbags/sdk#test:package   # pack the SDK and import the tarball in Node.js and a browser bundle
 ANVIL_PORT=8545 vp run @ghostbags/network#test:chain   # network tests on a local anvil chain (needs Foundry)
+LOCAL_RPC=http://127.0.0.1:8546 vp run @ghostbags/sdk#test:chain   # SDK tests on a running anvil node
+ANVIL_PORT=8547 E2E_SERVICE_PORT=8600 vp run @ghostbags/e2e#test:local   # end-to-end tests on a local chain
 docker build -f packages/network/Dockerfile -t network:local .      # the network image (see packages/network/README.md)
 
 cd contracts
@@ -47,7 +50,7 @@ forge test
 uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
 ```
 
-CI runs all of these steps on each push to `main`. On a pull request, it runs only the jobs for the files that the pull request changes: format, lint and types for any change except Solidity, the TypeScript tests for package, lockfile and workspace changes, the Foundry jobs for `contracts/`, and Slither for the contract sources (`.github/scripts/changed-areas.sh` has the rules). A change to `ci.yml` or to that script runs every job. A pre-commit hook runs `vp staged`.
+CI runs all of these steps on each push to `main`. On a pull request, it runs only the jobs for the files that the pull request changes: format, lint and types for any change except Solidity, the TypeScript tests for package, lockfile and workspace changes, the Foundry jobs for `contracts/`, Slither for the contract sources, and the local chain and end-to-end job for code and contract changes (`.github/scripts/changed-areas.sh` has the rules). A change to `ci.yml` or to that script runs every job. A pre-commit hook runs `vp staged`. The end-to-end tests on testnet run only when a maintainer starts the "End-to-end tests on testnet" workflow by hand.
 
 `contracts/slither.config.json` turns off the Slither `timestamp` detector. The contracts use `block.timestamp` only for waits of hours or more, such as the refund delay of a queued **Shield**. A block producer can move the time by a few seconds, and that does not change such a wait in a useful way.
 
