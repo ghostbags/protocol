@@ -1,4 +1,15 @@
 export {
+  type AccountKey,
+  accountKeyLabel,
+  type AccountKeySignature,
+  deriveAccountKey,
+  type DeriveAccountKeyError,
+  InvalidAccountKeyError,
+  InvalidAccountKeyIndexError,
+  MAX_ACCOUNT_KEY_INDEX,
+  signWithAccountKey,
+} from "./keys/account-key.ts";
+export {
   APP_KEY_HKDF_SALT,
   type AppKey,
   appKeyLabel,
