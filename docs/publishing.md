@@ -20,7 +20,7 @@ A maintainer publishes each version by hand. CI does not publish, and it has no 
 - type-checks a strict TypeScript project that uses the package,
 - bundles the 3 entry points for the browser with Vite, and checks that a bundle that imports only a chain does not contain the client or the errors.
 
-CI runs this check on each push and pull request.
+CI runs this check on each push to `main`, and on each pull request that changes the TypeScript packages or the lockfile.
 
 ## Versions
 
