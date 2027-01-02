@@ -9,6 +9,8 @@ The network services of Ghost Bags: the **Verifier node**, the screener, the rel
 | `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route    |
 | `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                 |
 | `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes             |
+| `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                |
+| `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                  |
 | `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                          |
 | `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                            |
 
@@ -56,6 +58,7 @@ All config comes from the environment. The node does not start if a value is mis
 | `RPC_URL`                        | yes      | The `http` or `https` RPC URL of the chain                                                                                                                                                              |
 | `PORT`                           | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                                                                                  |
 | `HOST`                           | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                                                        |
+| `CLIENT_IP_HEADER`               | no       | The request header that holds the client IP for the rate limit, for example `CF-Connecting-IP`. Without it, the node uses the socket address. See [Client IP](#client-ip)                               |
 
 For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_MLDSA_KEY`) as `VERIFIER_MLDSA_KEY`. Never put a seed in a file that is in git or in a log.
 
@@ -152,15 +155,16 @@ Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` m
 
 ### Relayer environment
 
-| Variable               | Required | Value                                                                                                                  |
-| ---------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `RELAYER_KEY`          | yes      | The secp256k1 private key of the account that pays the gas, as `0x` and 64 hex digits                                  |
-| `RELAYER_FEED_URLS`    | yes      | The base URLs (`http` or `https`) of 2 **Verifier nodes**, split by a comma. The relayer reads `/pending` on each      |
-| `RELAYER_POOL_ADDRESS` | yes      | The address of the **Pool** contract                                                                                   |
-| `RELAYER_RETRY_MS`     | no       | How long the relayer waits before it connects to a feed again, in milliseconds, from 1 to 60000. The default is `1000` |
-| `RPC_URL`              | yes      | The `http` or `https` RPC URL of the chain                                                                             |
-| `PORT`                 | yes      | The TCP port of the health route. `0` takes a free port                                                                |
-| `HOST`                 | no       | The address that the server listens on. The default is `127.0.0.1`                                                     |
+| Variable                | Required   | Value                                                                                                                                              |
+| ----------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RELAYER_KEY`           | yes        | The secp256k1 private key of the account that pays the gas, as `0x` and 64 hex digits                                                              |
+| `RELAYER_FEED_URLS`     | yes        | The base URLs (`http` or `https`) of 2 **Verifier nodes**, split by a comma. The relayer reads `/pending` on each                                  |
+| `RELAYER_POOL_ADDRESS`  | yes        | The address of the **Pool** contract                                                                                                               |
+| `RELAYER_RETRY_MS`      | no         | How long the relayer waits before it connects to a feed again, in milliseconds, from 1 to 60000. The default is `1000`                             |
+| `RPC_URL`               | yes        | The `http` or `https` RPC URL of the chain                                                                                                         |
+| `PORT`                  | yes        | The TCP port of the health route. `0` takes a free port                                                                                            |
+| `RELAYER_KEY_LOCK_FILE` | image only | The lock file of the relayer key. The container image locks it before it starts the relayer. See [Relayer in a container](#relayer-in-a-container) |
+| `HOST`                  | no         | The address that the server listens on. The default is `127.0.0.1`                                                                                 |
 
 For X Layer testnet, use `TESTNET_RELAYER_KEY` as `RELAYER_KEY`. Fund its account with OKB for gas. Never put the key in a file that is in git or in a log.
 
@@ -171,6 +175,8 @@ flock /path/to/relayer-key.lock <command that starts the relayer>
 ```
 
 `flock` waits until the lock is free. Use `flock -n` to stop at once when another process holds the lock.
+
+The container image does this for you (see [Container image](#container-image)).
 
 ### Relayer start
 
@@ -227,6 +233,81 @@ The formats and error codes are in [`docs/interfaces.md`](../../docs/interfaces.
 ### Screener start
 
 `startScreener(env)` reads the config, checks its key against the **Pool**, loads the sanctions list, starts the HTTP server and then the rounds. It returns a `Result` with the port, the `screener` and a `close` function, or the error that stopped the start. Each sent or failed batch is one line on the standard output, with the decision, the shield IDs and the transaction hash. The **Screener** never writes its keys or the RPC URL. An error about the sanctions list names only the origin and the path of its URL, so a token in the query or the user info of `SCREENER_SANCTIONS_URL` stays out of the log.
+
+## Container image
+
+One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linux/amd64` and `linux/arm64` from [`Dockerfile`](Dockerfile). The `ROLE` environment variable picks the service. All config and keys come from environment variables, and the image holds no key.
+
+| Tag            | Image                                          |
+| -------------- | ---------------------------------------------- |
+| `main`         | The last commit on `main`                      |
+| `<commit SHA>` | One commit on `main`, by its full 40-digit SHA |
+| `1.2.3`, `1.2` | A release, from the git tag `v1.2.3`           |
+
+| `ROLE`     | Service                                  | Environment                                 |
+| ---------- | ---------------------------------------- | ------------------------------------------- |
+| `indexer`  | The **Indexer**                          | [Indexer environment](#environment-1)       |
+| `relayer`  | The **Relayer**, under a lock on its key | [Relayer environment](#relayer-environment) |
+| `verifier` | A **Verifier node**                      | [Verifier node environment](#environment)   |
+
+An unknown or missing `ROLE` stops the container with exit code 1 and a message that lists the roles. A bad value in the config of the service does the same, and the message names the variable but never shows its value. The first line on the standard output is `<role>: listening on port <port>`. On `SIGTERM` or `SIGINT` the service closes its server and writes `<role>: stopped`.
+
+The image sets `HOST=0.0.0.0` and `PORT=8080`, and it runs as the user `node` (uid 1000). Its health check calls `GET /health` on `PORT`.
+
+```sh
+docker run --rm -p 127.0.0.1:8081:8080 -v verifier-1-data:/data \
+  -e ROLE=verifier --env-file env/verifier.env --env-file env/verifier-1.env \
+  ghcr.io/ghostbags/network:main
+curl http://127.0.0.1:8081/health
+```
+
+### Verifier node in a container
+
+Keep the nonce file (`VERIFIER_NONCE_FILE`, for example `/data/nonce.json`) on a volume that lasts as long as the node, so a new container does not reset it. The image has the folder `/data`, which the user `node` can write.
+
+### Relayer in a container
+
+For `ROLE=relayer`, the image takes an exclusive `flock` on `RELAYER_KEY_LOCK_FILE` before it starts the relayer, and the relayer process holds the lock until it stops. The relayer does not start without `RELAYER_KEY_LOCK_FILE`. If another process holds the lock, the container writes one line and waits until the lock is free. Put the lock file on a folder that you mount from the host (for example `/locks`), and use the same file for every other process that sends with the key, in containers and on the host. So a second relayer with the same key waits as a standby, and it starts when the first one stops.
+
+### Client IP
+
+`CLIENT_IP_HEADER` tells a **Verifier node** where to read the client IP for its per-IP rate limit (`clientIp` in `src/shared/client-ip.ts`). Without `CLIENT_IP_HEADER`, the client IP is the socket address. Behind a CDN or a proxy, set `CLIENT_IP_HEADER` to the header that it adds, for example `CF-Connecting-IP`. The node takes the last address in the header, because the nearest proxy adds its address at the end of a list such as `X-Forwarded-For`. If a request does not have the header, the node uses the socket address. Set the header only when every request comes through the proxy, because a client can send any header. The node never writes a client IP to its logs or its output.
+
+### Pending feed through a proxy
+
+The **Pending feed** sends the comment `: keep-alive` every 15 seconds when no result arrives, so a proxy does not close the idle connection. Turn off response buffering for `GET /pending` in the proxy.
+
+### Compose example
+
+[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer** and an **Indexer** on one host. Each service reads its env files from [`env/`](env):
+
+```sh
+cd packages/network
+for file in env/*.env.example; do cp "$file" "${file%.example}"; done
+mkdir -p locks
+docker compose -f docker-compose.example.yml up -d
+```
+
+Then fill in the keys in `env/*.env`. git ignores these files. Never put a key in a file that is in git or in a log.
+
+- `env/verifier.env`: the values that are the same on the 3 nodes. For X Layer testnet, make `VERIFIER_COMMITTEE_PUBLIC_KEYS` from the committee config with `jq -r '[.nodes[].publicKey] | join(",")' contracts/config/committee/1952.json`.
+- `env/verifier-1.env` to `env/verifier-3.env`: the node ID and the ML-DSA-65 seed of each node.
+- `env/relayer.env` and `env/indexer.env`: the **Relayer** and the **Indexer**. The examples have the testnet addresses from `contracts/deployments/1952/`.
+
+The services publish their ports on `127.0.0.1` only (`8081` to `8085`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT` and `INDEXER_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` for the folder of the relayer key lock (the default is `./locks`). The folder must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
+
+### Build and test the image
+
+```sh
+docker build -f packages/network/Dockerfile -t network:local .
+packages/network/scripts/smoke-image.sh network:local
+```
+
+Run the build from the root of the repository. The smoke test starts a **Verifier node** with public test seeds, checks its health route, waits for a keep-alive comment on the **Pending feed**, checks that the log does not hold the seed, and stops the node. It also checks that an unknown `ROLE` fails. Give a platform (for example `linux/arm64`) and a host port as the 2nd and 3rd arguments. CI runs it for both platforms, and then pushes the image for each commit on `main` and each release tag.
+
+### Add a role
+
+Add one line to `ROLES` in `src/roles.ts`, in name order: the role name and a function `(env) => Promise<Result<RunningService, E>>` that starts the service. Then add its env file to `env/`, a service to `docker-compose.example.yml`, and a row to the role table above.
 
 ## Local chain tests
 

@@ -37,6 +37,7 @@ vp run -r test
 vp run -r build
 vp run @ghostbags/sdk#test:package   # pack the SDK and import the tarball in Node.js and a browser bundle
 ANVIL_PORT=8545 vp run --no-cache @ghostbags/network#test:chain   # network tests on a local anvil chain (needs Foundry)
+docker build -f packages/network/Dockerfile -t network:local .      # the network image (see packages/network/README.md)
 
 cd contracts
 forge soldeer install
