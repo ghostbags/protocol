@@ -2,6 +2,7 @@ import type { ResultKind, SignedResultFields } from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
 import type { Address, Hex } from "viem";
 import type { NodeSignature } from "./signer.ts";
+import type { TransactCheckError } from "./transact.ts";
 
 export type Json =
   | string
@@ -19,6 +20,7 @@ export type ResultRequest = {
 export class ResultBuildError extends TaggedError("ResultBuildError")<{
   kind: ResultKind;
   message: string;
+  check?: Readonly<TransactCheckError>;
   cause?: unknown;
 }> {}
 

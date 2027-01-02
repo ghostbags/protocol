@@ -5,8 +5,8 @@ export type RateLimitSettings = {
 };
 
 export type RateDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly retryAfterMs: number };
+  | { readonly status: "allowed" }
+  | { readonly status: "limited"; readonly retryAfterMs: number };
 
 export type RateLimiter = {
   readonly take: (key: string) => RateDecision;
@@ -23,14 +23,14 @@ export const createRateLimiter = (settings: RateLimitSettings): RateLimiter => {
       counts = new Map();
     }
     return (counts.get(key) ?? 0) >= settings.limit
-      ? { allowed: false, retryAfterMs: windowStart + settings.windowMs - now }
-      : { allowed: true };
+      ? { status: "limited", retryAfterMs: windowStart + settings.windowMs - now }
+      : { status: "allowed" };
   };
   return {
     check,
     take: (key) => {
       const decision = check(key);
-      if (decision.allowed) {
+      if (decision.status === "allowed") {
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
       return decision;

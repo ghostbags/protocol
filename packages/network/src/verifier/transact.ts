@@ -435,7 +435,8 @@ export const buildTransact =
       return transactFields(deps, checked);
     }).then((result) =>
       result.mapError(
-        (cause) => new ResultBuildError({ kind: "transact", message: cause.message, cause }),
+        (check) =>
+          new ResultBuildError({ kind: "transact", message: check.message, check, cause: check }),
       ),
     );
 

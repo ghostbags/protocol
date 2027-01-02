@@ -1,11 +1,11 @@
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Hex } from "viem";
 import { concatHex, isHex, keccak256, stringToHex } from "viem";
 import type { ClientIpSource, ClientRequest } from "../shared/client-ip.ts";
 import { clientIp } from "../shared/client-ip.ts";
+import { limitBody } from "../shared/http.ts";
 import { encodePendingResult } from "../shared/pending-result.ts";
 import type { WirePendingResult } from "../shared/pending-result.ts";
 import type { RateLimiter } from "../shared/rate-limit.ts";
@@ -14,11 +14,15 @@ import { committeeKey } from "./config.ts";
 import type { SubmitError, SubmitResult } from "./leader.ts";
 import type { ProofStatus, ProofStatuses, Refusal } from "./proof-status.ts";
 import { signMessage, verifyNodeSignature } from "./signer.ts";
-import type { TransactCheckError, TransactDeps, VerifyRequest } from "./transact.ts";
+import type {
+  TransactCheckError,
+  TransactDeps,
+  VerifyRequest,
+  VerifyRequestFormatError,
+} from "./transact.ts";
 import {
   cheapChecks,
   decodeVerifyRequest,
-  isTransactCheckError,
   proofHashOf,
   transactRequest,
   verifyRequestInput,
@@ -103,9 +107,7 @@ export const submitRefusal = (error: Readonly<SubmitError>): Refusal =>
         "The Leader waits for an earlier result to land. Try again later.",
       ),
     ResultBuildError: (e) =>
-      isTransactCheckError(e.cause)
-        ? checkRefusal(e.cause)
-        : refusal(422, "CannotBuild", e.message),
+      e.check === undefined ? refusal(422, "CannotBuild", e.message) : checkRefusal(e.check),
     DigestFieldError: (e) => refusal(500, "Internal", e.message),
     NotEnoughSignaturesError: (e) => refusal(503, "NotEnoughSignatures", e.message),
     NonceAlreadySignedError: () => refusal(503, "Unavailable", UNAVAILABLE),
@@ -173,17 +175,19 @@ const hasForwardHeader = (req: Headers): boolean =>
   req.header(FORWARDED_BY_HEADER) !== undefined ||
   req.header(FORWARD_SIGNATURE_HEADER) !== undefined;
 
-const BAD_FORWARD = refusal(
-  403,
-  "BadForwardSignature",
-  "The forward headers are not a valid signature of another node of the Committee.",
-);
+export class BadForwardSignatureError extends TaggedError("BadForwardSignatureError")<{
+  message: string;
+}> {}
+
+export class BadJsonError extends TaggedError("BadJsonError")<{
+  message: string;
+}> {}
 
 const checkForward = (
   deps: VerifyRouteDeps,
   forward: Forward | undefined,
   proofHash: Hex,
-): Result<void, Refusal> =>
+): Result<void, BadForwardSignatureError> =>
   forward !== undefined &&
   forward.nodeId !== deps.nodeId &&
   verifyNodeSignature(
@@ -192,7 +196,12 @@ const checkForward = (
     forward.signature,
   )
     ? Result.ok()
-    : Result.err(BAD_FORWARD);
+    : Result.err(
+        new BadForwardSignatureError({
+          message:
+            "The forward headers are not a valid signature of another node of the Committee.",
+        }),
+      );
 
 const leaderUrl = (deps: VerifyRouteDeps, path: string): string =>
   `${(deps.nodeUrls[deps.leaderId - 1] ?? "").replace(/\/+$/, "")}${path}`;
@@ -299,7 +308,7 @@ const NOT_LEADER_FORWARD = refused(
   refusal(409, "NotLeader", "This node is not the Leader, so it does not take forwarded proofs."),
 );
 
-const BAD_JSON = refused(refusal(400, "BadRequest", "The body is not valid JSON."));
+const BAD_JSON = new BadJsonError({ message: "The body is not valid JSON." });
 
 const rateLimited = (retryAfterMs: number): Reply =>
   refused(
@@ -310,7 +319,37 @@ const rateLimited = (retryAfterMs: number): Reply =>
     ),
   );
 
-type ReadBody = () => Promise<Result<unknown, Reply>>;
+type ReadBody = () => Promise<Result<unknown, BadJsonError>>;
+
+type IntakeError = BadJsonError | VerifyRequestFormatError | BadForwardSignatureError;
+
+type Intake = {
+  readonly request: VerifyRequest;
+  readonly proofHash: Hex;
+};
+
+const intakeRefusal = (error: Readonly<IntakeError>): Refusal =>
+  error.match({
+    BadJsonError: (e) => refusal(400, "BadRequest", e.message),
+    VerifyRequestFormatError: (e) => checkRefusal(e),
+    BadForwardSignatureError: (e) => refusal(403, "BadForwardSignature", e.message),
+  });
+
+const readIntake = (
+  deps: VerifyRouteDeps,
+  c: ClientRequest,
+  forwarded: boolean,
+  readBody: ReadBody,
+): Promise<Result<Intake, IntakeError>> =>
+  Result.gen(async function* () {
+    const body = yield* Result.await(readBody());
+    const request = yield* decodeVerifyRequest(body);
+    const proofHash = proofHashOf(request);
+    if (forwarded) {
+      yield* checkForward(deps, readForward(c.req), proofHash);
+    }
+    return Result.ok({ request, proofHash });
+  });
 
 const handleVerify = async (
   deps: VerifyRouteDeps,
@@ -320,42 +359,27 @@ const handleVerify = async (
   const forwarded = hasForwardHeader(c.req);
   const client = clientIp(deps.clientIp, c) ?? "unknown";
   const decision = forwarded ? deps.limiter.check(client) : deps.limiter.take(client);
-  if (!decision.allowed) {
+  if (decision.status === "limited") {
     return rateLimited(decision.retryAfterMs);
   }
   const transact = deps.transact;
   if (transact === undefined) {
     return NOT_CONFIGURED;
   }
-  const countForward = (): void => {
+  const intake = await readIntake(deps, c, forwarded, readBody);
+  if (intake.isErr()) {
     if (forwarded) {
       deps.limiter.take(client);
     }
-  };
-  const body = await readBody();
-  if (body.isErr()) {
-    countForward();
-    return body.error;
+    return refused(intakeRefusal(intake.error));
   }
-  const request = decodeVerifyRequest(body.value);
-  if (request.isErr()) {
-    countForward();
-    return refused(checkRefusal(request.error));
-  }
-  const proofHash = proofHashOf(request.value);
-  if (forwarded) {
-    const authentic = checkForward(deps, readForward(c.req), proofHash);
-    if (authentic.isErr()) {
-      countForward();
-      return refused(authentic.error);
-    }
-    if (deps.nodeId !== deps.leaderId) {
-      return NOT_LEADER_FORWARD;
-    }
+  const { request, proofHash } = intake.value;
+  if (forwarded && deps.nodeId !== deps.leaderId) {
+    return NOT_LEADER_FORWARD;
   }
   return deps.nodeId === deps.leaderId
-    ? leaderVerify(deps, transact, request.value, proofHash)
-    : cosignerVerify(deps, transact, request.value, proofHash);
+    ? leaderVerify(deps, transact, request, proofHash)
+    : cosignerVerify(deps, transact, request, proofHash);
 };
 
 const PROOF_HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -378,22 +402,17 @@ const handleStatus = async (deps: VerifyRouteDeps, value: string): Promise<Reply
 
 export const maxVerifyBodyBytes = (maxProofBytes: number): number => 2 * maxProofBytes + 64 * 1024;
 
+export const maxInternalBodyBytes = (maxProofBytes: number): number =>
+  2 * maxVerifyBodyBytes(maxProofBytes);
+
 export const verifyRoutes = (deps: VerifyRouteDeps, maxBodyBytes: number) =>
   new Hono()
-    .post(
-      VERIFY_PATH,
-      bodyLimit({
-        maxSize: maxBodyBytes,
-        onError: (c) =>
-          c.json({ error: "TooLarge", message: "The body is larger than a node takes." }, 413),
-      }),
-      async (c) => {
-        const reply = await handleVerify(deps, c, () =>
-          Result.tryPromise({ try: () => c.req.json(), catch: () => BAD_JSON }),
-        );
-        return c.json(reply.body, reply.status);
-      },
-    )
+    .post(VERIFY_PATH, limitBody(maxBodyBytes), async (c) => {
+      const reply = await handleVerify(deps, c, () =>
+        Result.tryPromise({ try: () => c.req.json(), catch: () => BAD_JSON }),
+      );
+      return c.json(reply.body, reply.status);
+    })
     .get(`${STATUS_PATH}/:proofHash`, async (c) => {
       const reply = await handleStatus(deps, c.req.param("proofHash"));
       return c.json(reply.body, reply.status);
