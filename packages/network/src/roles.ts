@@ -1,17 +1,22 @@
 import { Result, TaggedError } from "better-result";
 import type { Env } from "./shared/env.ts";
 import type { RunningService } from "./shared/http.ts";
+import type { IndexerStartError } from "./indexer/start.ts";
 import { startIndexer } from "./indexer/start.ts";
+import type { RelayerStartError } from "./relayer/start.ts";
 import { startRelayer } from "./relayer/start.ts";
+import type { ScreenerStartError } from "./screener/start.ts";
 import { startScreener } from "./screener/start.ts";
+import type { VerifierStartError } from "./verifier/start.ts";
 import { startVerifier } from "./verifier/start.ts";
 
-export type ServiceStartFailure = {
-  readonly _tag: string;
-  readonly message: string;
-};
+export type ServiceStartError =
+  | IndexerStartError
+  | RelayerStartError
+  | ScreenerStartError
+  | VerifierStartError;
 
-export type RoleStart = (env: Env) => Promise<Result<RunningService, ServiceStartFailure>>;
+export type RoleStart = (env: Env) => Promise<Result<RunningService, ServiceStartError>>;
 
 export type RoleRegistry = Readonly<Record<string, RoleStart>>;
 
@@ -42,7 +47,7 @@ export class UnknownRoleError extends TaggedError("UnknownRoleError")<{
 
 export class RoleStartError extends TaggedError("RoleStartError")<{
   role: string;
-  cause: ServiceStartFailure;
+  cause: ServiceStartError;
   message: string;
 }> {}
 

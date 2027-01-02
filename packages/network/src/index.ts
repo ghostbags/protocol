@@ -350,7 +350,7 @@ export {
   type RoleStart,
   RoleStartError,
   type RunningRole,
-  type ServiceStartFailure,
+  type ServiceStartError,
   startRole,
   type StartRoleError,
   UnknownRoleError,
