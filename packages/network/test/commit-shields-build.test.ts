@@ -231,6 +231,11 @@ const servicesWith = (nonces: ReadonlyArray<bigint>, landTimeoutMs: number) => {
 };
 
 describe("poolResultServices", () => {
+  it("names the chain and the Pool that the node serves", () => {
+    const { services } = servicesWith([1n], 100);
+    expect(services.pool).toStrictEqual({ chainId: 31_337n, address: POOL });
+  });
+
   it("lands a result when the pool nonce passes the nonce of the result", async () => {
     const { services, reads } = servicesWith([4n, 4n, 5n], 1000);
 

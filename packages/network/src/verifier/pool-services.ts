@@ -61,4 +61,5 @@ const waitForNonce =
 export const poolResultServices = (deps: PoolServicesDeps): ResultServices => ({
   build: buildPoolResult(deps),
   land: waitForNonce(deps),
+  pool: { chainId: deps.chainId, address: deps.pool },
 });
