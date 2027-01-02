@@ -75,7 +75,7 @@ const restored = openBag(mnemonicToBagSeed(words));
 - `loadCrypto()` loads the `@orbinum/crypto` WASM module one time. Call it before `openBag`. In a browser, the bundler serves the `.wasm` file. In Node.js, pass the bytes: `loadCrypto({ wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")) })`.
 - `createBagSeed()` takes 32 bytes from `crypto.getRandomValues`. Pass `randomBytes` to use another secure source.
 - `bagSeedToMnemonic(seed)` gives the 24 BIP-39 English words. `mnemonicToBagSeed(words)` gives the seed back. It accepts capital letters and extra spaces, and it throws an `InvalidMnemonicError` with `reason` (`word-count`, `unknown-word` or `checksum`) and `position` for an unknown word.
-- `openBag(seed)` is pure. It returns the **Bag** as frozen, readonly data with no methods: `account` (0), `owner`, `keyBundle`, `seed`, `spendingKey` and `selfChannel`. The last 3 are secrets, so they are not enumerable: `console.log(bag)` and `JSON.stringify(bag)` do not show them, and a spread (`{ ...bag }`) does not copy them. Pass the **Bag** itself to the SDK.
+- `openBag(seed)` is pure. It returns the **Bag** as frozen, readonly data with no methods: `account` (0), `owner`, `keyBundle`, `ghostAddress` (the `gb1…` **Ghost address** that other people pay), `seed`, `spendingKey` and `selfChannel`. The last 3 are secrets, so they are not enumerable: `console.log(bag)` and `JSON.stringify(bag)` do not show them, and a spread (`{ ...bag }`) does not copy them. Pass the **Bag** itself to the SDK.
 - `saveBagSeed` and `loadBagSeed` keep the seed encrypted with the user's password: Argon2id (64 MiB, 3 passes, 4 lanes) and XChaCha20-Poly1305. Each call takes about 0.8 seconds in Node.js on a server CPU, and can take longer on a phone. The SDK does no I/O itself. `storage` is any object with `getItem(key)` and `setItem(key, value)`, sync or async, for example `window.localStorage` or a file in Node.js. The default key is `ghostbags.bag-seed`. Pass `key` to keep more than one seed.
 - `saveBagSeed` does not replace a stored seed: it throws a `BagSeedExistsError`. Pass `overwrite: true` only when the user has the 24-word backup of the old seed.
 - `loadBagSeed` throws a `WrongPasswordError` for a wrong password or a changed record, `BagSeedNotFoundError` when no seed is stored, and `InvalidEncryptedBagSeedError` when the stored text is not a seed record.
@@ -159,7 +159,7 @@ try {
 
 ## Dependencies
 
-The package depends on [`viem`](https://viem.sh/), [`better-result`](https://github.com/dmmulroy/better-result), [`@orbinum/crypto`](https://github.com/orbinum/crypto), [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers), [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) and [`@scure/bip39`](https://github.com/paulmillr/scure-bip39), each at an exact version.
+The package depends on [`viem`](https://viem.sh/), [`better-result`](https://github.com/dmmulroy/better-result), [`@orbinum/crypto`](https://github.com/orbinum/crypto), [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers), [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) [`@scure/bip39`](https://github.com/paulmillr/scure-bip39) and [`@scure/base`](https://github.com/paulmillr/scure-base), each at an exact version.
 
 ## Source
 
