@@ -14,3 +14,4 @@ contracts/dependencies/
 *.key
 .vitest/
 contracts/deployments/31337/
+.package-test/
