@@ -8,6 +8,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Hex } from "viem";
 import { bytesToHex } from "viem";
 import type { ErrorBody } from "../shared/http.ts";
+import { limitBody } from "../shared/http.ts";
 import { oneAtATime } from "../shared/one-at-a-time.ts";
 import type { PendingResult, PendingSignature } from "../shared/pending-result.ts";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../shared/pending-result.ts";
 import type { Committee, NodeId, NodeUrls } from "./config.ts";
 import { committeeKey, SIGNATURE_THRESHOLD } from "./config.ts";
+import type { PoolIdentity } from "./result.ts";
 import { verifyNodeSignature } from "./signer.ts";
 
 export const PENDING_PATH = "/pending";
@@ -86,8 +88,16 @@ export class StalePendingResultError extends TaggedError("StalePendingResultErro
   message: string;
 }> {}
 
+export class OtherPoolResultError extends TaggedError("OtherPoolResultError")<{
+  nonce: bigint;
+  chainId: bigint;
+  pool: Hex;
+  message: string;
+}> {}
+
 export type AcceptPendingError =
   | PendingResultFormatError
+  | OtherPoolResultError
   | DigestFieldError
   | PendingDigestMismatchError
   | PendingSignaturesError
@@ -96,8 +106,28 @@ export type AcceptPendingError =
 export type PendingDeps = {
   readonly committee: Committee;
   readonly feed: PendingFeed;
-  readonly keepAliveMs?: number;
+  readonly pool?: PoolIdentity | undefined;
+  readonly keepAliveMs?: number | undefined;
 };
+
+const isOwnPool = (pool: PoolIdentity, result: PendingResult): boolean =>
+  result.fields.chainId === pool.chainId &&
+  result.fields.pool.toLowerCase() === pool.address.toLowerCase();
+
+const checkPool = (
+  pool: PoolIdentity | undefined,
+  result: PendingResult,
+): Result<PendingResult, OtherPoolResultError> =>
+  pool === undefined || isOwnPool(pool, result)
+    ? Result.ok(result)
+    : Result.err(
+        new OtherPoolResultError({
+          nonce: result.fields.nonce,
+          chainId: result.fields.chainId,
+          pool: result.fields.pool,
+          message: `This node serves the Pool ${pool.address} on chain ${pool.chainId}, not the Pool ${result.fields.pool} on chain ${result.fields.chainId}.`,
+        }),
+      );
 
 const checkDigest = (
   result: PendingResult,
@@ -156,6 +186,7 @@ export const acceptPending =
   (body: Result<unknown, PendingResultFormatError>): Result<PendingResult, AcceptPendingError> =>
     Result.gen(function* () {
       const result = yield* body.andThen(decodePendingResult);
+      yield* checkPool(deps.pool, result);
       const digest = yield* resultDigest(result.fields);
       yield* checkDigest(result, digest);
       yield* checkSignatures(deps.committee, result);
@@ -193,6 +224,7 @@ export const pendingResponse = (
     err: (error) =>
       error.match({
         PendingResultFormatError: (e) => failure(400, "BadRequest", e.message),
+        OtherPoolResultError: (e) => failure(422, "OtherPool", e.message),
         DigestFieldError: (e) => failure(400, "BadRequest", e.message),
         PendingDigestMismatchError: (e) => failure(422, "DigestMismatch", e.message),
         PendingSignaturesError: (e) => failure(422, "BadSignatures", e.message),
@@ -250,14 +282,14 @@ const streamPending = async (
   unsubscribe();
 };
 
-export const pendingRoutes = (deps: PendingDeps) => {
+export const pendingRoutes = (deps: PendingDeps, maxBodyBytes: number) => {
   const accept = acceptPending(deps);
   const keepAliveMs = deps.keepAliveMs ?? PENDING_KEEP_ALIVE_MS;
   return new Hono()
     .get(PENDING_PATH, (c) =>
       streamSSE(c, (stream) => streamPending(stream, deps.feed, keepAliveMs)),
     )
-    .post(PENDING_PUSH_PATH, async (c) => {
+    .post(PENDING_PUSH_PATH, limitBody(maxBodyBytes), async (c) => {
       const body = await Result.tryPromise({ try: () => c.req.json(), catch: () => BAD_JSON });
       const response = pendingResponse(accept(body));
       return c.json(response.body, response.status);

@@ -43,6 +43,7 @@ export {
   buildNoResults,
   type CommitteeResult,
   type Json,
+  type PoolIdentity,
   ResultBuildError,
   type ResultRequest,
 } from "./verifier/result.ts";
@@ -145,6 +146,7 @@ export {
   type AcceptPendingError,
   createPendingFeed,
   KEEP_ALIVE_COMMENT,
+  OtherPoolResultError,
   PENDING_KEEP_ALIVE_MS,
   PENDING_PATH,
   PENDING_PUSH_PATH,

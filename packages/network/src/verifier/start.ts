@@ -76,6 +76,7 @@ export const startVerifier = (
       committee: config.committee,
       signer,
       build: services.build,
+      pool: services.pool,
     });
     const unlanded = fileUnlandedStore(unlandedFileFor(config.nonceFile));
     const lastUnlanded = yield* Result.await(unlanded.load());

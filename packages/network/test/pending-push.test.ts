@@ -14,11 +14,12 @@ import {
   PENDING_PUSH_PATH,
   serveApp,
 } from "../src/index.ts";
+import type { SignedResultFields } from "@ghostbags/crypto";
 import type { PendingResult, PendingSignature } from "../src/index.ts";
 import type { TestNode } from "./committee-keys.ts";
 import { TEST_NODES } from "./committee-keys.ts";
 import { closeFeeds, subscribe } from "./feed-reader.ts";
-import { resultFields } from "./result-fields.ts";
+import { resultFields, TEST_POOL } from "./result-fields.ts";
 
 const running: Array<{ readonly close: () => Promise<void> }> = [];
 
@@ -35,7 +36,7 @@ const COMMITTEE = [
 
 const signedBy = async (
   node: TestNode,
-  nonce: bigint,
+  fields: SignedResultFields,
 ): Promise<PendingSignature & { digest: Hex }> => {
   const signer = await openResultSigner({
     nodeId: node.nodeId,
@@ -45,7 +46,7 @@ const signedBy = async (
   if (signer.isErr()) {
     return expect.fail(signer.error.message);
   }
-  const signed = await signer.value.sign(resultFields(nonce));
+  const signed = await signer.value.sign(fields);
   return signed.isOk()
     ? {
         nodeId: node.nodeId,
@@ -59,10 +60,12 @@ const signedBy = async (
 const pendingResult = async (
   nonce: bigint,
   nodes: ReadonlyArray<TestNode>,
+  overrides: Partial<SignedResultFields> = {},
 ): Promise<PendingResult> => {
-  const signatures = await Promise.all(nodes.map((node) => signedBy(node, nonce)));
+  const fields = resultFields(nonce, overrides);
+  const signatures = await Promise.all(nodes.map((node) => signedBy(node, fields)));
   return {
-    fields: resultFields(nonce),
+    fields,
     digest: signatures[0]?.digest ?? expect.fail("No node signed."),
     signatures: signatures.map(({ nodeId, publicKey, signature }) => ({
       nodeId,
@@ -72,7 +75,14 @@ const pendingResult = async (
   };
 };
 
-const peerApp = async (keepAliveMs?: number) => {
+type PeerOptions = {
+  readonly keepAliveMs?: number;
+  readonly internalBodyBytes?: number;
+};
+
+const OWN_POOL = { chainId: 1952n, address: TEST_POOL } as const;
+
+const peerApp = async (options: PeerOptions = {}) => {
   const [, node] = TEST_NODES;
   const signer = await openResultSigner({
     nodeId: node.nodeId,
@@ -89,7 +99,9 @@ const peerApp = async (keepAliveMs?: number) => {
     committee: COMMITTEE,
     signer: signer.value,
     build: buildNoResults,
-    ...(keepAliveMs === undefined ? null : { keepAliveMs }),
+    pool: OWN_POOL,
+    keepAliveMs: options.keepAliveMs,
+    internalBodyBytes: options.internalBodyBytes,
   });
 };
 
@@ -108,6 +120,34 @@ const FORGED: Hex = `0x${"ab".repeat(3309)}`;
 const OTHER_DATA: Hex = "0x0103";
 
 describe("POST /internal/pending", () => {
+  it("refuses a result for another Pool, so a result for its own Pool still gets on the feed", async () => {
+    const app = await peerApp();
+    const other = await pendingResult(100n, [node1, node3], {
+      pool: "0x00000000000000000000000000000000000000bb",
+    });
+    const foreign = await push(app, encodePendingResult(other));
+    expect(foreign.status).toBe(422);
+    expect(await foreign.json()).toMatchObject({ error: "OtherPool" });
+    const own = await pendingResult(4n, [node1, node3]);
+    const response = await push(app, encodePendingResult(own));
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a result for another chain", async () => {
+    const app = await peerApp();
+    const other = await pendingResult(4n, [node1, node3], { chainId: 196n });
+    const response = await push(app, encodePendingResult(other));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ error: "OtherPool" });
+  });
+
+  it("refuses a body larger than the limit before it reads it", async () => {
+    const app = await peerApp({ internalBodyBytes: 1024 });
+    const response = await push(app, { padding: "a".repeat(2048) });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: "TooLarge" });
+  });
+
   it("accepts a result with 2 valid committee signatures", async () => {
     const app = await peerApp();
     const result = await pendingResult(4n, [node1, node3]);
@@ -167,7 +207,10 @@ describe("POST /internal/pending", () => {
 
 describe("GET /pending keep-alive", () => {
   it("sends a comment while no result waits", async () => {
-    const started = await serveApp(await peerApp(20), { hostname: "127.0.0.1", port: 0 });
+    const started = await serveApp(await peerApp({ keepAliveMs: 20 }), {
+      hostname: "127.0.0.1",
+      port: 0,
+    });
     if (started.isErr()) {
       return expect.fail(started.error.message);
     }

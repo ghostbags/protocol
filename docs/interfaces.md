@@ -397,9 +397,9 @@ A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest
 | 403    | `NotLeader`          | `leader.nodeId` is not the **Leader** in the config of this node |
 | 403    | `BadLeaderSignature` | `leader.signature` is not valid for the key of the **Leader**    |
 | 409    | `NotCosigner`        | This node is the **Leader**, so it does not co-sign              |
-| 413    | `TooLarge`           | The body is larger than the internal body limit                  |
 | 409    | `NonceAlreadySigned` | This node signed a different result for this nonce               |
 | 409    | `StaleNonce`         | This node signed a higher nonce                                  |
+| 413    | `TooLarge`           | The body is larger than the internal body limit                  |
 | 422    | `CannotRecompute`    | This node cannot build a result from `request`                   |
 | 422    | `ResultMismatch`     | The result that this node builds is different from `fields`      |
 | 503    | `Unavailable`        | This node cannot store its signed nonce, so it does not sign     |
@@ -428,7 +428,7 @@ The **Leader** puts each result on its own feed and sends it to the other 2 node
 
 ### Pending push route (node to node)
 
-The **Leader** sends `POST /internal/pending` to each of the other 2 nodes, with the same JSON as the `data` of a feed event. The route needs no other authentication, because the committee signatures prove the result. A node checks, in this order: the body has this form, the digest of `fields` can be computed and is `digest`, there are at least 2 signatures in ascending node order, each `publicKey` is the committee key of its node, and each signature is valid. Then it puts the result on its feed.
+The **Leader** sends `POST /internal/pending` to each of the other 2 nodes, with the same JSON as the `data` of a feed event. The route needs no other authentication, because the committee signatures prove the result. A node checks, in this order: the body is not larger than the internal body limit, the body has this form, `fields.chainId` and `fields.pool` are the chain and the Pool of this node, the digest of `fields` can be computed and is `digest`, there are at least 2 signatures in ascending node order, each `publicKey` is the committee key of its node, and each signature is valid. Then it puts the result on its feed.
 
 A result on the feed gives status 200 and `{ "nonce": "7", "digest": "0x…" }`. A refusal has an error body:
 
@@ -436,6 +436,8 @@ A result on the feed gives status 200 and `{ "nonce": "7", "digest": "0x…" }`.
 | ------ | ---------------- | ------------------------------------------------------------------------------- |
 | 400    | `BadRequest`     | The body does not have the form above, or a field is not valid                  |
 | 409    | `StaleResult`    | The node has a result with a higher nonce, or a different result for this nonce |
+| 413    | `TooLarge`       | The body is larger than the internal body limit                                 |
+| 422    | `OtherPool`      | `fields.chainId` or `fields.pool` is not the chain or the Pool of this node     |
 | 422    | `DigestMismatch` | `digest` is not the signed result digest of `fields`                            |
 | 422    | `BadSignatures`  | Fewer than 2 signatures, not in ascending order, a wrong key or a bad signature |
 
