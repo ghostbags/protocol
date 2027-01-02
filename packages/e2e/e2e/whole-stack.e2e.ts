@@ -402,13 +402,11 @@ describe("the whole stack through the public SDK", () => {
 
     const { receipt } = await shieldOnly(current, lena, 200_000n);
     await waitForStatus(current, lena, receipt.shieldId, "rejected");
-    const refund = await refundShield(
-      current.rpcUrl,
-      listed.key,
-      current.chain.contracts["ghostPool"]?.address ?? expect.fail("no pool"),
+    const refunded = await refundWhen(
+      listed,
       receipt.shieldId,
+      ({ status }) => status === "refunded",
     );
-    const refunded = refund.isOk() ? refund.value : expect.fail(refund.error);
     if (refunded.status === "refunded") {
       current.record("Lena: refund after a Reject", refunded.transactionHash);
     }
