@@ -1,4 +1,13 @@
 export {
+  APP_KEY_HKDF_SALT,
+  type AppKey,
+  appKeyLabel,
+  deriveAppKey,
+  type DeriveAppKeyError,
+  InvalidAppKeyIndexError,
+  InvalidBagSeedError,
+} from "./keys/app-key.ts";
+export {
   formatVectorFile,
   type Hex,
   type VectorFile,
