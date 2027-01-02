@@ -29,6 +29,9 @@ import {
   RESULT_DIGEST_CASES,
   RESULT_DIGESTS_SUITE,
   resultDigestVectorFile,
+  TRANSFER_PROOF_CASES,
+  TRANSFER_PROOFS_SUITE,
+  transferProofVectorFile,
 } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
@@ -72,6 +75,10 @@ const files = [
   {
     name: `${RESULT_DIGESTS_SUITE}.json`,
     text: formatVectorFile(resultDigestVectorFile(RESULT_DIGEST_CASES)),
+  },
+  {
+    name: `${TRANSFER_PROOFS_SUITE}.json`,
+    text: formatVectorFile(transferProofVectorFile(TRANSFER_PROOF_CASES)),
   },
 ];
 

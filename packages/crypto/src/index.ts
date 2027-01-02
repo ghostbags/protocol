@@ -241,3 +241,11 @@ export {
   type VerifyTransferError,
   verifyTransferProof,
 } from "./proof/transfer.ts";
+export {
+  parseTransferProofVectors,
+  TRANSFER_PROOF_CASES,
+  TRANSFER_PROOFS_SUITE,
+  type TransferProofCase,
+  type TransferProofVector,
+  transferProofVectorFile,
+} from "./vectors/transfer-proofs.ts";

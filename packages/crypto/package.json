@@ -21,6 +21,7 @@
     "build": "vp pack",
     "test": "vp test run",
     "vectors": "node scripts/write-vectors.ts",
+    "sample-proofs": "node scripts/write-sample-proofs.ts",
     "committee-keys": "node scripts/write-committee-keys.ts"
   },
   "dependencies": {
