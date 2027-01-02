@@ -65,7 +65,7 @@ const readAddress = (env: Env, name: string): Result<Address, EnvError> =>
 const readBlock = (env: Env, name: string): Result<bigint, EnvError> =>
   readInteger(env, name, 0, Number.MAX_SAFE_INTEGER).map(BigInt);
 
-const readSource = (
+export const readContractSource = (
   env: Env,
   addressName: string,
   fromBlockName: string,
@@ -74,17 +74,18 @@ const readSource = (
     readBlock(env, fromBlockName).map((fromBlock) => ({ address, fromBlock })),
   );
 
-const isSet = (env: Env, name: string): boolean => readOptionalString(env, name, "") !== "";
+export const isEnvSet = (env: Env, name: string): boolean =>
+  readOptionalString(env, name, "") !== "";
 
 const readPoolSource = (env: Env): Result<ContractSource | undefined, EnvError> =>
-  isSet(env, INDEXER_ENV.poolAddress) || isSet(env, INDEXER_ENV.poolFromBlock)
-    ? readSource(env, INDEXER_ENV.poolAddress, INDEXER_ENV.poolFromBlock)
+  isEnvSet(env, INDEXER_ENV.poolAddress) || isEnvSet(env, INDEXER_ENV.poolFromBlock)
+    ? readContractSource(env, INDEXER_ENV.poolAddress, INDEXER_ENV.poolFromBlock)
     : Result.ok(undefined);
 
 export const loadIndexerConfig = (env: Env): Result<IndexerConfig, IndexerConfigError> =>
   Result.gen(function* () {
     const rpcUrl = yield* readHttpUrl(env, INDEXER_ENV.rpcUrl);
-    const directory = yield* readSource(
+    const directory = yield* readContractSource(
       env,
       INDEXER_ENV.directoryAddress,
       INDEXER_ENV.directoryFromBlock,
