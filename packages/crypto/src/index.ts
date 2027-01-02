@@ -97,6 +97,12 @@ export {
   screeningDigest,
 } from "./digest/screening.ts";
 export {
+  APP_CHANGE_TAG,
+  appChangeDigest,
+  type AppChangeFields,
+  encodeAppChange,
+} from "./digest/app-change.ts";
+export {
   APP_REGISTRATION_TAG,
   appRegistrationDigest,
   type AppRegistrationFields,
