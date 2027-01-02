@@ -6,6 +6,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Hex } from "viem";
 import { concatHex, keccak256, stringToHex } from "viem";
 import type { ErrorBody } from "../shared/http.ts";
+import { limitBody } from "../shared/http.ts";
 import type { Committee, NodeId, NodeKey } from "./config.ts";
 import { committeeKey } from "./config.ts";
 import type { BuildResult, ResultBuildError } from "./result.ts";
@@ -175,9 +176,11 @@ export const cosignResponse = (result: Result<NodeSignature, CosignError>): Cosi
 
 const BAD_JSON = new CosignRequestFormatError({ message: "The body is not valid JSON." });
 
-export const cosignRoutes = (deps: CosignDeps) => {
+export const DEFAULT_INTERNAL_BODY_BYTES = 2_097_152;
+
+export const cosignRoutes = (deps: CosignDeps, maxBodyBytes: number) => {
   const run = cosign(deps);
-  return new Hono().post(COSIGN_PATH, async (c) => {
+  return new Hono().post(COSIGN_PATH, limitBody(maxBodyBytes), async (c) => {
     const body = await Result.tryPromise({ try: () => c.req.json(), catch: () => BAD_JSON });
     const response = cosignResponse(await run(body));
     return c.json(response.body, response.status);

@@ -38,7 +38,11 @@ const signerOf = async (node: TestNode): Promise<ResultSigner> => {
 
 const cosignerApp = async (
   node: TestNode,
-  options: { readonly leaderId?: NodeId; readonly pool?: FakePool } = {},
+  options: {
+    readonly leaderId?: NodeId;
+    readonly pool?: FakePool;
+    readonly internalBodyBytes?: number;
+  } = {},
 ) => {
   const signer = await signerOf(node);
   const app = createVerifierApp({
@@ -47,6 +51,7 @@ const cosignerApp = async (
     committee,
     signer,
     build: (options.pool ?? fakePool()).build,
+    internalBodyBytes: options.internalBodyBytes,
   });
   return { app, signer };
 };
@@ -85,6 +90,14 @@ const post = (app: Readonly<Pick<CosignerApp, "request">>, body: string) =>
   });
 
 describe("POST /internal/cosign", () => {
+  it("refuses a body larger than the limit before it reads it", async () => {
+    const { app, signer } = await cosignerApp(node2, { internalBodyBytes: 1024 });
+    const response = await post(app, JSON.stringify({ padding: "a".repeat(2048) }));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: "TooLarge" });
+    expect(signer.lastNonce()).toBeUndefined();
+  });
+
   it("signs a result that the co-signer recomputes itself", async () => {
     const { app } = await cosignerApp(node2);
     const fields = fieldsFor(GENESIS, "shield-1");
