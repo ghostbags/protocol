@@ -1,15 +1,11 @@
 import { createServiceApp } from "../shared/http.ts";
-import type { NodeId } from "./config.ts";
+import type { CosignDeps } from "./cosign.ts";
+import { cosignRoutes } from "./cosign.ts";
 import { healthRoutes } from "./health.ts";
-import type { ResultSigner } from "./signer.ts";
 
-export type VerifierAppDeps = {
-  readonly nodeId: NodeId;
-  readonly signer: ResultSigner;
-};
+export type VerifierAppDeps = CosignDeps;
 
 export const createVerifierApp = (deps: VerifierAppDeps) =>
-  createServiceApp().route(
-    "/",
-    healthRoutes({ nodeId: deps.nodeId, lastNonce: deps.signer.lastNonce }),
-  );
+  createServiceApp()
+    .route("/", healthRoutes({ nodeId: deps.nodeId, lastNonce: deps.signer.lastNonce }))
+    .route("/", cosignRoutes(deps));

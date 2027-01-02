@@ -83,6 +83,11 @@ const signDigest = (key: NodeKey, digest: Hex): Hex =>
     err: (error) => panic("ML-DSA-65 signing failed with a key from keygen.", error.cause),
   });
 
+export const verifyNodeSignature = (publicKey: Uint8Array, digest: Hex, signature: Hex): boolean =>
+  Result.try(() => ml_dsa65.verify(hexToBytes(signature), hexToBytes(digest), publicKey)).unwrapOr(
+    false,
+  );
+
 const serialize = () => {
   let tail: Promise<unknown> = Promise.resolve();
   return <T>(task: () => Promise<T>): Promise<T> => {

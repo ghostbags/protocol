@@ -33,3 +33,36 @@ export { type VerifierHealth } from "./verifier/health.ts";
 export { type ErrorBody } from "./shared/http.ts";
 export { ListenError, type RunningService } from "./shared/http.ts";
 export { startVerifier, type VerifierStartError } from "./verifier/start.ts";
+export {
+  type BuildResult,
+  buildNoResults,
+  type CommitteeResult,
+  type Json,
+  ResultBuildError,
+  type ResultRequest,
+} from "./verifier/result.ts";
+export {
+  COSIGN_PATH,
+  cosign,
+  type CosignDeps,
+  type CosignError,
+  LeaderSignatureError,
+  NotCosignerError,
+  NotLeaderError,
+  ResultMismatchError,
+} from "./verifier/cosign.ts";
+export {
+  type CosignRequest,
+  CosignRequestFormatError,
+  decodeCosignRequest,
+  decodeFields,
+  decodeNodeSignature,
+  encodeCosignRequest,
+  encodeFields,
+  encodeNodeSignature,
+  type LeaderSignature,
+  type WireCosignRequest,
+  type WireFields,
+  type WireNodeSignature,
+} from "./verifier/wire.ts";
+export { verifyNodeSignature } from "./verifier/signer.ts";

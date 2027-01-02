@@ -7,6 +7,7 @@ import type { VerifierConfigError } from "./config.ts";
 import { loadVerifierConfig } from "./config.ts";
 import type { NonceStoreReadError } from "./nonce-store.ts";
 import { fileNonceStore } from "./nonce-store.ts";
+import { buildNoResults } from "./result.ts";
 import { openResultSigner } from "./signer.ts";
 
 export type VerifierStartError = VerifierConfigError | NonceStoreReadError | ListenError;
@@ -21,7 +22,13 @@ export const startVerifier = (env: Env): Promise<Result<RunningService, Verifier
         store: fileNonceStore(config.nonceFile),
       }),
     );
-    const app = createVerifierApp({ nodeId: config.nodeId, signer });
+    const app = createVerifierApp({
+      nodeId: config.nodeId,
+      leaderId: config.leaderId,
+      committee: config.committee,
+      signer,
+      build: buildNoResults,
+    });
     const service = yield* Result.await(serveApp(app, config.http));
     return Result.ok(service);
   });

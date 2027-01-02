@@ -1,6 +1,7 @@
 import { hexToBytes } from "viem";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  buildNoResults,
   createVerifierApp,
   memoryNonceStore,
   nodeKeyFromSeed,
@@ -21,7 +22,17 @@ const appWithSigner = async () => {
     return expect.fail(signer.error.message);
   }
   return {
-    app: createVerifierApp({ nodeId: node.nodeId, signer: signer.value }),
+    app: createVerifierApp({
+      nodeId: node.nodeId,
+      leaderId: 1,
+      committee: [
+        hexToBytes(TEST_NODES[0].publicKey),
+        hexToBytes(TEST_NODES[1].publicKey),
+        hexToBytes(TEST_NODES[2].publicKey),
+      ],
+      signer: signer.value,
+      build: buildNoResults,
+    }),
     signer: signer.value,
   };
 };
