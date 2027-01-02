@@ -26,10 +26,10 @@ describe("the archive config", () => {
 
     expect(config.isOk() ? config.value : expect.fail(config.error.message)).toMatchObject({
       copies: [
-        { location: { kind: "directory", directory: "/data/proofs" }, publicUrl: undefined },
+        { location: { status: "directory", directory: "/data/proofs" }, publicUrl: undefined },
         {
           location: {
-            kind: "s3",
+            status: "s3",
             url: "https://storage.example/proofs",
             region: "auto",
             accessKeyId: "access",

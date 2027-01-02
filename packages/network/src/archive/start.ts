@@ -14,7 +14,7 @@ export type ArchiveStartError = ArchiveConfigError | ListenError;
 
 const openStore = (copy: CopyConfig, s3TimeoutMs: number): ProofStore => {
   const { location } = copy;
-  switch (location.kind) {
+  switch (location.status) {
     case "directory":
       return directoryStore(location.directory);
     case "s3":

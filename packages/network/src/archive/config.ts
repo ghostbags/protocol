@@ -36,9 +36,9 @@ export const copyEnv = (copy: number) =>
   }) as const;
 
 export type CopyLocation =
-  | { readonly kind: "directory"; readonly directory: string }
+  | { readonly status: "directory"; readonly directory: string }
   | {
-      readonly kind: "s3";
+      readonly status: "s3";
       readonly url: string;
       readonly region: string;
       readonly accessKeyId: string;
@@ -79,7 +79,7 @@ const readS3 = (env: Env, copy: number): Result<CopyLocation, EnvError> =>
     const region = yield* readString(env, names.s3Region);
     const accessKeyId = yield* readString(env, names.s3AccessKeyId);
     const secretAccessKey = yield* readString(env, names.s3SecretAccessKey);
-    return Result.ok({ kind: "s3", url, region, accessKeyId, secretAccessKey } as const);
+    return Result.ok({ status: "s3", url, region, accessKeyId, secretAccessKey } as const);
   });
 
 const oneLocation = (copy: number): EnvVarInvalidError => {
@@ -98,7 +98,7 @@ const readLocation = (env: Env, copy: number): Result<CopyLocation, EnvError> =>
     return Result.err(oneLocation(copy));
   }
   return hasDir
-    ? readString(env, names.dir).map((directory) => ({ kind: "directory", directory }) as const)
+    ? readString(env, names.dir).map((directory) => ({ status: "directory", directory }) as const)
     : readS3(env, copy);
 };
 
