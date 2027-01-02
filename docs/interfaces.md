@@ -329,6 +329,8 @@ function refund(uint256 shieldId) external;
 
 `batch` is a list of shield IDs. `signature` is `abi.encode(bytes publicKey, bytes mlDsaSignature)`: the public key of the **Screener** (1952 bytes) and its signature (3309 bytes) over the 32-byte screening digest.
 
+Every transaction stays under 64 KB. The **Screener** puts at most 500 shield IDs in one batch, so an `approve` or `reject` call has less than 64,000 bytes of calldata (about 22,000). `contracts/test/pool/CalldataSize.t.sol` checks this size.
+
 ### Screening digest
 
 ```
