@@ -1,6 +1,7 @@
 import { accountAddress, owner, selfChannel, spendingKey } from "@orbinum/crypto";
 import { panic, Result, TaggedError } from "better-result";
 import { fromOrbinumAddress } from "../address/ghost-address.ts";
+import { isDigest } from "../field/digest.ts";
 import { checkBagSeed } from "../keys/app-key.ts";
 import type { InvalidBagSeedError } from "../keys/app-key.ts";
 import type { Hex } from "../vectors/file.ts";
@@ -105,3 +106,19 @@ export const openBag = (seed: Uint8Array): Result<Bag, OpenBagError> =>
       hideSecrets({ account: BAG_ACCOUNT, seed: Uint8Array.from(checked), ...account }),
     ),
   );
+
+export const isSpendingKeyOf = (
+  spendingKey: unknown,
+  bagOwner: string,
+): Result<boolean, CryptoNotLoadedError> =>
+  typeof spendingKey === "string" && isDigest(spendingKey)
+    ? Result.try({
+        try: () => owner(spendingKey) === bagOwner,
+        catch: (cause) =>
+          new CryptoNotLoadedError({
+            message:
+              "The @orbinum/crypto WASM module is not loaded, so the spending key of the Bag cannot be checked. Load the module first, then try again.",
+            cause,
+          }),
+      })
+    : Result.ok(false);

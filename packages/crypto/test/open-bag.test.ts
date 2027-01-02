@@ -7,6 +7,7 @@ import {
   bagSeedToMnemonic,
   checkKeyBundle,
   deriveAppKey,
+  isSpendingKeyOf,
   mnemonicToBagSeed,
   openBag,
   toOrbinumAddress,
@@ -114,5 +115,18 @@ describe("openBag", () => {
       _tag: "InvalidBagSeedError",
       length: 33,
     });
+  });
+});
+
+describe("isSpendingKeyOf", () => {
+  it("is true only for the spending key of the owner", () => {
+    const bag = openBag(SEED_A).unwrap();
+    const other = openBag(SEED_B).unwrap();
+
+    expect(isSpendingKeyOf(bag.spendingKey, bag.owner).unwrap()).toBe(true);
+    expect(isSpendingKeyOf(other.spendingKey, bag.owner).unwrap()).toBe(false);
+    expect(isSpendingKeyOf(bag.owner, bag.owner).unwrap()).toBe(false);
+    expect(isSpendingKeyOf(undefined, bag.owner).unwrap()).toBe(false);
+    expect(isSpendingKeyOf("00", bag.owner).unwrap()).toBe(false);
   });
 });

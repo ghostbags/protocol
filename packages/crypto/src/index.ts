@@ -157,6 +157,7 @@ export {
   BAG_ACCOUNT,
   BAG_SECRET_FIELDS,
   CryptoNotLoadedError,
+  isSpendingKeyOf,
   openBag,
   type OpenBagError,
 } from "./bag/open-bag.ts";
