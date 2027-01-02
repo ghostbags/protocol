@@ -122,6 +122,7 @@ import {
   bagBalance,
   createGhostClient,
   deriveAppKey,
+  exportViewKey,
   fallback,
   http,
   isGhostBagsError,
@@ -135,8 +136,11 @@ import type {
   BagNote,
   BagSeedStorage,
   BagState,
+  ExportViewKeyErrorType,
   MergePlan,
   TransferProof,
+  ViewNote,
+  ViewState,
 } from "@ghostbags/sdk";
 import {
   getAppEarnings,
@@ -150,6 +154,7 @@ import {
   prepareUnshield,
   provePrivateSend,
   scanBag,
+  scanViewKey,
   submitSend,
   submitShield,
   submitUnshield,
@@ -169,6 +174,7 @@ import type {
   PlanStep,
   PrepareSendErrorType,
   ScanBagErrorType,
+  ScanViewKeyErrorType,
   SendPlan,
   SendStatus,
   ShieldPlan,
@@ -312,6 +318,18 @@ export const mergeCount = (notes: ReadonlyArray<BagNote>): number => {
   return merges.status === "planned" ? merges.merges.length : -1;
 };
 
+export const audit = async (bag: Bag, state: BagState): Promise<ReadonlyArray<string>> => {
+  const viewKey: string = exportViewKey(bag, state);
+  const viewed: ViewState = await scanViewKey(client, { viewKey });
+  const again: ViewState = await client.scanViewKey({ viewKey, state: viewed });
+  const notes: ReadonlyArray<ViewNote> = again.notes;
+  return notes.map((note) => note.direction + " " + note.spent);
+};
+
+export const exportFailure = (error: ExportViewKeyErrorType): string => error._tag;
+
+export const auditFailure = (error: ScanViewKeyErrorType): string => error._tag;
+
 export const send = async (bag: Bag, state: BagState, to: string): Promise<bigint> => {
   const plan: SendPlan = await prepareSend(client, {
     bag,
@@ -372,8 +390,10 @@ export const tagOf = (error: unknown): string => {
     case "InvalidSendAmountError":
     case "InvalidShieldAmountError":
     case "InvalidUnshieldError":
+    case "InvalidViewKeyError":
     case "KeyBundleMismatchError":
     case "MergedNoteNotFoundError":
+    case "NoSpendingKeyError":
     case "NoWalletAccountError":
     case "NoteNotInTreeError":
     case "NoteTooSmallError":
@@ -398,6 +418,7 @@ export const tagOf = (error: unknown): string => {
     case "UnshieldRejectedError":
     case "ValueNotConservedError":
     case "VerifierUnavailableError":
+    case "ViewKeyMismatchError":
     case "WalletRejectedError":
     case "WrongAppKeyError":
     case "WrongPasswordError":

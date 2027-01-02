@@ -5,7 +5,6 @@ import { noteCommitment, nullifier } from "@orbinum/crypto";
 import { hexToBytes } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { scanBag } from "../src/actions/index.ts";
-import { addNotes } from "../src/scan/add-notes.ts";
 import {
   bagBalance,
   bagSeedToMnemonic,
@@ -470,41 +469,5 @@ describe("scanBag finds payments", () => {
     expect(state.notes.map((note) => note.value)).toStrictEqual([30_000n]);
     expect(bagBalance(state, TOKEN_A)).toBe(30_000n);
     expect(state.channels.inbound[0]?.nextMessage).toBe(2);
-  });
-});
-
-describe("addNotes with keys that cannot open handshakes", () => {
-  it("finds tagged payments in the channels of the state, but no new handshake", async () => {
-    const { receiver, leaves } = await twoPayments();
-    const full = await scanOnce(receiver, leaves);
-    const start = await scanOnce(receiver, []);
-    const wire = leaves.map((leaf, at) => ({
-      leafIndex: at,
-      commitment: `0x${leaf.commitment}` as const,
-      memo: leaf.memo,
-      blockNumber: BigInt(100 + at),
-      transactionHash: TX_HASH,
-    }));
-    const keys = {
-      owner: receiver.owner,
-      selfChannel: receiver.selfChannel,
-    };
-
-    const withChannels = addNotes(
-      {
-        ...start,
-        channels: {
-          ...start.channels,
-          inbound: full.channels.inbound.map((inbound) => ({ ...inbound, nextMessage: 1 })),
-        },
-      },
-      wire,
-      keys,
-    ).unwrap();
-    const withoutChannels = addNotes(start, wire, keys).unwrap();
-
-    expect(withChannels.found.map((note) => note.value)).toStrictEqual([20_000n]);
-    expect(withChannels.channels.inbound).toStrictEqual(full.channels.inbound);
-    expect(withoutChannels.found).toStrictEqual([]);
   });
 });

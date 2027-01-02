@@ -1,6 +1,4 @@
 import {
-  EMPTY_NOTE_FRONTIER,
-  frontierRoot,
   noteNullifier,
   openHandshakeMemo,
   openSentHandshake,
@@ -23,6 +21,7 @@ import type { UnknownAssetError } from "../errors/unknown-asset-error.ts";
 import { poolSpentNullifiers } from "../pool/spent-nullifiers.ts";
 import type { SpentNullifiers } from "../pool/spent-nullifiers.ts";
 import type { ScanKeys } from "../scan/add-notes.ts";
+import { emptyScanState } from "../scan/empty-scan-state.ts";
 import { scanNotes } from "../scan/scan-notes.ts";
 import type { TokenNote } from "../scan/scan-notes.ts";
 import { indexerOf } from "../services/indexer-of.ts";
@@ -55,29 +54,13 @@ const bagKeys = (bag: Bag): ScanKeys => ({
   },
 });
 
-const emptyState = (
-  chainId: number,
-  pool: Address,
-  owner: string,
-): Result<BagState, CryptoNotLoadedError> =>
-  frontierRoot(EMPTY_NOTE_FRONTIER).map((root) => ({
-    chainId,
-    pool,
-    owner,
-    tree: EMPTY_NOTE_FRONTIER,
-    root: `0x${root}`,
-    channels: { self: { nextMessage: 1 }, inbound: [], outbound: [], nextOutgoingIndex: 0 },
-    tokens: [],
-    notes: [],
-  }));
-
 const startState = (
   client: GhostClientData,
   pool: Address,
   parameters: ScanBagParameters,
 ): Result<BagState, BagStateMismatchError | CryptoNotLoadedError> =>
   parameters.state === undefined
-    ? emptyState(client.chain.id, pool, parameters.bag.owner)
+    ? emptyScanState(client.chain.id, pool, parameters.bag.owner)
     : checkBagState(parameters.state, {
         chainId: client.chain.id,
         pool,

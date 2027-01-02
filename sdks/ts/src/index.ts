@@ -19,6 +19,16 @@ export type {
   TokenAsset,
 } from "./bag/bag-state.ts";
 export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
+export { exportViewKey } from "./view/export-view-key.ts";
+export type { ExportViewKeyErrorType } from "./view/export-view-key.ts";
+export type {
+  ReceivedViewNote,
+  SentViewNote,
+  ViewNote,
+  ViewNoteFields,
+  ViewSpentStatus,
+  ViewState,
+} from "./view/view-state.ts";
 export { createBagSeed } from "./bag/create-bag-seed.ts";
 export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
 export { loadBagSeed } from "./bag/load-bag-seed.ts";
@@ -92,9 +102,11 @@ export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts"
 export { InvalidSendAmountError } from "./errors/invalid-send-amount-error.ts";
 export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.ts";
 export { InvalidUnshieldError } from "./errors/invalid-unshield-error.ts";
+export { InvalidViewKeyError } from "./errors/invalid-view-key-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { MergedNoteNotFoundError } from "./errors/merged-note-not-found-error.ts";
+export { NoSpendingKeyError } from "./errors/no-spending-key-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { NoteNotInTreeError } from "./errors/note-not-in-tree-error.ts";
 export { NoteTooSmallError } from "./errors/note-too-small-error.ts";
@@ -119,6 +131,7 @@ export { UnshieldProveError } from "./errors/unshield-prove-error.ts";
 export { UnshieldRejectedError } from "./errors/unshield-rejected-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { VerifierUnavailableError } from "./errors/verifier-unavailable-error.ts";
+export { ViewKeyMismatchError } from "./errors/view-key-mismatch-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongAppKeyError } from "./errors/wrong-app-key-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";

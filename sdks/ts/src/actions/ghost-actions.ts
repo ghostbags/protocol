@@ -37,6 +37,8 @@ import type {
 } from "./prove-private-send.ts";
 import { scanBag } from "./scan-bag.ts";
 import type { ScanBagParameters, ScanBagReturnType } from "./scan-bag.ts";
+import { scanViewKey } from "./scan-view-key.ts";
+import type { ScanViewKeyParameters, ScanViewKeyReturnType } from "./scan-view-key.ts";
 import { submitAppChange } from "./submit-app-change.ts";
 import type { SubmitAppChangeParameters, SubmitAppChangeReturnType } from "./submit-app-change.ts";
 import { submitRegisterApp } from "./submit-register-app.ts";
@@ -86,6 +88,7 @@ export type GhostActions = {
     parameters: ProvePrivateSendParameters,
   ) => Promise<ProvePrivateSendReturnType>;
   readonly scanBag: (parameters: ScanBagParameters) => Promise<ScanBagReturnType>;
+  readonly scanViewKey: (parameters: ScanViewKeyParameters) => Promise<ScanViewKeyReturnType>;
   readonly submitAppChange: (plan: SubmitAppChangeParameters) => Promise<SubmitAppChangeReturnType>;
   readonly submitRegisterApp: (
     plan: SubmitRegisterAppParameters,
@@ -113,6 +116,7 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   prepareUnshield: (parameters) => prepareUnshield(client, parameters),
   provePrivateSend: (parameters) => provePrivateSend(client, parameters),
   scanBag: (parameters) => scanBag(client, parameters),
+  scanViewKey: (parameters) => scanViewKey(client, parameters),
   submitAppChange: (plan) => submitAppChange(client, plan),
   submitRegisterApp: (plan) => submitRegisterApp(client, plan),
   submitRegisterBundle: (plan) => submitRegisterBundle(client, plan),

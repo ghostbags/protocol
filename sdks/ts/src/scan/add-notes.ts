@@ -5,6 +5,7 @@ import {
   isHandshakeMemo,
   isTaggedMemo,
   openChannelNote,
+  openHandshakeNote,
 } from "@ghostbags/crypto";
 import type {
   CryptoNotLoadedError,
@@ -21,6 +22,7 @@ import type {
   BagState,
   NoteChannel,
   OpenOutboundChannel,
+  OutboundChannel,
 } from "../bag/bag-state.ts";
 import { InvalidIndexerNotesError } from "../errors/invalid-indexer-notes-error.ts";
 import type { IndexedNote } from "../services/get-notes.ts";
@@ -223,6 +225,22 @@ const openOutbound = (
   };
 };
 
+const confirmOutbound = (
+  channels: BagChannels,
+  sent: OutboundChannel,
+  leafIndex: number,
+): BagChannels =>
+  sent.status === "open"
+    ? channels
+    : {
+        ...channels,
+        outbound: channels.outbound.map((outbound) =>
+          outbound === sent
+            ? { ...sent, status: "open", nextMessage: 1, openedAt: leafIndex }
+            : outbound,
+        ),
+      };
+
 const noteChannelOf = (ref: ChannelRef): NoteChannel =>
   ref.kind === "self" ? "self" : ref.channel;
 
@@ -330,16 +348,62 @@ export const addNotes = (
       }
     };
 
+    const stepKnownHandshake = function* (memo: Uint8Array, commitment: string, leafIndex: number) {
+      for (const inbound of channels.inbound) {
+        const received = yield* openHandshakeNote({
+          owner: keys.owner,
+          channel: bare(inbound.channel),
+          memo,
+          commitment,
+        });
+        if (received.status !== "not-opened") {
+          return {
+            channels,
+            opened:
+              received.status === "opened"
+                ? { channel: inbound.channel, messageNumber: 0, note: received.note }
+                : undefined,
+          };
+        }
+      }
+      for (const outbound of channels.outbound) {
+        const sent = yield* openHandshakeNote({
+          owner: outbound.receiver,
+          channel: bare(outbound.channel),
+          memo,
+          commitment,
+        });
+        if (sent.status === "opened") {
+          return {
+            channels: confirmOutbound(channels, outbound, leafIndex),
+            opened: {
+              channel: outbound.channel,
+              messageNumber: 0,
+              note: sent.note,
+              receiver: outbound.receiver,
+            },
+          };
+        }
+        if (sent.status === "wrong-commitment") {
+          return { channels, opened: undefined };
+        }
+      }
+      return { channels, opened: undefined };
+    };
+
     const step = function* (note: IndexedNote) {
       const memo = hexToBytes(note.memo);
       const commitment = bare(note.commitment);
       if (isTaggedMemo(memo)) {
         return yield* stepTagged(memo, commitment);
       }
-      if (keys.handshakes !== undefined && isHandshakeMemo(memo)) {
-        return yield* stepHandshake(keys.handshakes, memo, commitment, note.leafIndex);
+      if (!isHandshakeMemo(memo)) {
+        return { channels, opened: undefined };
       }
-      return { channels, opened: undefined };
+      if (keys.handshakes === undefined) {
+        return yield* stepKnownHandshake(memo, commitment, note.leafIndex);
+      }
+      return yield* stepHandshake(keys.handshakes, memo, commitment, note.leafIndex);
     };
 
     const known = new Set(state.notes.map((note) => note.commitment.toLowerCase()));
