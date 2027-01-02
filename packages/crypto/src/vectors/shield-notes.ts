@@ -31,7 +31,7 @@ export type ShieldNoteCase = {
   readonly blinding: string;
 };
 
-const isDigest = (value: unknown, hexLength: number): value is string =>
+const isLowerHex = (value: unknown, hexLength: number): value is string =>
   typeof value === "string" && new RegExp(`^[0-9a-f]{${hexLength}}$`).test(value);
 
 const isCount = (value: unknown): value is number =>
@@ -45,9 +45,9 @@ export const isShieldNoteVector = (item: unknown): item is ShieldNoteVector =>
   "bagSeed" in item &&
   isHex(item.bagSeed) &&
   "owner" in item &&
-  isDigest(item.owner, 96) &&
+  isLowerHex(item.owner, 96) &&
   "selfChannel" in item &&
-  isDigest(item.selfChannel, 64) &&
+  isLowerHex(item.selfChannel, 64) &&
   "asset" in item &&
   isCount(item.asset) &&
   "value" in item &&
@@ -56,7 +56,7 @@ export const isShieldNoteVector = (item: unknown): item is ShieldNoteVector =>
   "messageNumber" in item &&
   isCount(item.messageNumber) &&
   "blinding" in item &&
-  isDigest(item.blinding, 96) &&
+  isLowerHex(item.blinding, 96) &&
   "hiddenOwner" in item &&
   isHex(item.hiddenOwner) &&
   "memo" in item &&
@@ -64,7 +64,7 @@ export const isShieldNoteVector = (item: unknown): item is ShieldNoteVector =>
   "memoTag" in item &&
   isHex(item.memoTag) &&
   "commitment" in item &&
-  isDigest(item.commitment, 96);
+  isLowerHex(item.commitment, 96);
 
 export const shieldNoteVector = (testCase: ShieldNoteCase): ShieldNoteVector =>
   Result.gen(function* () {

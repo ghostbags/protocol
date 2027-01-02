@@ -168,6 +168,7 @@ export {
 export {
   checkDigest,
   DIGEST_BYTES,
+  DIGEST_WORDS,
   FIELD_MODULUS,
   InvalidDigestError,
   isDigest,
@@ -250,8 +251,6 @@ export {
   transferProofVectorFile,
 } from "./vectors/transfer-proofs.ts";
 export {
-  DIGEST_WORDS,
-  FIELD_PRIME,
   InvalidShieldNoteError,
   MAX_MESSAGE_NUMBER,
   MAX_NOTE_VALUE,

@@ -14,6 +14,7 @@ import {
   nextMessageNumber,
   openBag,
   randomBlinding,
+  randomDigest,
   sealShieldNote,
   SHIELD_MEMO_FORMAT,
   SHIELD_MEMO_LENGTH,
@@ -22,6 +23,8 @@ import type { Hex } from "../src/index.ts";
 
 const FIELD_PRIME = 2 ** 31 - 2 ** 24 + 1;
 const BLINDING = "07000000".repeat(12);
+
+const counterBytes = (length: number): Uint8Array => Uint8Array.from({ length }, (_, at) => at);
 
 beforeAll(() => {
   const require = createRequire(import.meta.url);
@@ -126,6 +129,10 @@ describe("randomBlinding", () => {
     const b = randomBlinding((length) => new Uint8Array(length).fill(2));
 
     expect(a).not.toBe(b);
+  });
+
+  it("is the random digest of the same random bytes", () => {
+    expect(randomBlinding(counterBytes)).toBe(randomDigest(counterBytes));
   });
 });
 

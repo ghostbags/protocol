@@ -3,17 +3,15 @@ import { panic, Result, TaggedError } from "better-result";
 import { bytesToHex } from "viem";
 import type { RandomBytes } from "../bag/bag-seed.ts";
 import { CryptoNotLoadedError } from "../bag/open-bag.ts";
+import { FIELD_MODULUS, isDigest, randomDigest } from "../field/digest.ts";
 import type { Bag } from "../bag/open-bag.ts";
 import type { Hex } from "../vectors/file.ts";
 
 export const SHIELD_MEMO_FORMAT = 0x11;
 export const SHIELD_MEMO_LENGTH = 101;
-export const FIELD_PRIME = 2_130_706_433;
-export const DIGEST_WORDS = 12;
 export const MAX_MESSAGE_NUMBER = 2 ** 32 - 1;
 export const MAX_NOTE_VALUE = 2n ** 128n - 1n;
 
-const BLINDING_RANDOM_BYTES_PER_WORD = 8;
 const TAG_WINDOW = 64;
 
 export type ShieldNoteField = "messageNumber" | "value" | "asset" | "blinding";
@@ -48,19 +46,6 @@ export type SealShieldNoteError = InvalidShieldNoteError | CryptoNotLoadedError;
 const invalid = (field: ShieldNoteField, message: string): InvalidShieldNoteError =>
   new InvalidShieldNoteError({ field, message });
 
-const isCanonicalDigest = (digest: string): boolean =>
-  /^[0-9a-f]{96}$/.test(digest) &&
-  Array.from({ length: DIGEST_WORDS }, (_, at) =>
-    Number.parseInt(
-      digest
-        .slice(at * 8, at * 8 + 8)
-        .match(/../g)
-        ?.toReversed()
-        .join("") ?? "",
-      16,
-    ),
-  ).every((word) => word < FIELD_PRIME);
-
 const checkParameters = (
   parameters: ShieldNoteParameters,
 ): Result<ShieldNoteParameters, InvalidShieldNoteError> => {
@@ -78,15 +63,15 @@ const checkParameters = (
       invalid("value", `A shield note has a value from 1 to 2^128 - 1, but it is ${value}.`),
     );
   }
-  if (!Number.isInteger(asset) || asset < 1 || asset >= FIELD_PRIME) {
+  if (!Number.isInteger(asset) || asset < 1 || asset >= FIELD_MODULUS) {
     return Result.err(
       invalid(
         "asset",
-        `An asset is a whole number from 1 to ${FIELD_PRIME - 1}, but it is ${asset}.`,
+        `An asset is a whole number from 1 to ${FIELD_MODULUS - 1}, but it is ${asset}.`,
       ),
     );
   }
-  return isCanonicalDigest(blinding)
+  return isDigest(blinding)
     ? Result.ok(parameters)
     : Result.err(
         invalid(
@@ -128,26 +113,7 @@ export const sealShieldNote = (
   parameters: ShieldNoteParameters,
 ): Result<ShieldNote, SealShieldNoteError> => checkParameters(parameters).andThen(seal);
 
-const wordHex = (random: Uint8Array, word: number): string => {
-  const start = word * BLINDING_RANDOM_BYTES_PER_WORD;
-  const wide = random
-    .slice(start, start + BLINDING_RANDOM_BYTES_PER_WORD)
-    .reduceRight((total, byte) => total * 256n + BigInt(byte), 0n);
-  const reduced = Number(wide % BigInt(FIELD_PRIME));
-  return Array.from({ length: 4 }, (_, at) =>
-    ((reduced >>> (at * 8)) & 0xff).toString(16).padStart(2, "0"),
-  ).join("");
-};
-
-export const randomBlinding = (randomBytes: RandomBytes): string => {
-  const length = DIGEST_WORDS * BLINDING_RANDOM_BYTES_PER_WORD;
-  const random = randomBytes(length);
-  return random.length === length
-    ? Array.from({ length: DIGEST_WORDS }, (_, word) => wordHex(random, word)).join("")
-    : panic(
-        `The random source gave ${random.length} bytes for a blinding, but a blinding needs ${length} bytes.`,
-      );
-};
+export const randomBlinding = (randomBytes: RandomBytes): string => randomDigest(randomBytes);
 
 type ParsedJson = { readonly value: unknown };
 
