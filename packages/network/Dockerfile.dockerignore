@@ -1,0 +1,10 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!lib/**
+!packages/crypto/package.json
+!packages/crypto/src/**
+!packages/network/package.json
+!packages/network/src/**
+!packages/network/docker-entrypoint.sh
