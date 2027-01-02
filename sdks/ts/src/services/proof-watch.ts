@@ -93,15 +93,25 @@ export const waitForLanded = async <Rejected, NotLanded>(
   }
 };
 
-export const waitUntilFound = async <Found, E, NotLanded>(
+const isShortChainFailure = (error: { readonly _tag: string }): boolean =>
+  error._tag === "RpcRequestError";
+
+export const waitUntilFound = async <Found, E extends { readonly _tag: string }, NotLanded>(
   watch: ProofWatch,
   find: () => Promise<Result<Found | undefined, E>>,
   notLanded: (status: NodeStatus) => NotLanded,
 ): Promise<Result<Found, E | NotLanded>> => {
   for (;;) {
     const found = await find();
-    if (found.isErr()) {
+    if (
+      found.isErr() &&
+      (!isShortChainFailure(found.error) || watch.client.now() >= watch.deadline)
+    ) {
       return Result.err(found.error);
+    }
+    if (found.isErr()) {
+      await watch.client.sleep(PROOF_POLL_MS);
+      continue;
     }
     if (found.value !== undefined) {
       return Result.ok(found.value);

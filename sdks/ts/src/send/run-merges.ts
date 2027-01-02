@@ -46,6 +46,20 @@ export type RunMergesError =
 
 type FoundNote = { readonly note: BagNote; readonly state: BagState };
 
+export const readAgainUntil = async <T, E extends { readonly _tag: string }>(
+  client: GhostClientData,
+  deadline: number,
+  read: () => Promise<Result<T, E>>,
+): Promise<Result<T, E>> => {
+  for (;;) {
+    const result = await read();
+    if (result.isOk() || result.error._tag !== "RpcRequestError" || client.now() >= deadline) {
+      return result;
+    }
+    await client.sleep(PROOF_POLL_MS);
+  }
+};
+
 export const resolveInput = (merged: ReadonlyArray<BagNote>, input: MergeInput): BagNote => {
   if (input.source === "note") {
     return input.note;
@@ -66,7 +80,9 @@ const waitForNote = async (
 ): Promise<Result<FoundNote, MergedNoteNotFoundError | ScanBagErrorType>> => {
   const deadline = client.now() + timeoutMs;
   for (;;) {
-    const scanned = await scanBagResult(client, { bag: parameters.bag, state: parameters.state });
+    const scanned = await readAgainUntil(client, deadline, () =>
+      scanBagResult(client, { bag: parameters.bag, state: parameters.state }),
+    );
     if (scanned.isErr()) {
       return Result.err(scanned.error);
     }
@@ -96,16 +112,18 @@ const runMerge = async (
   Result.gen(async function* () {
     const { bag } = parameters;
     const plan = yield* Result.await(
-      prepareFixedSend(client, bagSendMemos, {
-        bag,
-        state: done.state,
-        to: bag.ghostAddress,
-        token: parameters.token,
-        asset: parameters.asset,
-        amount: merge.value,
-        fee: merge.fee,
-        notes: merge.inputs.map((input) => resolveInput(done.notes, input)),
-      }),
+      readAgainUntil(client, client.now() + parameters.timeoutMs, () =>
+        prepareFixedSend(client, bagSendMemos, {
+          bag,
+          state: done.state,
+          to: bag.ghostAddress,
+          token: parameters.token,
+          asset: parameters.asset,
+          amount: merge.value,
+          fee: merge.fee,
+          notes: merge.inputs.map((input) => resolveInput(done.notes, input)),
+        }),
+      ),
     );
     const landed = yield* Result.await(submitReadySend(client, plan, parameters));
     const found = yield* Result.await(

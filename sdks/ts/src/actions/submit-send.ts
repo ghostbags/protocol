@@ -2,7 +2,7 @@ import { Result } from "better-result";
 import type { Hash, Hex } from "viem";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
-import { resolveInput, runMerges } from "../send/run-merges.ts";
+import { readAgainUntil, resolveInput, runMerges } from "../send/run-merges.ts";
 import type { MergeReceipt, PlanStep, RunMergesError } from "../send/run-merges.ts";
 import type { SpendPathsError } from "../send/spend-paths.ts";
 import { submitReadySend } from "../send/submit-ready-send.ts";
@@ -68,7 +68,11 @@ const submit = async (
       }),
     );
     const notes = parameters.spends.map((input) => resolveInput(merged.notes, input));
-    const ready = yield* Result.await(completeSend(client, parameters, notes));
+    const ready = yield* Result.await(
+      readAgainUntil(client, client.now() + watch.timeoutMs, () =>
+        completeSend(client, parameters, notes),
+      ),
+    );
     onStep({ step: steps - 1, steps, action: "send" });
     const landed = yield* Result.await(submitReadySend(client, ready, watch));
     return Result.ok({ ...landed, merges: merged.receipts });

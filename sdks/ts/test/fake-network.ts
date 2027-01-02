@@ -190,7 +190,7 @@ export const rootOf = (leaves: ReadonlyArray<Leaf>): string =>
     .andThen(noteTreeRoot)
     .match({ ok: (root) => root, err: (error) => expect.fail(error.message) });
 
-type RpcCall = { readonly method: string; readonly params?: unknown };
+export type RpcCall = { readonly method: string; readonly params?: unknown };
 
 const firstParam = (params: unknown): object | undefined => {
   const first: unknown = Array.isArray(params) ? params.at(0) : undefined;
@@ -365,10 +365,21 @@ const answerLogs = (pool: FakePool, params: unknown): ReadonlyArray<WireLog> => 
     .map(wireLog);
 };
 
-export const rpcOf = (pool: FakePool, bundles: ReadonlyArray<Bag> = []) => {
+export type RpcFailure = (call: RpcCall) => boolean;
+
+const noFailure: RpcFailure = () => false;
+
+export const rpcOf = (
+  pool: FakePool,
+  bundles: ReadonlyArray<Bag> = [],
+  fails: RpcFailure = noFailure,
+) => {
   const calls: Array<string> = [];
   const request = ({ method, params }: RpcCall): Promise<Hex | ReadonlyArray<WireLog>> => {
     calls.push(method);
+    if (fails({ method, params })) {
+      return Promise.reject(new Error("block is out of range"));
+    }
     switch (method) {
       case "eth_call":
         return Promise.resolve(answerCall(pool, bundles, callData(params)));
@@ -507,6 +518,7 @@ export type TestClientOptions = {
   readonly onRequest?: (request: NodeRequest) => void;
   readonly clock?: TestClock;
   readonly bundles?: ReadonlyArray<Bag>;
+  readonly rpcFails?: RpcFailure;
 };
 
 export const counterRandom = () => {
@@ -527,7 +539,7 @@ export const testClient = (
   const bundles = options.bundles ?? [];
   return createGhostClient({
     chain: testChain,
-    transport: rpcOf(pool, bundles).transport,
+    transport: rpcOf(pool, bundles, options.rpcFails).transport,
     indexer: http(INDEXER_URL, { fetch: indexerFetch(pool, bundles) }),
     verifiers: fallback(
       fetches.map((fetch, at) => http(NODE_URLS[at] ?? "https://node.example", { fetch })),

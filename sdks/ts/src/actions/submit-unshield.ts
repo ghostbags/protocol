@@ -33,7 +33,7 @@ import type { ProofStatus, ProofWatch, WatchErrors } from "../services/proof-wat
 import { verifiersOf } from "../services/verifiers-of.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 import type { NotePathError } from "../pool/note-path.ts";
-import { runMerges } from "../send/run-merges.ts";
+import { readAgainUntil, runMerges } from "../send/run-merges.ts";
 import type { MergeReceipt, PlanStep, RunMergesError } from "../send/run-merges.ts";
 import type { WatchOptions } from "../send/submit-ready-send.ts";
 import { completeUnshield } from "./prepare-unshield.ts";
@@ -244,7 +244,11 @@ const submit = async (
       }),
     );
     const note = merged.notes.at(-1) ?? panic("A merge-first plan has at least 1 merge.");
-    const ready = yield* Result.await(completeUnshield(client, parameters, note));
+    const ready = yield* Result.await(
+      readAgainUntil(client, client.now() + watch.timeoutMs, () =>
+        completeUnshield(client, parameters, note),
+      ),
+    );
     onStep({ step: steps - 1, steps, action: "unshield" });
     const landed = yield* Result.await(submitReady(client, ready, watch));
     return Result.ok({ ...landed, merges: merged.receipts });

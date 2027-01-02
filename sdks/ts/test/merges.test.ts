@@ -5,12 +5,13 @@ import {
   verifyUnshield,
 } from "@ghostbags/crypto";
 import type { TransferStatement, UnshieldStatement } from "@ghostbags/crypto";
-import { getAddress, hexToBytes, keccak256 } from "viem";
+import { encodeEventTopics, getAddress, hexToBytes, keccak256 } from "viem";
 import type { Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { prepareSend, prepareUnshield, scanBag, submitUnshield } from "../src/actions/index.ts";
 import type { PlanStep, UnshieldStatus } from "../src/actions/index.ts";
 import { xLayerTestnet } from "../src/chains/index.ts";
+import { ghostPoolAbi } from "../src/contracts/ghost-pool-abi.ts";
 import { bagBalance, openBag } from "../src/index.ts";
 import type { Bag } from "../src/index.ts";
 import {
@@ -26,7 +27,7 @@ import {
   testClock,
   TOKEN,
 } from "./fake-network.ts";
-import type { FakeNode, FakePool, NodeCall, NodeReply } from "./fake-network.ts";
+import type { FakeNode, FakePool, NodeCall, NodeReply, RpcFailure } from "./fake-network.ts";
 
 const RECIPIENT = getAddress("0x00000000000000000000000000000000000f4e5d");
 
@@ -186,17 +187,37 @@ const landingCommittee = (pool: FakePool): Committee => {
   };
 };
 
+const SHIELD_QUEUED_TOPIC = encodeEventTopics({ abi: ghostPoolAbi, eventName: "ShieldQueued" })[0];
+
+const isShieldQueuedRead = (call: Parameters<RpcFailure>[0]): boolean => {
+  const [filter]: ReadonlyArray<unknown> = Array.isArray(call.params) ? call.params : [];
+  return (
+    call.method === "eth_getLogs" &&
+    typeof filter === "object" &&
+    filter !== null &&
+    "topics" in filter &&
+    Array.isArray(filter.topics) &&
+    filter.topics[0] === SHIELD_QUEUED_TOPIC
+  );
+};
+
 const shieldedPool = (values: ReadonlyArray<bigint>): FakePool =>
   fakePool(values.map((value, at) => shieldLeaf(bag, at + 1, value)));
 
-const clientWith = (pool: FakePool, committee: Committee) =>
+const clientWith = (pool: FakePool, committee: Committee, rpcFails?: RpcFailure) =>
   testClient(pool, {
     nodes: [committee.node, committee.node, committee.node],
     clock: testClock(),
+    ...(rpcFails === undefined ? null : { rpcFails }),
   });
 
-const unshieldPlan = async (pool: FakePool, committee: Committee, amount: bigint) => {
-  const client = clientWith(pool, committee);
+const unshieldPlan = async (
+  pool: FakePool,
+  committee: Committee,
+  amount: bigint,
+  rpcFails?: RpcFailure,
+) => {
+  const client = clientWith(pool, committee, rpcFails);
   const plan = await prepareUnshield(client, {
     bag,
     state: await scanBag(client, { bag }),
@@ -237,6 +258,26 @@ describe("an unshield with merges", () => {
     expect(pool.unshields()).toMatchObject([{ recipient: RECIPIENT, amount: 40_000_000n }]);
     const after = await scanBag(client, { bag, state: plan.state });
     expect(bagBalance(after, TOKEN)).toBe(45_000_000n - 40_000_000n - 3n * NETWORK_FEE);
+  }, 60_000);
+
+  it("reads the chain again when a read fails for a short time between 2 merges", async () => {
+    const pool = shieldedPool([10_000_000n, 20_000_000n, 15_000_000n]);
+    const committee = landingCommittee(pool);
+    let failures = 0;
+    const laggingRpc: RpcFailure = (call) => {
+      if (isShieldQueuedRead(call) && pool.logs().length === 1 && failures < 12) {
+        failures += 1;
+        return true;
+      }
+      return false;
+    };
+    const { client, plan } = await unshieldPlan(pool, committee, 40_000_000n, laggingRpc);
+
+    const landed = await submitUnshield(client, plan);
+
+    expect(failures).toBe(12);
+    expect(committee.kinds()).toStrictEqual(["send", "send", "unshield"]);
+    expect(landed.merges).toHaveLength(2);
   }, 60_000);
 
   it("makes no merge when one note is large enough", async () => {
