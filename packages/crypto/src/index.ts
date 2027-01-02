@@ -508,3 +508,4 @@ export {
   type ViewKeyVector,
   viewKeyVectorFile,
 } from "./vectors/view-keys.ts";
+export { openHandshakeNote, type OpenHandshakeNoteParameters } from "./note/handshake-note.ts";
