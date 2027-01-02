@@ -341,3 +341,17 @@ export {
   type ScreenerStartError,
   startScreener,
 } from "./screener/start.ts";
+export {
+  ROLE_ENV,
+  RoleMissingError,
+  roleNames,
+  type RoleRegistry,
+  ROLES,
+  type RoleStart,
+  RoleStartError,
+  type RunningRole,
+  type ServiceStartFailure,
+  startRole,
+  type StartRoleError,
+  UnknownRoleError,
+} from "./roles.ts";
