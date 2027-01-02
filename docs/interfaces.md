@@ -353,9 +353,10 @@ The **Indexer** reads the chain and serves these routes over HTTP. The bodies ar
 
 Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integers that can be larger than 2^53 - 1, such as a nonce, are decimal strings.
 
-| Route         | Response                                                                                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health` | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
+| Route          | Response                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`  | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
+| `GET /pending` | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below          |
 
 An error response has a status code and the body `{ "error": "<code>", "message": "<text>" }`. An unknown route gives status 404 and the code `NotFound`.
 
@@ -406,3 +407,40 @@ A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest
 The result that the **Leader** hands over has 2 or 3 signatures, in ascending node order, the order that `CommitteeVerifier` needs.
 
 The **Leader** writes each signed result to the file `<VERIFIER_NONCE_FILE>.unlanded` before it sends the result on, and it deletes the file when the result lands. When the **Leader** starts and this file holds a result, it lands that result before it builds a new one. So a restart between the signature and the landing does not stop the **Committee** at that nonce.
+
+### Pending feed
+
+`GET /pending` on each node is the **Pending feed**. It is a stream of server-sent events. Each signed result is one event:
+
+```
+event: result
+id: 7
+data: {"fields":{"chainId":"1952","pool":"0x…","kind":"commitShields","proofHash":"0x…","publicData":"0x…","oldRoot":"0x…","newRoot":"0x…","nonce":"7"},"digest":"0x…","signatures":[{"nodeId":1,"publicKey":"0x…","signature":"0x…"},{"nodeId":2,"publicKey":"0x…","signature":"0x…"}]}
+```
+
+- `id` is the nonce of the result, as a decimal string.
+- `fields` has the same form as in the co-sign request. `digest` is the signed result digest of `fields`.
+- `signatures` has 2 or 3 entries in ascending node order. `publicKey` is the committee public key of the node (1952 bytes) and `signature` is its ML-DSA-65 signature over `digest` (3309 bytes). This is the list that `CommitteeVerifier` takes, as `abi.encode((uint8 node, bytes publicKey, bytes signature)[])` with `node` = `nodeId`.
+
+When a client connects, the node first sends the result that waits to land, if there is one. Then it sends each new result at once. While no result arrives, the node sends the comment line `: keep-alive` every 15 seconds, so that proxies keep the stream open.
+
+The **Leader** puts each result on its own feed and sends it to the other 2 nodes, and each node puts it on its feed. So a **Relayer** gets each result from any node that runs. The **Leader** takes the result off its feed after it lands. The other nodes keep their last result on the feed until a result with a higher nonce arrives. So a client can get a result that has already landed, and it must not send a result whose nonce has landed.
+
+### Pending push route (node to node)
+
+The **Leader** sends `POST /internal/pending` to each of the other 2 nodes, with the same JSON as the `data` of a feed event. The route needs no other authentication, because the committee signatures prove the result. A node checks, in this order: the body has this form, the digest of `fields` can be computed and is `digest`, there are at least 2 signatures in ascending node order, each `publicKey` is the committee key of its node, and each signature is valid. Then it puts the result on its feed.
+
+A result on the feed gives status 200 and `{ "nonce": "7", "digest": "0x…" }`. A refusal has an error body:
+
+| Status | `error`          | Reason                                                                          |
+| ------ | ---------------- | ------------------------------------------------------------------------------- |
+| 400    | `BadRequest`     | The body does not have the form above, or a field is not valid                  |
+| 409    | `StaleResult`    | The node has a result with a higher nonce, or a different result for this nonce |
+| 422    | `DigestMismatch` | `digest` is not the signed result digest of `fields`                            |
+| 422    | `BadSignatures`  | Fewer than 2 signatures, not in ascending order, a wrong key or a bad signature |
+
+## Relayer routes
+
+| Route         | Response                                                                                                                                                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health` | `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": false }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected. `address` is the account that pays the gas. `lastLandedNonce` is `null` before the first result lands |
