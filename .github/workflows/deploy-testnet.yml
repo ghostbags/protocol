@@ -1,0 +1,58 @@
+name: Deploy to testnet
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Deploy script in contracts/script, without .s.sol
+        required: true
+        default: DeploySample
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-testnet
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.script }} to X Layer testnet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          cache: false
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+          cache: false
+      - run: forge soldeer install
+        working-directory: contracts
+      - name: Deploy, record and verify
+        env:
+          TESTNET_DEPLOYER_KEY: ${{ secrets.TESTNET_DEPLOYER_KEY }}
+          XLAYER_TESTNET_EXPLORER_API_KEY: ${{ secrets.XLAYER_TESTNET_EXPLORER_API_KEY }}
+          DEPLOY_SCRIPT: ${{ inputs.script }}
+        run: contracts/deploy.sh testnet "$DEPLOY_SCRIPT"
+      - name: Show the new deployments files
+        run: |
+          {
+            echo '### Deployments files'
+            echo
+            echo 'Commit these files in a pull request.'
+            echo
+            echo '```diff'
+            git diff -- contracts/deployments
+            git ls-files --others --exclude-standard -- contracts/deployments | xargs -r -I{} git diff --no-index -- /dev/null {} || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployments-1952
+          path: contracts/deployments/1952
+          if-no-files-found: error
