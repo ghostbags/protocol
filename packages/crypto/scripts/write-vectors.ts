@@ -5,6 +5,9 @@ import {
   ADMIN_ACTION_CASES,
   ADMIN_ACTIONS_SUITE,
   adminActionVectorFile,
+  APP_CHANGE_CASES,
+  APP_CHANGES_SUITE,
+  appChangeVectorFile,
   APP_KEY_CASES,
   APP_KEYS_SUITE,
   APP_REGISTRATION_CASES,
@@ -52,6 +55,10 @@ const files = [
   {
     name: `${ADMIN_ACTIONS_SUITE}.json`,
     text: formatVectorFile(adminActionVectorFile(ADMIN_ACTION_CASES)),
+  },
+  {
+    name: `${APP_CHANGES_SUITE}.json`,
+    text: formatVectorFile(appChangeVectorFile(APP_CHANGE_CASES)),
   },
   {
     name: `${APP_KEYS_SUITE}.json`,
