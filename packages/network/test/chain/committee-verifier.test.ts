@@ -14,10 +14,11 @@ import {
 import { foundry } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { encodeVerifyInput, verifyInput } from "xlayer-pqc/ml-dsa";
-import type { NodeSignature } from "../../src/index.ts";
+import type { CommitteeResult, NodeSignature } from "../../src/index.ts";
 import { memoryNonceStore, nodeKeyFromSeed, openResultSigner } from "../../src/index.ts";
 import type { TestNode } from "../committee-keys.ts";
 import { TEST_NODES } from "../committee-keys.ts";
+import { committed, startCommittee, stopAll, stopped } from "../committee-nodes.ts";
 import { resultFields } from "../result-fields.ts";
 import type { Anvil } from "./anvil.ts";
 import { anvilPort, startAnvil } from "./anvil.ts";
@@ -126,6 +127,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
+  await stopAll();
   await started?.stop();
 });
 
@@ -199,5 +201,34 @@ describe("node signatures on a local chain", () => {
     const changed = changeLastByte(second.signature);
     const result = await callVerify(digest, [first, { ...second, signature: changed }]);
     expect(result.isErr() && revertName(result.error)).toBe("InvalidSignature");
+  });
+});
+
+const testNode = (nodeId: number): TestNode =>
+  TEST_NODES[nodeId - 1] ?? expect.fail(`There is no test node ${nodeId}.`);
+
+const onChain = async (result: CommitteeResult) => {
+  for (const signed of result.signatures) {
+    await acceptOnStub(ready().rpcUrl, precompileInput(signed, testNode(signed.nodeId)));
+  }
+  return callVerify(
+    result.digest,
+    result.signatures.map((signed) => entry(signed, testNode(signed.nodeId))),
+  );
+};
+
+describe("a result from 3 local nodes on a local chain", () => {
+  it("passes CommitteeVerifier with the signatures of all 3 nodes", async () => {
+    const { leader } = await startCommittee();
+    const result = await committed(leader, "chain-3");
+    expect(result.signatures).toHaveLength(3);
+    expect((await onChain(result)).isOk()).toBe(true);
+  });
+
+  it("passes CommitteeVerifier with 2 signatures when node 2 is stopped", async () => {
+    const { leader } = await startCommittee({ nodes: { 2: { url: await stopped() } } });
+    const result = await committed(leader, "chain-2");
+    expect(result.signatures.map((signed) => signed.nodeId)).toEqual([1, 3]);
+    expect((await onChain(result)).isOk()).toBe(true);
   });
 });

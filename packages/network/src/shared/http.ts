@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import { createAdaptorServer } from "@hono/node-server";
 import { Result, TaggedError } from "better-result";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { readOptionalString, readPort } from "./env.ts";
 import type { Env, EnvError } from "./env.ts";
 
@@ -25,6 +26,14 @@ export type ErrorBody = {
 
 const NOT_FOUND: ErrorBody = { error: "NotFound", message: "There is no such route." };
 const INTERNAL: ErrorBody = { error: "Internal", message: "The service had an internal error." };
+
+const TOO_LARGE: ErrorBody = {
+  error: "TooLarge",
+  message: "The body is larger than a node takes.",
+};
+
+export const limitBody = (maxSize: number) =>
+  bodyLimit({ maxSize, onError: (c) => c.json(TOO_LARGE, 413) });
 
 export const createServiceApp = (): Hono =>
   new Hono()

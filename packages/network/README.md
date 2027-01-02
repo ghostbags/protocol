@@ -2,12 +2,12 @@
 
 The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer and the proof archive. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
 
-| Folder          | Contents                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server   |
-| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, and the health route |
-| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                               |
-| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                 |
+| Folder          | Contents                                                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server                                     |
+| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route and the health route |
+| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                 |
+| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                   |
 
 ## Verifier node
 
@@ -20,7 +20,22 @@ A **Verifier node** signs the result digest (see [`docs/interfaces.md`](../../do
 
 The node keeps the last signed nonce, digest and signature in the nonce file, so a restart does not reset it. Keep this file on a disk that lasts as long as the node. If you delete it, the node can sign a second result for a nonce that it signed before. If the node cannot write the file, it does not sign. If it cannot read the file, it does not start.
 
+The **Leader** also keeps each signed result that has not landed in the file `<VERIFIER_NONCE_FILE>.unlanded`, and it deletes the file when the result lands. After a restart it lands that result first. Keep this file on the same disk as the nonce file. If the node cannot read it, the node does not start.
+
 The node writes no client IP address to its logs or its output.
+
+### Leader and co-signers
+
+One node of the **Committee** is the **Leader**. It is node 1, unless `VERIFIER_LEADER_ID` names another node. The **Leader** puts all results in order, so only one result can land for each nonce:
+
+1. The **Leader** builds the next result from the chain state, then signs a co-sign request for its digest and sends the request to the other 2 nodes.
+2. Each co-signer accepts a request only from the node that its own config names as the **Leader**, and only with a valid **Leader** signature. Then it recomputes the result itself. It signs only when its own result has the same digest. It refuses a result that it cannot recompute, or that is different from its own.
+3. The **Leader** checks each co-signature. When at least 1 co-signer signs, the **Leader** signs the result too, so the result has 2 or 3 signatures. When no co-signer signs, the **Leader** does not sign, and its nonce stays free.
+4. The **Leader** hands the result over and waits until it lands. It does not build the next result before that. If the result does not land, the **Leader** tries to land it again before it builds the next result.
+
+A stopped co-signer, or one that does not answer in `VERIFIER_COSIGN_TIMEOUT_MS`, does not stop the **Leader**: 2 signatures are enough. If the **Leader** stops, no result lands until an operator moves the **Leader** to another node. To move it, set the same `VERIFIER_LEADER_ID` on all 3 nodes and restart them. The nodes do not elect a new **Leader** themselves.
+
+The nodes need no extra secret to trust each other. The **Leader** signs each co-sign request with its committee key, and the co-signers check it with the committee public key of the **Leader**. This signature is over a different message from the result digest (see [`docs/interfaces.md`](../../docs/interfaces.md)), so it never counts as a result signature.
 
 ### Environment
 
@@ -32,6 +47,9 @@ All config comes from the environment. The node does not start if a value is mis
 | `VERIFIER_MLDSA_KEY`             | yes      | The 32-byte ML-DSA-65 seed of the node, as `0x` and 64 hex digits. The node makes its key pair with `ml_dsa65.keygen(seed)`                                                                             |
 | `VERIFIER_COMMITTEE_PUBLIC_KEYS` | yes      | The 3 ML-DSA-65 public keys of the **Committee** (1952 bytes each, `0x` hex), in node order, split by commas. The public key of `VERIFIER_MLDSA_KEY` must be the key at the position `VERIFIER_NODE_ID` |
 | `VERIFIER_NONCE_FILE`            | yes      | The path of the nonce file                                                                                                                                                                              |
+| `VERIFIER_NODE_URLS`             | yes      | The 3 base URLs (`http` or `https`) of the nodes, in node order, split by commas. The **Leader** sends co-sign requests to them                                                                         |
+| `VERIFIER_LEADER_ID`             | no       | `1`, `2` or `3`: the node that is the **Leader**. The default is `1`. Set the same value on all 3 nodes                                                                                                 |
+| `VERIFIER_COSIGN_TIMEOUT_MS`     | no       | How long the **Leader** waits for each co-signer, in milliseconds, from 1 to 60000. The default is `5000`                                                                                               |
 | `RPC_URL`                        | yes      | The `http` or `https` RPC URL of the chain                                                                                                                                                              |
 | `PORT`                           | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                                                                                  |
 | `HOST`                           | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                                                        |
@@ -40,20 +58,27 @@ For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_M
 
 ### Routes
 
-| Route         | Response                                                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health` | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
+| Route                   | Response                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`           | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
+| `POST /internal/cosign` | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
 
 An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }`.
 
 ### Start
 
-`startVerifier(env)` reads the config, opens the nonce file and starts the HTTP server. It returns a `Result` with the port and a `close` function, or the error that stopped the start.
+`startVerifier(env, services)` reads the config, opens the nonce file and starts the HTTP server. It returns a `Result` with the port, a `close` function and `submit`, or the error that stopped the start.
+
+`services` has 2 functions. `build(request)` builds the result for a request from the chain state. The **Leader** and the co-signers call the same `build`, so a co-signer recomputes the result on its own. `land(result)` hands a signed result over and returns when it is on the chain. Without `services`, the node builds no results and refuses every co-sign request.
+
+`submit(request)` on the **Leader** builds the result, collects the signatures, lands the result and returns it with its signatures in node order. On another node, `submit` returns `NotLeaderNodeError`.
 
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped.
+
+`vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 
 ```sh
-ANVIL_PORT=8545 vp run @ghostbags/network#test:chain
+ANVIL_PORT=8545 vp run --no-cache @ghostbags/network#test:chain
 ```

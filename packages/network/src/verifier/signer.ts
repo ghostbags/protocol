@@ -4,6 +4,7 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { panic, Result, TaggedError } from "better-result";
 import type { Hex } from "viem";
 import { bytesToHex, hexToBytes } from "viem";
+import { oneAtATime } from "../shared/one-at-a-time.ts";
 import type { NodeId, NodeKey } from "./config.ts";
 import type {
   NonceStore,
@@ -77,20 +78,16 @@ export const decideSigning = (
       );
 };
 
-const signDigest = (key: NodeKey, digest: Hex): Hex =>
-  Result.try(() => ml_dsa65.sign(hexToBytes(digest), key.secretKey)).match({
+export const signMessage = (key: NodeKey, message: Hex): Hex =>
+  Result.try(() => ml_dsa65.sign(hexToBytes(message), key.secretKey)).match({
     ok: (signature) => bytesToHex(signature),
     err: (error) => panic("ML-DSA-65 signing failed with a key from keygen.", error.cause),
   });
 
-const serialize = () => {
-  let tail: Promise<unknown> = Promise.resolve();
-  return <T>(task: () => Promise<T>): Promise<T> => {
-    const run = tail.then(task);
-    tail = run.catch(() => undefined);
-    return run;
-  };
-};
+export const verifyNodeSignature = (publicKey: Uint8Array, digest: Hex, signature: Hex): boolean =>
+  Result.try(() => ml_dsa65.verify(hexToBytes(signature), hexToBytes(digest), publicKey)).unwrapOr(
+    false,
+  );
 
 export const openResultSigner = async (
   deps: ResultSignerDeps,
@@ -100,13 +97,13 @@ export const openResultSigner = async (
     return Result.err(loaded.error);
   }
   let last = loaded.value;
-  const exclusive = serialize();
+  const exclusive = oneAtATime();
 
   const signNew = async (
     nonce: bigint,
     digest: Hex,
   ): Promise<Result<SignedNonce, NonceStoreWriteError>> => {
-    const signed: SignedNonce = { nonce, digest, signature: signDigest(deps.key, digest) };
+    const signed: SignedNonce = { nonce, digest, signature: signMessage(deps.key, digest) };
     const saved = await deps.store.save(signed);
     return saved.map(() => {
       last = signed;
