@@ -18,8 +18,8 @@ contract GhostAccount {
 
     event Executed(uint256 indexed nonce, address indexed to, uint256 value, bytes32 dataHash);
 
-    error WrongNonce(uint256 expected, uint256 given);
-    error WrongPublicKey(bytes32 expected, bytes32 given);
+    error WrongNonce(uint256 given, uint256 expected);
+    error WrongPublicKey(bytes32 given, bytes32 expected);
     error InvalidSignature();
     error CallFailed(bytes returnData);
 
@@ -46,7 +46,7 @@ contract GhostAccount {
         external
         returns (bytes memory result)
     {
-        if (callNonce != nonce) revert WrongNonce(nonce, callNonce);
+        if (callNonce != nonce) revert WrongNonce(callNonce, nonce);
         checkSignature(executeDigest(call, callNonce), signature);
         nonce = callNonce + 1;
         emit Executed(callNonce, call.to, call.value, keccak256(call.data));
@@ -58,7 +58,7 @@ contract GhostAccount {
     function checkSignature(bytes32 digest, bytes calldata signature) private view {
         (bytes memory publicKey, bytes memory mlDsaSignature) = abi.decode(signature, (bytes, bytes));
         bytes32 givenHash = keccak256(publicKey);
-        if (givenHash != publicKeyHash) revert WrongPublicKey(publicKeyHash, givenHash);
+        if (givenHash != publicKeyHash) revert WrongPublicKey(givenHash, publicKeyHash);
         if (!MlDsa65.verify(publicKey, mlDsaSignature, abi.encodePacked(digest))) revert InvalidSignature();
     }
 }

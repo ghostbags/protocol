@@ -529,8 +529,8 @@ The input is 168 bytes. `executeDigest(call, nonce)` returns the digest. The acc
 
 `call` is the struct `AccountCall { address to; uint256 value; bytes data; }`. `signature` is `abi.encode(bytes publicKey, bytes mlDsaSignature)`: the account stores only `publicKeyHash`, so each call carries the public key. `execute` checks, in this order:
 
-1. `nonce` is the account nonce, else `WrongNonce(expected, given)`. A replayed call reverts here.
-2. `keccak256(publicKey)` is `publicKeyHash`, else `WrongPublicKey(expected, given)`.
+1. `nonce` is the account nonce, else `WrongNonce(given, expected)`. A replayed call reverts here.
+2. `keccak256(publicKey)` is `publicKeyHash`, else `WrongPublicKey(given, expected)`.
 3. The ML-DSA-65 precompile returns the 32-byte word 1 for `publicKey ‖ mlDsaSignature ‖ digest`, else `InvalidSignature()`. A call with another `to`, `value`, `data` or nonce than the signed one gives `InvalidSignature()`.
 
 Then the account adds 1 to its nonce, emits `Executed(nonce, to, value, keccak256(data))`, and calls `to` with `value` and `data`. If the call reverts, `execute` reverts with `CallFailed(returnData)`, and the nonce does not change. `execute` returns the return data of the call.

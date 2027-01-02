@@ -420,7 +420,7 @@ describe("submitGhostAccountExecute", () => {
     const { client, plan, calls } = await plannedCall({
       deployed: true,
       nonce: 0n,
-      callReverts: `0x${WRONG_NONCE_SELECTOR}${word(1n).slice(2)}${word(0n).slice(2)}`,
+      callReverts: `0x${WRONG_NONCE_SELECTOR}${word(0n).slice(2)}${word(1n).slice(2)}`,
     });
 
     const error = await rejectionOf(() => submitGhostAccountExecute(client, plan));

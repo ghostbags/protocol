@@ -67,16 +67,16 @@ export const ghostAccountAbi = [
     type: "error",
     name: "WrongNonce",
     inputs: [
-      { name: "expected", type: "uint256" },
       { name: "given", type: "uint256" },
+      { name: "expected", type: "uint256" },
     ],
   },
   {
     type: "error",
     name: "WrongPublicKey",
     inputs: [
-      { name: "expected", type: "bytes32" },
       { name: "given", type: "bytes32" },
+      { name: "expected", type: "bytes32" },
     ],
   },
 ] as const;

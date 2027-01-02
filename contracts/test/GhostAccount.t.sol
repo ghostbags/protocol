@@ -94,12 +94,12 @@ contract GhostAccountTest is Test {
     function test_AReplayedCallReverts() public {
         execute(vectors[TOKEN_CALL]);
 
-        vm.expectRevert(abi.encodeWithSelector(GhostAccount.WrongNonce.selector, 1, 0));
+        vm.expectRevert(abi.encodeWithSelector(GhostAccount.WrongNonce.selector, 0, 1));
         execute(vectors[TOKEN_CALL]);
     }
 
     function test_ACallWithALaterNonceReverts() public {
-        vm.expectRevert(abi.encodeWithSelector(GhostAccount.WrongNonce.selector, 0, 1));
+        vm.expectRevert(abi.encodeWithSelector(GhostAccount.WrongNonce.selector, 1, 0));
         execute(vectors[NATIVE_CALL]);
     }
 
@@ -143,7 +143,7 @@ contract GhostAccountTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                GhostAccount.WrongPublicKey.selector, account.publicKeyHash(), keccak256(other.publicKey)
+                GhostAccount.WrongPublicKey.selector, keccak256(other.publicKey), account.publicKeyHash()
             )
         );
         account.execute(callOf(other), 0, other.signature);
