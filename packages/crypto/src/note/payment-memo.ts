@@ -7,7 +7,7 @@ import {
   sealHandshake,
   sealTagged,
 } from "@orbinum/crypto";
-import { Result, TaggedError } from "better-result";
+import { panic, Result, TaggedError } from "better-result";
 import { bytesToHex } from "viem";
 import {
   checkKeyBundle,
@@ -195,10 +195,10 @@ const sealWithLibrary = (
       ),
     catch: (cause): SealHandshakeMemoError =>
       isLoaded() ? keyBundleError("xWingKey", KEY_BUNDLE_LENGTH) : notLoaded(cause),
-  }).andThen((sealed) =>
+  }).map((sealed): SealedHandshakeMemo =>
     sealed === undefined
-      ? Result.err(notLoaded("@orbinum/crypto sealHandshake gave no memo and channel."))
-      : Result.ok<SealedHandshakeMemo>({ memo: `0x${sealed.memo}`, channel: sealed.channel }),
+      ? panic("@orbinum/crypto sealHandshake gave no memo and channel.")
+      : { memo: `0x${sealed.memo}`, channel: sealed.channel },
   );
 
 export const sealHandshakeMemo = (
