@@ -962,6 +962,59 @@ A result on the feed gives status 200 and `{ "nonce": "7", "digest": "0x…" }`.
 | 422    | `DigestMismatch` | `digest` is not the signed result digest of `fields`                            |
 | 422    | `BadSignatures`  | Fewer than 2 signatures, not in ascending order, a wrong key or a bad signature |
 
+## Proof archive routes
+
+The **Proof archive** keeps the raw STARK proof of each `transact` result in 2 copies. The name of a proof is its `proofHash`: `keccak256` of the proof bytes, the value in the signed result digest and in the result that the **Pool** gets.
+
+| Route                    | Response                                                                                                                                                                                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /proof/{proofHash}` | Status 200 with the raw proof bytes, `Content-Type: application/octet-stream`, `Cache-Control: public, max-age=31536000, immutable`, and `x-ghostbags-archive-copy: 1` or `2`: the copy that served the proof                                             |
+| `PUT /proof/{proofHash}` | Stores a proof that the **Committee** signed in both copies. See "Proof upload" below                                                                                                                                                                     |
+| `GET /health`            | `{ "service": "archive", "status": "ok", "copies": [{ "copy": 1, "kind": "directory", "publicUrl": "https://…" }, { "copy": 2, "kind": "s3", "publicUrl": null }] }`. `kind` is `directory` or `s3`. `publicUrl` is the public URL of the copy, or `null` |
+
+- `proofHash` is `0x` and 64 hex digits, in any case, else status 400 with the code `BadProofHash`.
+- `GET` reads copy 1 first and then copy 2. `?copy=1` or `?copy=2` reads one copy only, and another value gives status 400 with the code `BadCopy`. The archive serves only bytes whose `keccak256` is `proofHash`. No copy with the proof gives status 404 with the code `ProofNotFound`. When a copy that was read failed or had other bytes, and no copy served the proof, the status is 503 with the code `CopiesUnavailable`.
+- Each copy holds a proof at the key `proof/{proofHash}`, with `proofHash` in lower case. A public copy (a public bucket or a web server over a folder) therefore serves the same bytes at `{public URL}/proof/{proofHash}`.
+
+To check a proof, download it from any copy, check that its `keccak256` is the `proofHash` of the result on the chain, and verify it with `verifyTransfer` of `@orbinum/crypto` 0.3.1 against the statement that `privateSendStatement` rebuilds from the `publicData` (see "Transact result of a private send").
+
+### Proof upload
+
+The body of `PUT /proof/{proofHash}` is JSON: the proof and the signed result in the form of the **Pending feed**.
+
+```json
+{
+  "proof": "0x…",
+  "result": {
+    "fields": {
+      "chainId": "1952",
+      "pool": "0x…",
+      "kind": "transact",
+      "proofHash": "0x…",
+      "publicData": "0x…",
+      "oldRoot": "0x…",
+      "newRoot": "0x…",
+      "nonce": "7"
+    },
+    "digest": "0x…",
+    "signatures": [{ "nodeId": 1, "publicKey": "0x…", "signature": "0x…" }]
+  }
+}
+```
+
+The archive recomputes the signed result digest from `fields` and checks each signature with the **Committee** key of its `nodeId` (not with the `publicKey` of the body). It counts each node once. A stored proof gives status 200 and `{ "proofHash": "0x…", "copies": [{ "copy": 1, "status": "stored" }, { "copy": 2, "status": "stored" }] }`. Sending the same proof again is safe.
+
+| Status | Code                   | When                                                                                                             |
+| ------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 400    | `BadUpload`            | The body is not JSON, or it has no proof as `0x` and hex, or no signed result                                    |
+| 400    | `ProofHashMismatch`    | `keccak256(proof)` or the `proofHash` of `fields` is not the hash in the path                                    |
+| 403    | `NotSignedByCommittee` | Fewer than 2 **Committee** nodes signed the digest of `fields`                                                   |
+| 413    | `ProofTooLarge`        | The proof is larger than the limit of the archive (262144 bytes by default), or the body is too large            |
+| 422    | `NotTransact`          | `kind` is not `transact`. A `commitShields` result has no STARK proof                                            |
+| 503    | `CopiesUnavailable`    | A copy did not store the proof. `copies` in the body has `"status": "failed"` for it. Send the proof again later |
+
+The **Leader** sends each signed `transact` proof to its archive (`VERIFIER_ARCHIVE_URL`) right after the **Committee** signs it.
+
 ## Relayer routes
 
 | Route         | Response                                                                                                                                                                                                                                                                                                           |
