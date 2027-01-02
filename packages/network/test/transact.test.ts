@@ -20,7 +20,7 @@ import {
 } from "./private-sends.ts";
 import type { FakeTransactChain, PrivateSends } from "./private-sends.ts";
 
-let sends: PrivateSends = { tree: { size: 0, levels: [] }, root: "0x", requests: [] };
+let sends: PrivateSends = { tree: { size: 0, levels: [] }, leaves: [], root: "0x", requests: [] };
 
 beforeAll(async () => {
   (await loadCryptoLibrary()).unwrap();

@@ -38,13 +38,18 @@ const counterRandom = (start: number) => {
 
 export type PrivateSends = {
   readonly tree: NoteTree;
+  readonly leaves: ReadonlyArray<Hex>;
   readonly root: Hex;
   readonly requests: ReadonlyArray<VerifyRequest>;
 };
 
 const prefixed = (value: string): Hex => `0x${value}`;
 
-const sendFrom = (tree: NoteTree, leaf: number, fee: bigint): VerifyRequest => {
+export type SendChain = { readonly chainId: bigint; readonly pool: Address };
+
+const TEST_CHAIN: SendChain = { chainId: SEND_CHAIN_ID, pool: SEND_POOL };
+
+const sendFrom = (tree: NoteTree, leaf: number, fee: bigint, chain: SendChain): VerifyRequest => {
   const sk = spendingKey(SENDER_SEED, 0);
   const sender = owner(sk);
   const receiver = owner(spendingKey(RECEIVER_SEED, 0));
@@ -61,8 +66,8 @@ const sendFrom = (tree: NoteTree, leaf: number, fee: bigint): VerifyRequest => {
     memo(SENDER_SEED, change, blindingOf(0x60 + leaf)),
   ] as const;
   const proved = provePrivateSend({
-    chainId: SEND_CHAIN_ID,
-    pool: SEND_POOL,
+    chainId: chain.chainId,
+    pool: chain.pool,
     spendingKey: sk,
     inputs: [
       {
@@ -88,7 +93,10 @@ const sendFrom = (tree: NoteTree, leaf: number, fee: bigint): VerifyRequest => {
   };
 };
 
-export const makePrivateSends = (fees: ReadonlyArray<bigint>): PrivateSends => {
+export const makePrivateSends = (
+  fees: ReadonlyArray<bigint>,
+  chain: SendChain = TEST_CHAIN,
+): PrivateSends => {
   const sender = owner(spendingKey(SENDER_SEED, 0));
   const leaves = fees.map((_, leaf) =>
     noteCommitment(NOTE_VALUE.toString(), SEND_ASSET, sender, blindingOf(0x10 + leaf)),
@@ -97,7 +105,8 @@ export const makePrivateSends = (fees: ReadonlyArray<bigint>): PrivateSends => {
   return {
     tree,
     root: prefixed(noteTreeRoot(tree).unwrap()),
-    requests: fees.map((fee, leaf) => sendFrom(tree, leaf, fee)),
+    leaves: leaves.map(prefixed),
+    requests: fees.map((fee, leaf) => sendFrom(tree, leaf, fee, chain)),
   };
 };
 

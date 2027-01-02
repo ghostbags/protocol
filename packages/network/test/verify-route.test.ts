@@ -10,7 +10,7 @@ import type { PrivateSends } from "./private-sends.ts";
 import { getStatus, postRaw, postVerify, startVerifyCommittee, stopNodes } from "./verify-nodes.ts";
 import type { Reply } from "./verify-nodes.ts";
 
-let sends: PrivateSends = { tree: { size: 0, levels: [] }, root: "0x", requests: [] };
+let sends: PrivateSends = { tree: { size: 0, levels: [] }, leaves: [], root: "0x", requests: [] };
 let stranger: VerifyRequest | undefined;
 
 beforeAll(async () => {
