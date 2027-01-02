@@ -610,3 +610,35 @@ export {
   type ServiceView,
   stepService,
 } from "./monitor/checks.ts";
+export {
+  DEFAULT_MIN_BALANCE_WEI,
+  loadMonitorConfig,
+  MONITOR_ENV,
+  type MonitorConfig,
+  type MonitorSettings,
+} from "./monitor/config.ts";
+export {
+  ALERT_SOURCE,
+  AlertDeliveryError,
+  encodeAlert,
+  type PostAlert,
+  webhookPoster,
+  type WireAlert,
+} from "./monitor/alerts.ts";
+export {
+  createMonitorApp,
+  type MonitorAppDeps,
+  type MonitorHealth,
+  MONITOR_STATUS_PATH,
+  type WireServiceView,
+  type WireStatus,
+} from "./monitor/app.ts";
+export { BalanceReadError, chainBalanceReader, type ReadBalance } from "./monitor/balance.ts";
+export { checkHealth, parseHealth } from "./monitor/health-client.ts";
+export {
+  type MonitorDeps,
+  type MonitorStartError,
+  runMonitor,
+  type RunningMonitor,
+  startMonitor,
+} from "./monitor/start.ts";

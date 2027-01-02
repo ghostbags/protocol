@@ -73,7 +73,7 @@ describe("the image entry point", () => {
 
     expect(await run.exited).toBe(1);
     expect(run.stderr().trim()).toBe(
-      'The role "ledger" is unknown. Set ROLE to one of: archive, indexer, relayer, screener, verifier.',
+      'The role "ledger" is unknown. Set ROLE to one of: archive, indexer, monitor, relayer, screener, verifier.',
     );
     expect(run.stdout()).toBe("");
   });

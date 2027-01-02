@@ -5,6 +5,8 @@ import type { ArchiveStartError } from "./archive/start.ts";
 import { startArchive } from "./archive/start.ts";
 import type { IndexerStartError } from "./indexer/start.ts";
 import { startIndexer } from "./indexer/start.ts";
+import type { MonitorStartError } from "./monitor/start.ts";
+import { startMonitor } from "./monitor/start.ts";
 import type { RelayerStartError } from "./relayer/start.ts";
 import { startRelayer } from "./relayer/start.ts";
 import type { ScreenerStartError } from "./screener/start.ts";
@@ -15,6 +17,7 @@ import { startPoolVerifier } from "./verifier/start-pool.ts";
 export type ServiceStartError =
   | ArchiveStartError
   | IndexerStartError
+  | MonitorStartError
   | RelayerStartError
   | ScreenerStartError
   | PoolVerifierStartError;
@@ -26,6 +29,7 @@ export type RoleRegistry = Readonly<Record<string, RoleStart>>;
 export const ROLES = {
   archive: (env) => startArchive(env),
   indexer: (env) => startIndexer(env),
+  monitor: (env) => startMonitor(env),
   relayer: (env) => startRelayer(env),
   screener: (env) => startScreener(env),
   verifier: (env) => startPoolVerifier(env),
