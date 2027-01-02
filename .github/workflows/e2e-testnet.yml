@@ -1,0 +1,52 @@
+name: End-to-end tests on testnet
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-testnet
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: End-to-end tests on X Layer testnet
+    runs-on: ubuntu-latest
+    environment: testnet
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          cache: false
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+          cache: false
+      - run: forge soldeer install
+        working-directory: contracts
+      - name: End-to-end tests on testnet
+        run: vp run @ghostbags/e2e#test:testnet
+        env:
+          E2E_SERVICE_PORT: "8600"
+          TESTNET_DEPLOYER_KEY: ${{ secrets.TESTNET_DEPLOYER_KEY }}
+          TESTNET_RELAYER_KEY: ${{ secrets.TESTNET_RELAYER_KEY }}
+          TESTNET_VERIFIER_1_MLDSA_KEY: ${{ secrets.TESTNET_VERIFIER_1_MLDSA_KEY }}
+          TESTNET_VERIFIER_2_MLDSA_KEY: ${{ secrets.TESTNET_VERIFIER_2_MLDSA_KEY }}
+          TESTNET_VERIFIER_3_MLDSA_KEY: ${{ secrets.TESTNET_VERIFIER_3_MLDSA_KEY }}
+          TESTNET_SCREENER_MLDSA_KEY: ${{ secrets.TESTNET_SCREENER_MLDSA_KEY }}
+      - name: Show the transactions of the run
+        if: always()
+        run: |
+          file=packages/e2e/.vitest/testnet-transactions.json
+          [ -f "$file" ] || exit 0
+          {
+            echo '### Testnet transactions'
+            echo
+            jq -r '.[] | "- \(.label): \(.link)"' "$file"
+          } >> "$GITHUB_STEP_SUMMARY"

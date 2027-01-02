@@ -80,13 +80,10 @@ const accountsOf = async (rpcUrl: string): Promise<Accounts> => {
     : { owner, clean: [first, second], listed };
 };
 
-const acceptOnStub = (rpcUrl: string, chainPool: Address): SendScreeningBatch => {
-  const send = batchSender({
-    rpcUrl,
-    account: privateKeyToAccount(SENDER_KEY),
-    pool: chainPool,
-  });
-  return async (plan, signature) => {
+const throughStub =
+  (rpcUrl: string, chainPool: Address) =>
+  (send: SendScreeningBatch): SendScreeningBatch =>
+  async (plan, signature) => {
     const [publicKey, mlDsaSignature] = decodeAbiParameters(
       [{ type: "bytes" }, { type: "bytes" }],
       signature,
@@ -110,7 +107,12 @@ const acceptOnStub = (rpcUrl: string, chainPool: Address): SendScreeningBatch =>
     });
     return send(plan, signature);
   };
-};
+
+const acceptOnStub = (rpcUrl: string, chainPool: Address): SendScreeningBatch =>
+  throughStub(
+    rpcUrl,
+    chainPool,
+  )(batchSender({ rpcUrl, account: privateKeyToAccount(SENDER_KEY), pool: chainPool }));
 
 const statusOf = async (rpcUrl: string, pool: Address, shieldId: bigint): Promise<number> =>
   (
@@ -253,6 +255,46 @@ describe("the screener on a local chain", () => {
       sanctionsList: { addresses: 1 },
       shieldCount: "3",
     });
+    return undefined;
+  });
+
+  it("starts from the environment with a wrapper around its sender, so that its batches land through the wrapper", async () => {
+    const { rpcUrl, chain, accounts } = ready();
+    const outcomes: Array<ScreeningOutcome> = [];
+    const started = await startScreener(
+      {
+        SCREENER_MLDSA_KEY: bytesToHex(SEED),
+        SCREENER_SENDER_KEY: SENDER_KEY,
+        SCREENER_POOL_ADDRESS: chain.pool,
+        SCREENER_SANCTIONS_URL: "http://lists.invalid/sdn.xml",
+        SCREENER_POLL_MS: "50",
+        RPC_URL: rpcUrl,
+        PORT: "0",
+      },
+      {
+        fetchText: () => Promise.resolve(new Response(SDN_LIST(accounts.listed))),
+        wrapSend: throughStub(rpcUrl, chain.pool),
+        onOutcome: (outcome) => {
+          outcomes.push(outcome);
+        },
+      },
+    );
+    if (started.isErr()) {
+      return expect.fail(started.error.message);
+    }
+    state.running = started.value;
+    await expect.poll(() => outcomes.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+    expect(
+      outcomes
+        .slice(0, 2)
+        .map(({ status, decision, shieldIds }) => ({ status, decision, shieldIds })),
+    ).toEqual([
+      { status: "sent", decision: "reject", shieldIds: [2n] },
+      { status: "sent", decision: "approve", shieldIds: [1n, 3n] },
+    ]);
+    expect(await Promise.all([1n, 2n, 3n].map((id) => statusOf(rpcUrl, chain.pool, id)))).toEqual([
+      2, 3, 2,
+    ]);
     return undefined;
   });
 

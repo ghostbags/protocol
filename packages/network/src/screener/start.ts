@@ -9,6 +9,7 @@ import { checkScreenerKey, screeningPoolReader, readPoolScreening } from "./chai
 import { loadScreenerConfig } from "./config.ts";
 import type { FetchText, LoadSanctionsListError } from "./sanctions-source.ts";
 import { sanctionsSource } from "./sanctions-source.ts";
+import type { SendScreeningBatch } from "./pool.ts";
 import type { RoundReport, Screener, ScreeningOutcome } from "./screener.ts";
 import { createScreener } from "./screener.ts";
 import { batchSender } from "./send.ts";
@@ -29,6 +30,7 @@ export type ScreenerStartDeps = {
   readonly fetchText?: FetchText;
   readonly now?: () => Date;
   readonly onOutcome?: (outcome: ScreeningOutcome) => void;
+  readonly wrapSend?: (send: SendScreeningBatch) => SendScreeningBatch;
 };
 
 const describeOutcome = (outcome: ScreeningOutcome): string => {
@@ -82,6 +84,8 @@ const repeat = (task: () => Promise<void>, intervalMs: number): Repeater => {
 
 const defaultFetchText: FetchText = (url) => fetch(url);
 
+const sendAsIs = (send: SendScreeningBatch): SendScreeningBatch => send;
+
 export const startScreener = (
   env: Env,
   deps: ScreenerStartDeps = {},
@@ -100,7 +104,9 @@ export const startScreener = (
     const pool = screeningPoolReader(config.rpcUrl, config.pool);
     const screener = createScreener({
       pool,
-      send: batchSender({ rpcUrl: config.rpcUrl, account: config.account, pool: config.pool }),
+      send: (deps.wrapSend ?? sendAsIs)(
+        batchSender({ rpcUrl: config.rpcUrl, account: config.account, pool: config.pool }),
+      ),
       sign: batchSigner({ key: config.key, chainId: screening.chainId, pool: config.pool }),
       list: () => source.current()?.list,
       maxBatch: config.maxBatch,

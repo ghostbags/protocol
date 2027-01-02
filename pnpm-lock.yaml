@@ -259,6 +259,34 @@ importers:
         specifier: github:okx/xlayer-sdk#31161954c8c279276aecb7c260dc286ca70750cb&path:pqc/js
         version: https://codeload.github.com/okx/xlayer-sdk/tar.gz/31161954c8c279276aecb7c260dc286ca70750cb#path:pqc/js
 
+  packages/e2e:
+    dependencies:
+      '@ghostbags/crypto':
+        specifier: workspace:*
+        version: link:../crypto
+      '@ghostbags/network':
+        specifier: workspace:*
+        version: link:../network
+      '@ghostbags/sdk':
+        specifier: workspace:*
+        version: link:../../sdks/ts
+      better-result:
+        specifier: 'catalog:'
+        version: 3.0.1
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.19(typescript@7.1.2)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.10.0(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)
+
   packages/examples:
     dependencies:
       '@ghostbags/sdk':

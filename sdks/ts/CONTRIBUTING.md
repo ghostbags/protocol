@@ -57,7 +57,7 @@ Add the address to `contracts` in `src/chains/<chain-name>.ts`, with the block i
 
 ## Test on a local chain
 
-The tests in `chain-test/` deploy the contracts from `contracts/out` on an anvil node and put the precompile stub at the ML-DSA-65 address. Each test adds the precompile input of the signatures that it makes to the stub.
+The tests in `chain-test/` deploy the contracts from `contracts/out` on an anvil node and put the precompile stub at the ML-DSA-65 address. Each test adds the precompile input of the signatures that it makes to the stub. `test:chain` is a task in `vite.config.ts` with `cache: false`, so `vp run` always runs it and passes `LOCAL_RPC` to it.
 
 ```sh
 (cd contracts && forge build)

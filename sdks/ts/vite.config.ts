@@ -17,6 +17,14 @@ export default defineConfig({
       alwaysBundle: [/^@ghostbags\//],
     },
   },
+  run: {
+    tasks: {
+      "test:chain": {
+        command: "vp test run --project chain",
+        cache: false,
+      },
+    },
+  },
   test: {
     projects: [
       {

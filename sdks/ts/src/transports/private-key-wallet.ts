@@ -1,7 +1,8 @@
 import { Result } from "better-result";
 import { createWalletClient, hexToBigInt, isAddress, isAddressEqual, isHex } from "viem";
 import type { Address, Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { createNonceManager, privateKeyToAccount } from "viem/accounts";
+import { jsonRpc } from "viem/nonce";
 import { InvalidPrivateKeyError } from "../errors/invalid-private-key-error.ts";
 import { InvalidWalletRequestError } from "../errors/invalid-wallet-request-error.ts";
 import { NoWalletAccountError } from "../errors/no-wallet-account-error.ts";
@@ -100,7 +101,9 @@ const withoutUndefined = ({ to, data, value, gas }: TransactionRequest) => ({
 });
 
 const walletProvider = (privateKey: Hex, transport: ServiceTransport): Eip1193Provider => {
-  const account = privateKeyToAccount(privateKey);
+  const account = privateKeyToAccount(privateKey, {
+    nonceManager: createNonceManager({ source: jsonRpc() }),
+  });
   const viemTransport = toViemTransport(transport);
   const rpc = viemTransport({});
   const wallet = createWalletClient({ account, transport: viemTransport });

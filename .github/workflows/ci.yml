@@ -119,3 +119,45 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: forge soldeer install
       - run: uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
+
+  chain:
+    name: Local chain tests and end-to-end tests
+    needs: changes
+    if: needs.changes.outputs.chain == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          cache: true
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+      - run: forge soldeer install
+        working-directory: contracts
+      - run: forge build
+        working-directory: contracts
+      - name: Network tests on a local chain
+        run: vp run @ghostbags/network#test:chain
+        env:
+          ANVIL_PORT: "8545"
+      - name: Start a local chain for the SDK tests
+        run: |
+          anvil --host 127.0.0.1 --port 8546 --silent &
+          for _ in $(seq 1 50); do
+            cast chain-id --rpc-url http://127.0.0.1:8546 >/dev/null 2>&1 && exit 0
+            sleep 0.2
+          done
+          exit 1
+      - name: SDK tests on a local chain
+        run: vp run @ghostbags/sdk#test:chain
+        env:
+          LOCAL_RPC: http://127.0.0.1:8546
+      - name: End-to-end tests on a local chain
+        run: vp run @ghostbags/e2e#test:local
+        env:
+          ANVIL_PORT: "8547"
+          E2E_SERVICE_PORT: "8600"
