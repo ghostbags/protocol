@@ -7,7 +7,7 @@ import {DeployScript} from "../../script/DeployScript.sol";
 import {GhostDirectory} from "../../src/GhostDirectory.sol";
 
 contract DeployGhostDirectoryTest is Test {
-    uint256 private constant TESTNET_KEY = 0xD1D;
+    uint256 private constant TESTNET_KEY = 0xB0B;
 
     function test_DeploysAnEmptyDirectoryWithTheTestnetKey() public {
         vm.setEnv("TESTNET_DEPLOYER_KEY", vm.toString(bytes32(TESTNET_KEY)));
