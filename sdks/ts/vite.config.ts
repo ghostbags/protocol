@@ -2,9 +2,35 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   pack: {
+    entry: {
+      index: "src/index.ts",
+      actions: "src/actions/index.ts",
+      chains: "src/chains/index.ts",
+    },
     dts: {
       generator: "tsrs",
     },
     exports: true,
+    tsconfig: "tsconfig.build.json",
+    deps: {
+      alwaysBundle: [/^@ghostbags\//],
+    },
+  },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: { name: "unit", include: ["test/**/*.test.ts"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "package",
+          include: ["package-test/**/*.test.ts"],
+          testTimeout: 120_000,
+          hookTimeout: 300_000,
+        },
+      },
+    ],
   },
 });
