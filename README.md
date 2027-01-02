@@ -35,6 +35,7 @@ vp install
 vp check          # format, lint and type checks
 vp run -r test
 vp run -r build
+vp run @ghostbags/sdk#test:package   # pack the SDK and import the tarball in Node.js and a browser bundle
 
 cd contracts
 forge soldeer install
@@ -46,6 +47,8 @@ uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
 CI runs all of these steps on each push to `main`. On a pull request, it runs only the jobs for the files that the pull request changes: format, lint and types for any change except Solidity, the TypeScript tests for package, lockfile and workspace changes, the Foundry jobs for `contracts/`, and Slither for the contract sources (`.github/scripts/changed-areas.sh` has the rules). A change to `ci.yml` or to that script runs every job. A pre-commit hook runs `vp staged`.
 
 To deploy and verify contracts on X Layer testnet or mainnet, see [`docs/deployments.md`](docs/deployments.md). The addresses are in `contracts/deployments/<chainId>/<Contract>.json`.
+
+A maintainer publishes `@ghostbags/sdk` to npm by hand with `./sdks/ts/scripts/publish.sh`. CI never publishes. See [`docs/publishing.md`](docs/publishing.md).
 
 ### Comments
 
@@ -101,8 +104,8 @@ try {
 
 - **Client:** `createGhostClient` returns a plain record with the chain, the app ID and the transports. `transport` is any EIP-1193 wallet (`custom`) or an RPC URL (`http`). `verifiers` and `indexer` are transports for the network services. `fallback` tries the next one if one fails.
 - **Actions:** plain functions from `@ghostbags/sdk/actions`, called as `action(client, parameters)`. Bundlers remove the actions that an app does not import. `client.extend(ghostActions)` adds them as methods, so `client.prepareSend(parameters)` also works.
-- **Chains:** `@ghostbags/sdk/chains` exports `xLayer` and `xLayerTestnet` with the Ghost Bags contract addresses.
-- **Data:** a **Bag** and its state are readonly data with no methods. `scanBag` returns a new bag state, and the caller passes it to the next call. The SDK keeps no hidden state.
+- **Chains:** `@ghostbags/sdk/chains` exports `xLayer` and `xLayerTestnet`. Each chain holds the addresses of the Ghost Bags contracts that are deployed on it. `xLayer` has none until the mainnet deploy.
+- **Data:** a **Bag** and its state are readonly data with no methods. Amounts are `bigint` values in base units, and the pure helpers `parseAmount` and `formatAmount` convert them to and from decimal text. `scanBag` returns a new bag state, and the caller passes it to the next call. The SDK keeps no hidden state.
 - **Prepare, then submit:** an action that spends funds has 2 steps. `prepare*` returns a plan with every fee and **Merge**. `submit*` takes the plan and returns when the action is in a block. The app shows the plan to the user between the 2 steps.
 - **Errors:** an action that fails rejects with a `TaggedError`, which is an `Error` subclass. `isGhostBagsError(error)` narrows it, so `switch (error._tag)` needs no cast. Each action also exports its error union, for example `PrepareSendErrorType`. The SDK wraps wallet and RPC failures in its own errors, so every rejection is a Ghost Bags error.
 - **Inside the SDK:** code follows the rules above and returns `Result` values. Only `sdks/ts/src/shell/throw-on-error.ts` turns an error `Result` into a rejection, and it is the only file where `ghostbags/no-throw` is off. viem does the RPC calls, the ABI encoding and the wallet connection.
