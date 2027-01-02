@@ -16,30 +16,44 @@ export class DigestFieldError extends TaggedError("DigestFieldError")<{
   message: string;
 }> {}
 
-const fieldError = (field: string, expected: string): DigestFieldError =>
+export const fieldError = (field: string, expected: string): DigestFieldError =>
   new DigestFieldError({
     field,
     message: `The "${field}" field must be ${expected}.`,
   });
 
-const hexBody = (hex: Hex): string => hex.slice(2);
+export const hexBody = (hex: Hex): string => hex.slice(2);
 
-const packUint256 = (field: string, value: bigint): Result<string, DigestFieldError> =>
+export const packUint256 = (field: string, value: bigint): Result<string, DigestFieldError> =>
   value >= 0n && value <= UINT256_MAX
     ? Result.ok(value.toString(16).padStart(64, "0"))
     : Result.err(fieldError(field, "an integer from 0 to 2^256 - 1"));
 
-const packAddress = (field: string, value: Hex): Result<string, DigestFieldError> =>
+export const packAddress = (field: string, value: Hex): Result<string, DigestFieldError> =>
   isAddress(value, { strict: true })
     ? Result.ok(hexBody(value).toLowerCase())
     : Result.err(fieldError(field, "a 20-byte address (lowercase or EIP-55 checksum)"));
 
-const packChain = (chain: ProofChain): Result<string, DigestFieldError> =>
-  packUint256("chainId", chain.chainId).andThen((chainId) =>
-    packAddress("pool", chain.pool).map(
-      (pool) => `${hexBody(stringToHex(PROOF_CHAIN_TAG))}${chainId}${pool}`,
+const packContract = (
+  field: string,
+  chainId: bigint,
+  contract: Hex,
+): Result<string, DigestFieldError> =>
+  packUint256("chainId", chainId).andThen((chain) =>
+    packAddress(field, contract).map(
+      (address) => `${hexBody(stringToHex(PROOF_CHAIN_TAG))}${chain}${address}`,
     ),
   );
+
+export const contractDomain = (
+  field: string,
+  chainId: bigint,
+  contract: Hex,
+): Result<string, DigestFieldError> =>
+  packContract(field, chainId, contract).map((packed) => hexBody(keccak256(`0x${packed}`)));
+
+const packChain = (chain: ProofChain): Result<string, DigestFieldError> =>
+  packContract("pool", chain.chainId, chain.pool);
 
 export const encodeProofChainDomain = (chain: ProofChain): Result<Hex, DigestFieldError> =>
   packChain(chain).map((packed): Hex => `0x${packed}`);

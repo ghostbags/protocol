@@ -2,7 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import {
   APP_KEY_CASES,
   APP_KEYS_SUITE,
+  APP_REGISTRATION_CASES,
+  APP_REGISTRATIONS_SUITE,
   appKeyVectorFile,
+  appRegistrationVectorFile,
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
@@ -21,6 +24,10 @@ const files = [
   {
     name: `${APP_KEYS_SUITE}.json`,
     text: formatVectorFile(appKeyVectorFile(APP_KEY_CASES)),
+  },
+  {
+    name: `${APP_REGISTRATIONS_SUITE}.json`,
+    text: formatVectorFile(appRegistrationVectorFile(APP_REGISTRATION_CASES)),
   },
   {
     name: `${COMMITTEE_SIGNATURES_SUITE}.json`,

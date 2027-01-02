@@ -11,6 +11,7 @@ export const xLayerTestnet = {
     default: { name: "OKX Explorer", url: "https://web3.okx.com/explorer/x-layer-testnet" },
   },
   contracts: {
+    ghostPass: { address: "0x2D58c40Fe38c65b3C64595f099E9261D596c49dE", blockCreated: 50_412_633 },
     multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11", blockCreated: 624_344 },
   },
   testnet: true,

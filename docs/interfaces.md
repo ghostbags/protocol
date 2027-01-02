@@ -87,6 +87,39 @@ All entries must be valid. A third entry that is not valid makes the call revert
 
 On X Layer testnet, a call with 2 signatures uses about 452,000 gas, and most of it is for the 10.5 KB of calldata. A call with 3 signatures uses about 666,000 gas.
 
+## App registration digest
+
+An **Integrator** registers an **App** with `GhostPass.registerApp(appName, feeRecipient, feeBps, publicKey, signature)`. `signature` is an ML-DSA-65 signature of this 32-byte digest by the App key `publicKey`:
+
+```
+digest = keccak256(
+  "GhostBags.v1.registerApp" ‖ keccak256("GhostBags.v1" ‖ chainId ‖ ghostPass) ‖ holder ‖ keccak256(appName) ‖ feeRecipient ‖ feeBps ‖ nonce
+)
+```
+
+| Field                                             | Type      | Bytes | Value                                                                                                        |
+| ------------------------------------------------- | --------- | ----- | ------------------------------------------------------------------------------------------------------------ |
+| tag                                               | `bytes24` | 24    | The ASCII text `GhostBags.v1.registerApp`                                                                    |
+| `keccak256("GhostBags.v1" ‖ chainId ‖ ghostPass)` | `bytes32` | 32    | The domain of the `GhostPass` contract. It is the proof chain domain with the `GhostPass` address as `pool`. |
+| `holder`                                          | `address` | 20    | The account that sends `registerApp`. It gets the **GhostPass**.                                             |
+| `keccak256(appName)`                              | `bytes32` | 32    | The hash of the UTF-8 bytes of the App name                                                                  |
+| `feeRecipient`                                    | `address` | 20    | The account that gets the **App fee**                                                                        |
+| `feeBps`                                          | `uint16`  | 2     | The **App fee** in basis points                                                                              |
+| `nonce`                                           | `uint256` | 32    | Always `0` for a registration                                                                                |
+
+The input is 162 bytes. `GhostPass` computes the digest with `block.chainid`, `address(this)` and `msg.sender`, so a signature is good for one chain, one `GhostPass` and one holder. Another account cannot send a copy of the transaction to take the **GhostPass**.
+
+`registerApp` checks, in this order:
+
+1. `feeBps` is at most 30, else `FeeTooHigh(feeBps, 30)`.
+2. `feeRecipient` is not the zero address, else `ZeroFeeRecipient()`.
+3. No **App** has this public key, else `PublicKeyAlreadyRegistered(appId)`. One App key registers one **App**.
+4. The ML-DSA-65 precompile returns the 32-byte word 1 for `publicKey ‖ signature ‖ digest`, else `InvalidSignature()`. A public key that is not 1952 bytes or a signature that is not 3309 bytes also gives `InvalidSignature()`.
+
+Then `GhostPass` stores the name, the fee recipient, the fee, `keccak256(publicKey)` and the nonce 1, and mints the **GhostPass** to the holder with the next App ID (the first is 1). It emits `Transfer(0, holder, appId)`, `Locked(appId)` (ERC-5192) and `AppRegistered(appId, holder, feeRecipient, feeBps, publicKeyHash, name)`. Each later change to the **App** signs the next nonce, starting at 1.
+
+The **GhostPass** is soulbound: `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll` revert with `Soulbound()`, and `locked(appId)` is always true. The holder has no other rights.
+
 ## Code
 
 | Format               | TypeScript (`@ghostbags/crypto`)                                                        | Solidity (`contracts/src/`)                                                                     |
@@ -96,7 +129,10 @@ On X Layer testnet, a call with 2 signatures uses about 452,000 gas, and most of
 | Packed input         | `encodeProofChainDomain`, `encodeResultDigest`                                          |                                                                                                 |
 | Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                             | `CommitteeVerifier.keyHash(node)`                                                               |
 | Committee signatures |                                                                                         | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
+| App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                        | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 
 In Solidity, `kind` is the `ResultKind` enum (`Transact` is 0, `CommitShields` is 1). A root that is not 48 bytes reverts with `InvalidRootLength(length)`.
+
+The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.verify(publicKey, signature, message)` is true only when the call succeeds and returns a 32-byte word equal to 1, and it is false for a public key that is not 1952 bytes or a signature that is not 3309 bytes.

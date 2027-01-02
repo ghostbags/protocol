@@ -74,3 +74,16 @@ export {
   committeeSignatureVectorFile,
   parseCommitteeSignatureVectors,
 } from "./vectors/committee-signatures.ts";
+export {
+  APP_REGISTRATION_TAG,
+  appRegistrationDigest,
+  type AppRegistrationFields,
+  encodeAppRegistration,
+} from "./digest/app-registration.ts";
+export {
+  APP_REGISTRATION_CASES,
+  APP_REGISTRATIONS_SUITE,
+  type AppRegistrationVector,
+  appRegistrationVectorFile,
+  parseAppRegistrationVectors,
+} from "./vectors/app-registrations.ts";
