@@ -13,3 +13,4 @@ contracts/dependencies/
 !.env.example
 *.key
 .vitest/
+contracts/deployments/31337/
