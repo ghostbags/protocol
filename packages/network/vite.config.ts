@@ -5,7 +5,7 @@ export default defineConfig({
     dts: {
       generator: "tsrs",
     },
-    exports: true,
+    exports: { devExports: true },
   },
   test: {
     projects: [
