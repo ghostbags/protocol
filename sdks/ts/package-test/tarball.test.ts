@@ -121,6 +121,7 @@ const consumerTypes = `
 import {
   bagBalance,
   createGhostClient,
+  deriveAccountKey,
   deriveAppKey,
   exportViewKey,
   fallback,
@@ -145,6 +146,7 @@ import type {
 import {
   getAppEarnings,
   getBundle,
+  getGhostAccount,
   getShieldStatus,
   ghostActions,
   prepareAppChange,
@@ -163,7 +165,11 @@ import type {
   AppChangePlan,
   GetAppEarningsErrorType,
   GetBundleErrorType,
+  GetGhostAccountErrorType,
   GetShieldStatusErrorType,
+  GhostAccountExecutePlan,
+  PrepareGhostAccountExecuteErrorType,
+  SubmitGhostAccountExecuteErrorType,
   PrepareAppChangeErrorType,
   PrepareRegisterAppErrorType,
   SubmitAppChangeErrorType,
@@ -225,6 +231,24 @@ export const changeFailure = (
 
 export const earned = async (): Promise<ReadonlyArray<TokenEarnings>> =>
   (await getAppEarnings(client, { appId: 7 })).earnings;
+
+export const sendFromGhostAccount = async (bagSeed: Uint8Array): Promise<bigint> => {
+  const accountKey = deriveAccountKey(bagSeed, 0);
+  const account = await getGhostAccount(client, { accountKey });
+  if (!account.deployed) {
+    await client.submitDeployGhostAccount(await client.prepareDeployGhostAccount({ accountKey }));
+  }
+  const call: GhostAccountExecutePlan = await client.prepareGhostAccountExecute({
+    accountKey,
+    to: "0x0000000000000000000000000000000000000002",
+    data: "0x",
+  });
+  return (await client.submitGhostAccountExecute(call)).nonce;
+};
+
+export const ghostAccountFailure = (
+  error: GetGhostAccountErrorType | PrepareGhostAccountExecuteErrorType | SubmitGhostAccountExecuteErrorType,
+): string => error._tag;
 
 export const earningsFailure = (error: GetAppEarningsErrorType): string => error._tag;
 
