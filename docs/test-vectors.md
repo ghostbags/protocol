@@ -221,6 +221,61 @@ ML-DSA-65 signatures of a test **Committee** over a signed result digest. Each v
 
 The TypeScript test checks each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`), and each `message` against the `result-digests` file. The Foundry test `contracts/test/CommitteeVerifier.t.sol` installs a stub that accepts the 3 inputs, and checks `CommitteeVerifier` with them. Read the file in Solidity with `contracts/test/utils/CommitteeSignatureVectors.sol`. Its `installStub(vectors)` puts an ML-DSA-65 stub that accepts these inputs at the precompile address.
 
+## Suite `empty-subtrees`
+
+The roots `e_0` to `e_20` of the empty subtrees of the note tree. [`interfaces.md`](interfaces.md) gives the rule. There is one vector for each height.
+
+| Field    | Bytes | Value                                                                   |
+| -------- | ----- | ----------------------------------------------------------------------- |
+| `name`   |       | A unique sentence                                                       |
+| `height` |       | The height `k`, from 0 to 20, a JSON number                             |
+| `root`   | 48    | `e_k`. `e_0` is 48 zero bytes. `e_20` is the first root of the **Pool** |
+
+The TypeScript test checks that each root is the library compression of the root below it.
+
+## Suite `note-trees`
+
+Small note trees with the root and the Merkle path of each leaf.
+
+| Field             | Bytes   | Value                                                       |
+| ----------------- | ------- | ----------------------------------------------------------- |
+| `name`            |         | A unique sentence                                           |
+| `leaves`          | 48 each | The leaves, from index 0                                    |
+| `root`            | 48      | The root of the depth-20 tree                               |
+| `paths`           |         | One path for each leaf: `index` (a JSON number) and `steps` |
+| `steps[].sibling` | 48      | The sibling node, from the leaf up                          |
+| `steps[].right`   |         | `true` when the node on the path is the right child         |
+
+The library form of a digest is the same hex with no `0x`. The TypeScript test folds each path with the library `merkleRoot(leaf, path)` and checks that it gives `root`.
+
+## Suite `transfer-proofs`
+
+**Private send** proofs of `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). [`interfaces.md`](interfaces.md) gives the memo hash and the statement.
+
+The library prover is deterministic: the same witness and entropy always give the same proof. A proof is about 175 KB, so the file holds the proof hash and the inputs that make the proof, not the proof itself. To write the proofs to `packages/crypto/dist/sample-proofs/` (or to another folder):
+
+```sh
+vp run @ghostbags/crypto#sample-proofs
+node packages/crypto/scripts/write-sample-proofs.ts <folder>
+```
+
+The script checks each proof against `proofHash`.
+
+| Field         | Bytes | Value                                                                                                 |
+| ------------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| `name`        |       | A unique sentence                                                                                     |
+| `chainId`     |       | The EVM chain ID, a decimal string                                                                    |
+| `pool`        | 20    | The **Pool** address                                                                                  |
+| `memos`       | any   | The 2 memos. The vectors use tagged memos (101 bytes).                                                |
+| `memoHash`    | 32    | `keccak256(domain ‖ keccak256(memos[0]) ‖ keccak256(memos[1]))`                                       |
+| `witness`     |       | The library witness JSON: `inputs`, `outputs`, `asset`, `fee`, `memoHash`. It holds public test keys. |
+| `entropy`     | 64    | The prover entropy                                                                                    |
+| `statement`   |       | The library statement JSON of the proof                                                               |
+| `proofLength` |       | The length of the proof in bytes                                                                      |
+| `proofHash`   | 32    | `keccak256(proof)`, where `proof = proveTransfer(JSON of witness, entropy)`                           |
+
+The first 2 vectors are the same **Private send** for 2 different **Pool** addresses. The TypeScript test makes each proof again, checks `proofHash` and the statement, verifies the proof with the library, and checks that the proof of the first vector does not verify with the statement of the second.
+
 ## Precompile stub for local chains
 
 Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:

@@ -4,7 +4,7 @@ The TypeScript SDK for Ghost Bags: post-quantum privacy for stablecoins on X Lay
 
 The SDK has the same structure as [viem](https://viem.sh/): a client, transports and actions. It is ESM with types, and it runs in browsers and in Node.js.
 
-> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). They contain the client, the transports, the chains, the **Bag** helpers, the App key and the App registration. The other actions come in later versions. The API can change in each `0.0.x` version.
+> **Pre-release.** Versions `0.0.x` are for tests on X Layer testnet (chain 1952). They contain the client, the transports, the chains, the **Bag** helpers, the App key, the App registration and the **Private send** proof. The other actions come in later versions. The API can change in each `0.0.x` version.
 
 ## Install
 
@@ -16,11 +16,12 @@ npm install --save-exact @ghostbags/sdk
 
 ## Entry points
 
-| Import                   | Contents                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ghostbags/sdk`         | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
-| `@ghostbags/sdk/actions` | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                       |
-| `@ghostbags/sdk/chains`  | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                         |
+| Import                         | Contents                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ghostbags/sdk`               | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
+| `@ghostbags/sdk/actions`       | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                       |
+| `@ghostbags/sdk/chains`        | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                         |
+| `@ghostbags/sdk/prover-worker` | `serveProver`, which runs the prover in a Web Worker                                                                                                          |
 
 Each action is a separate export. A bundler removes the actions that your app does not import.
 
@@ -45,6 +46,7 @@ const withMethods = client.extend(ghostActions);
 - `transport` connects to the chain. `custom(provider)` takes any EIP-1193 wallet. `http(url)` takes an RPC URL.
 - `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
 - `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
+- `prover` is optional. By default, proofs run on the calling thread (`localProver()`). `workerProver(worker)` runs them in a Web Worker (see [Private send proof](#private-send-proof)).
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
 
 ## Bag
@@ -134,6 +136,62 @@ const { appId, transactionHash } = await submitRegisterApp(client, plan);
 | `AppRegistrationFailedError`   | The transaction reverted or has no `AppRegistered` event. Field: `transactionHash`                         |
 | `WalletRejectedError`          | The wallet rejected the transaction                                                                        |
 | `RpcRequestError`              | The chain RPC failed                                                                                       |
+
+## Private send proof
+
+A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
+
+```ts
+import { createGhostClient, custom, loadCrypto, workerProver } from "@ghostbags/sdk";
+import { provePrivateSend } from "@ghostbags/sdk/actions";
+
+await loadCrypto();
+
+const worker = new Worker(new URL("./prover.worker.js", import.meta.url), { type: "module" });
+const client = createGhostClient({
+  chain,
+  transport: custom(window.okxwallet),
+  prover: workerProver(worker),
+});
+
+const { proof, proofHash, statement } = await provePrivateSend(client, {
+  bag,
+  inputs: [{ value: 1_000_000n, blinding, path }],
+  outputs: [
+    { value: 700_000n, owner: receiverOwner, blinding: receiverBlinding },
+    { value: 298_000n, owner: bag.owner, blinding: changeBlinding },
+  ],
+  asset: 1,
+  fee: 2_000n,
+  memos: [receiverMemo, changeMemo],
+});
+```
+
+The worker file, `prover.worker.js`:
+
+```ts
+import { serveProver } from "@ghostbags/sdk/prover-worker";
+
+serveProver(self);
+```
+
+- The inputs must add up to the outputs and the **Network fee** (`fee`). Amounts are `bigint` values in base units.
+- `path` is the Merkle path of the input **Note** in the note tree: 20 steps of `{ sibling, right }`.
+- The SDK pads a send with 1 input or 1 output with a value-0 dummy **Note**, so each proof has 2 inputs and 2 outputs.
+- The proof is valid for one chain and one **Pool**. Its `memoHash` is `keccak256(domain ‖ keccak256(memos[0]) ‖ keccak256(memos[1]))`, where `domain` comes from the chain ID and the `ghostPool` address of the client's chain. A proof for one **Pool** does not verify for another.
+- `proofHash` is `keccak256(proof)`.
+- `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file.
+- In a browser on a server CPU, one proof takes about 185 ms, on the main thread or in a worker. A phone is slower.
+
+| Error                      | When                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------- |
+| `InvalidPrivateSendError`  | A field is bad, for example 3 inputs, a bad digest or a bad path. Field: `field`            |
+| `ValueNotConservedError`   | The inputs are not the outputs and the fee. Fields: `inputTotal`, `outputTotal`, `fee`      |
+| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                 |
+| `TransferProveError`       | `@orbinum/crypto` refused the witness, for example because the same **Note** is spent twice |
+| `CryptoNotLoadedError`     | `loadCrypto()` was not called                                                               |
+| `CryptoLoadError`          | The worker cannot load the WASM module                                                      |
+| `ProverWorkerError`        | The worker reply is not a proof, for example because the worker runs another SDK version    |
 
 ## Errors
 
