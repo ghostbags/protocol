@@ -85,4 +85,20 @@ describe("privateKeyWallet", () => {
     expect(isGhostBagsError(error) && error._tag).toBe("NoWalletAccountError");
     expect(calls).toStrictEqual([]);
   });
+
+  it("refuses an eth_sendTransaction with no transaction object", async () => {
+    const wallet = privateKeyWallet(ANVIL_KEY_0, http("https://rpc.example"));
+
+    const error: unknown = await wallet
+      .request({ method: "eth_sendTransaction", params: "not a list" })
+      .then(
+        () => expect.fail("the request should fail"),
+        (error_: unknown) => error_,
+      );
+
+    expect(error).toMatchObject({
+      _tag: "InvalidWalletRequestError",
+      method: "eth_sendTransaction",
+    });
+  });
 });

@@ -3,6 +3,7 @@ import { createWalletClient, hexToBigInt, isAddress, isAddressEqual, isHex } fro
 import type { Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { InvalidPrivateKeyError } from "../errors/invalid-private-key-error.ts";
+import { InvalidWalletRequestError } from "../errors/invalid-wallet-request-error.ts";
 import { NoWalletAccountError } from "../errors/no-wallet-account-error.ts";
 import { throwOnErrorSync } from "../shell/throw-on-error.ts";
 import { toViemTransport } from "./to-viem-transport.ts";
@@ -64,13 +65,19 @@ const notThisAccount = (account: Address): NoWalletAccountError =>
     message: `The wallet has only the account ${account}. Send the transaction from it.`,
   });
 
+const invalidTransaction = (): InvalidWalletRequestError =>
+  new InvalidWalletRequestError({
+    method: "eth_sendTransaction",
+    message: "eth_sendTransaction takes a list with one transaction object as its params.",
+  });
+
 const toTransaction = (
   account: Address,
   params: unknown,
-): Result<TransactionRequest, NoWalletAccountError> => {
+): Result<TransactionRequest, InvalidWalletRequestError | NoWalletAccountError> => {
   const transaction: unknown = Array.isArray(params) ? params.at(0) : undefined;
   if (typeof transaction !== "object" || transaction === null) {
-    return Result.err(notThisAccount(account));
+    return Result.err(invalidTransaction());
   }
   const from = addressOf(transaction, "from");
   return from !== undefined && !isAddressEqual(from, account)
@@ -121,6 +128,8 @@ const privateKeyWalletResult = (
   transport: ServiceTransport,
 ): Result<Eip1193Provider, InvalidPrivateKeyError> =>
   checkedKey(privateKey).map((key) => walletProvider(key, transport));
+
+export type PrivateKeyWalletErrorType = InvalidPrivateKeyError;
 
 export const privateKeyWallet: (
   privateKey: string,

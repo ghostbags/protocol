@@ -45,6 +45,7 @@ import { InvalidSendAmountError } from "./invalid-send-amount-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { InvalidUnshieldError } from "./invalid-unshield-error.ts";
 import { InvalidViewKeyError } from "./invalid-view-key-error.ts";
+import { InvalidWalletRequestError } from "./invalid-wallet-request-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { MergedNoteNotFoundError } from "./merged-note-not-found-error.ts";
 import { NoSpendingKeyError } from "./no-spending-key-error.ts";
@@ -125,6 +126,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidShieldAmountError,
   InvalidUnshieldError,
   InvalidViewKeyError,
+  InvalidWalletRequestError,
   KeyBundleMismatchError,
   MergedNoteNotFoundError,
   NoSpendingKeyError,
