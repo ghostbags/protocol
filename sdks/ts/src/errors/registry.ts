@@ -4,9 +4,15 @@ import { AppRegistrationRejectedError } from "./app-registration-rejected-error.
 import { BagSeedExistsError } from "./bag-seed-exists-error.ts";
 import { BagSeedNotFoundError } from "./bag-seed-not-found-error.ts";
 import { BagSeedStorageError } from "./bag-seed-storage-error.ts";
+import { BundleAlreadyRegisteredError } from "./bundle-already-registered-error.ts";
+import { BundleNotFoundError } from "./bundle-not-found-error.ts";
+import { BundleNotRegisteredError } from "./bundle-not-registered-error.ts";
+import { BundleRegistrationFailedError } from "./bundle-registration-failed-error.ts";
+import { BundleRegistrationRejectedError } from "./bundle-registration-rejected-error.ts";
 import { ContractNotDeployedError } from "./contract-not-deployed-error.ts";
 import { CryptoLoadError } from "./crypto-load-error.ts";
 import { CryptoNotLoadedError } from "./crypto-not-loaded-error.ts";
+import { IndexerUnavailableError } from "./indexer-unavailable-error.ts";
 import { InvalidAmountTextError } from "./invalid-amount-text-error.ts";
 import { InvalidAppFeeError } from "./invalid-app-fee-error.ts";
 import { InvalidAppKeyError } from "./invalid-app-key-error.ts";
@@ -15,13 +21,17 @@ import { InvalidAppRegistrationError } from "./invalid-app-registration-error.ts
 import { InvalidBagSeedError } from "./invalid-bag-seed-error.ts";
 import { InvalidDecimalsError } from "./invalid-decimals-error.ts";
 import { InvalidEncryptedBagSeedError } from "./invalid-encrypted-bag-seed-error.ts";
+import { InvalidGhostAddressError } from "./invalid-ghost-address-error.ts";
+import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
+import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
+import { ServiceNotConfiguredError } from "./service-not-configured-error.ts";
 import { ShieldFailedError } from "./shield-failed-error.ts";
 import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
@@ -36,9 +46,15 @@ export const GHOST_BAGS_ERRORS = {
   BagSeedExistsError,
   BagSeedNotFoundError,
   BagSeedStorageError,
+  BundleAlreadyRegisteredError,
+  BundleNotFoundError,
+  BundleNotRegisteredError,
+  BundleRegistrationFailedError,
+  BundleRegistrationRejectedError,
   ContractNotDeployedError,
   CryptoLoadError,
   CryptoNotLoadedError,
+  IndexerUnavailableError,
   InvalidAmountTextError,
   InvalidAppFeeError,
   InvalidAppKeyError,
@@ -47,13 +63,17 @@ export const GHOST_BAGS_ERRORS = {
   InvalidBagSeedError,
   InvalidDecimalsError,
   InvalidEncryptedBagSeedError,
+  InvalidGhostAddressError,
+  InvalidKeyBundleError,
   InvalidMnemonicError,
   InvalidPasswordError,
   InvalidPrivateSendError,
   InvalidShieldAmountError,
+  KeyBundleMismatchError,
   NoWalletAccountError,
   ProverWorkerError,
   RpcRequestError,
+  ServiceNotConfiguredError,
   ShieldFailedError,
   ShieldRejectedError,
   TransferProveError,
