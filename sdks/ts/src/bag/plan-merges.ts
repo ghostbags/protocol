@@ -50,16 +50,16 @@ const direct = (
   return selection.notes.length <= INPUTS[parameters.action] ? selection.notes : undefined;
 };
 
-const mergeInput = (notes: ReadonlyArray<BagNote>, at: number): MergeInput => {
-  const note = notes[at + 1];
+const noteInput = (notes: ReadonlyArray<BagNote>, index: number): MergeInput => {
+  const note = notes[index];
   return note === undefined ? panic("A merge joins 2 notes.") : fromNote(note);
 };
 
 const mergeChain = (notes: ReadonlyArray<BagNote>, fee: bigint): ReadonlyArray<Merge> =>
   notes.slice(1).map((_, at) => ({
     inputs: [
-      at === 0 ? mergeInput(notes, -1) : { source: "merge", merge: at - 1 },
-      mergeInput(notes, at),
+      at === 0 ? noteInput(notes, 0) : { source: "merge", merge: at - 1 },
+      noteInput(notes, at + 1),
     ],
     value: sumOf(notes.slice(0, at + 2)) - BigInt(at + 1) * fee,
     fee,
