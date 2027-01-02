@@ -1,5 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import {
+  APP_KEY_CASES,
+  APP_KEYS_SUITE,
+  appKeyVectorFile,
   formatVectorFile,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
@@ -12,6 +15,10 @@ import {
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
 
 const files = [
+  {
+    name: `${APP_KEYS_SUITE}.json`,
+    text: formatVectorFile(appKeyVectorFile(APP_KEY_CASES)),
+  },
   {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,
     text: formatVectorFile(precompileSignatureVectorFile(PRECOMPILE_SIGNATURE_CASES)),
