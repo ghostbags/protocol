@@ -15,7 +15,8 @@ abstract contract ShieldQueue is PoolBase {
         Queued,
         Approved,
         Rejected,
-        Refunded
+        Refunded,
+        Committed
     }
 
     struct Shield {
