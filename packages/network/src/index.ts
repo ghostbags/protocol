@@ -28,3 +28,8 @@ export {
   type SignResultError,
   StaleNonceError,
 } from "./verifier/signer.ts";
+export { createVerifierApp, type VerifierAppDeps } from "./verifier/app.ts";
+export { type VerifierHealth } from "./verifier/health.ts";
+export { type ErrorBody } from "./shared/http.ts";
+export { ListenError, type RunningService } from "./shared/http.ts";
+export { startVerifier, type VerifierStartError } from "./verifier/start.ts";
