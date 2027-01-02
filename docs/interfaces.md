@@ -801,7 +801,7 @@ A node signs the signed result digest of at most one result for each nonce, and 
 ```
 
 - `proof` is the raw STARK proof. `statement` is the library statement of the proof (see "Private send memo hash"). `memos` are the memos of the 2 outputs, in output order. `token` is the token of the notes.
-- The node checks, in this order: the rate limit of the client IP, the size of the body, the form, the size of the proof, the 2 memos (each is a tagged or a handshake memo of the library), the fee (at least the **Network fee** of the node), the memo hash (it must bind this chain, this **Pool** and the 2 memos), the token (its asset in the pool settings is the asset of the statement), the roots (each is one of the recent roots of the **Pool**), and the nullifiers (different and not spent). Only then does a node check the STARK proof.
+- The node checks, in this order: the size of the body, the rate limit of the client IP, the form, the size of the proof, the 2 memos (each is a tagged or a handshake memo of the library), the fee (at least the **Network fee** of the node), the memo hash (it must bind this chain, this **Pool** and the 2 memos), the token (its asset in the pool settings is the asset of the statement), the roots (each is one of the recent roots of the **Pool**), and the nullifiers (different and not spent). Only then does a node check the STARK proof.
 - Node 2 and node 3 forward the proof to the **Leader** after the cheap checks, and give back the answer of the **Leader**. The **Leader** builds the result, and each co-signer checks the STARK proof again when it builds its own copy.
 - The **Leader** keeps the state of each proof by its `proofHash`. The same proof again, on any node, gives the same answer. It does not make a second result.
 
