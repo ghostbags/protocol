@@ -8,49 +8,82 @@ import {
   verifyPrivateSend,
 } from "@ghostbags/crypto";
 import type {
-  NoteTree,
   PrivateSendData,
   SignedResultFields,
   TransferStatement,
   VerifyPrivateSendError,
   VerifyPrivateSendParameters,
 } from "@ghostbags/crypto";
-import { memoFormat } from "@orbinum/crypto";
 import { Result, TaggedError } from "better-result";
 import type { Address, Hex } from "viem";
-import { getAddress, hexToBytes, isAddress, isHex, keccak256 } from "viem";
+import { getAddress, hexToBytes, keccak256 } from "viem";
 import { ChainReadError } from "../indexer/log-follower.ts";
 import type { Json, ResultRequest } from "./result.ts";
 import { ResultBuildError } from "./result.ts";
+import type { PoolSnapshot, TransactChain, TransactLimits } from "./transact-shared.ts";
+import {
+  bare,
+  checkNetworkFee,
+  checkProofSize,
+  checkRecentRoots,
+  checkTokenAsset,
+  FeeTooLowError,
+  InvalidMemoError,
+  InvalidProofError,
+  isObject,
+  isStrictHex,
+  isToken,
+  MemoHashMismatchError,
+  memoFormatOf,
+  NullifierSpentError,
+  ProofTooLargeError,
+  sameHex,
+  UnknownRootError,
+  UnknownTokenError,
+  VerifyRequestFormatError,
+} from "./transact-shared.ts";
+import type { CheckedUnshield, UnshieldRequest, VerifyUnshieldProof } from "./unshield.ts";
+import {
+  AppFeeTooHighError,
+  checkUnshieldStark,
+  decodeUnshieldRequest,
+  isUnshieldInput,
+  libraryVerifyUnshieldProof,
+  TokenTransferRefusedError,
+  unshieldCheapChecks,
+  unshieldFields,
+  unshieldRequestInput,
+} from "./unshield.ts";
+
+export type {
+  PoolSnapshot,
+  TokenTransfer,
+  TransactChain,
+  TransactLimits,
+  UnshieldQuote,
+} from "./transact-shared.ts";
+export {
+  FeeTooLowError,
+  InvalidMemoError,
+  InvalidProofError,
+  MemoHashMismatchError,
+  NullifierSpentError,
+  ProofTooLargeError,
+  UnknownRootError,
+  UnknownTokenError,
+  VerifyRequestFormatError,
+} from "./transact-shared.ts";
 
 type Pair<T> = readonly [T, T];
 
-export type VerifyRequest = {
+export type PrivateSendRequest = {
   readonly proof: Hex;
   readonly statement: TransferStatement;
   readonly memos: Pair<Hex>;
   readonly token: Address;
 };
 
-export type PoolSnapshot = {
-  readonly nonce: bigint;
-  readonly root: Hex;
-  readonly tree: NoteTree;
-  readonly recentRoots: ReadonlyArray<Hex>;
-};
-
-export type TransactChain = {
-  readonly chainId: bigint;
-  readonly pool: Address;
-  readonly view: () => Promise<Result<PoolSnapshot, ChainReadError>>;
-  readonly spent: (nullifiers: Pair<Hex>) => Promise<Result<Pair<boolean>, ChainReadError>>;
-  readonly assetOf: (token: Address) => Promise<Result<number, ChainReadError>>;
-};
-
-export type TransactLimits = {
-  readonly networkFee: bigint;
-  readonly maxProofBytes: number;
-};
+export type VerifyRequest = PrivateSendRequest | UnshieldRequest;
 
 export type VerifyProof = (
   parameters: VerifyPrivateSendParameters,
@@ -59,56 +92,11 @@ export type VerifyProof = (
 export type TransactDeps = TransactLimits & {
   readonly chain: TransactChain;
   readonly verifyProof: VerifyProof;
+  readonly verifyUnshieldProof?: VerifyUnshieldProof;
 };
-
-export class VerifyRequestFormatError extends TaggedError("VerifyRequestFormatError")<{
-  message: string;
-}> {}
-
-export class ProofTooLargeError extends TaggedError("ProofTooLargeError")<{
-  bytes: number;
-  maxBytes: number;
-  message: string;
-}> {}
-
-export class InvalidMemoError extends TaggedError("InvalidMemoError")<{
-  index: number;
-  message: string;
-}> {}
-
-export class FeeTooLowError extends TaggedError("FeeTooLowError")<{
-  fee: bigint;
-  networkFee: bigint;
-  message: string;
-}> {}
-
-export class MemoHashMismatchError extends TaggedError("MemoHashMismatchError")<{
-  message: string;
-}> {}
-
-export class UnknownTokenError extends TaggedError("UnknownTokenError")<{
-  token: Address;
-  asset: number;
-  message: string;
-}> {}
-
-export class UnknownRootError extends TaggedError("UnknownRootError")<{
-  root: Hex;
-  message: string;
-}> {}
 
 export class DuplicateNullifierError extends TaggedError("DuplicateNullifierError")<{
   message: string;
-}> {}
-
-export class NullifierSpentError extends TaggedError("NullifierSpentError")<{
-  nullifier: Hex;
-  message: string;
-}> {}
-
-export class InvalidProofError extends TaggedError("InvalidProofError")<{
-  message: string;
-  cause?: unknown;
 }> {}
 
 export type CheapCheckError =
@@ -121,6 +109,8 @@ export type CheapCheckError =
   | UnknownRootError
   | DuplicateNullifierError
   | NullifierSpentError
+  | AppFeeTooHighError
+  | TokenTransferRefusedError
   | ChainReadError;
 
 export type TransactCheckError = CheapCheckError | InvalidProofError;
@@ -135,6 +125,8 @@ export const TRANSACT_CHECK_ERRORS = [
   UnknownRootError,
   DuplicateNullifierError,
   NullifierSpentError,
+  AppFeeTooHighError,
+  TokenTransferRefusedError,
   ChainReadError,
   InvalidProofError,
 ] as const;
@@ -142,26 +134,20 @@ export const TRANSACT_CHECK_ERRORS = [
 export const isTransactCheckError = (value: unknown): value is TransactCheckError =>
   TRANSACT_CHECK_ERRORS.some((type) => type.is(value));
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isStrictHex = (value: unknown): value is Hex =>
-  typeof value === "string" && isHex(value, { strict: true }) && value.length % 2 === 0;
+export const isUnshieldRequest = (request: VerifyRequest): request is UnshieldRequest =>
+  !("memos" in request);
 
 const isMemoPair = (value: unknown): value is Pair<Hex> =>
   Array.isArray(value) && value.length === 2 && value.every(isStrictHex);
-
-const isToken = (value: unknown): value is string =>
-  typeof value === "string" && isAddress(value, { strict: false });
 
 const BAD_FORM = new VerifyRequestFormatError({
   message:
     "A verify request needs the proof as 0x and then hex, the library statement of the private send, the 2 memos as 0x and then hex, and the token address.",
 });
 
-export const decodeVerifyRequest = (
+const decodePrivateSendRequest = (
   value: unknown,
-): Result<VerifyRequest, VerifyRequestFormatError> =>
+): Result<PrivateSendRequest, VerifyRequestFormatError> =>
   isObject(value) &&
   "proof" in value &&
   isStrictHex(value.proof) &&
@@ -180,7 +166,12 @@ export const decodeVerifyRequest = (
       })
     : Result.err(BAD_FORM);
 
-export const verifyRequestInput = (request: VerifyRequest): Json => ({
+export const decodeVerifyRequest = (
+  value: unknown,
+): Result<VerifyRequest, VerifyRequestFormatError> =>
+  isUnshieldInput(value) ? decodeUnshieldRequest(value) : decodePrivateSendRequest(value);
+
+const privateSendInput = (request: PrivateSendRequest): Json => ({
   proof: request.proof,
   statement: {
     air: request.statement.air,
@@ -195,6 +186,9 @@ export const verifyRequestInput = (request: VerifyRequest): Json => ({
   token: request.token,
 });
 
+export const verifyRequestInput = (request: VerifyRequest): Json =>
+  isUnshieldRequest(request) ? unshieldRequestInput(request) : privateSendInput(request);
+
 export const transactRequest = (request: VerifyRequest): ResultRequest => ({
   kind: "transact",
   input: verifyRequestInput(request),
@@ -202,27 +196,8 @@ export const transactRequest = (request: VerifyRequest): ResultRequest => ({
 
 export const proofHashOf = (request: VerifyRequest): Hex => keccak256(request.proof);
 
-const proofBytes = (request: VerifyRequest): number => (request.proof.length - 2) / 2;
-
-const checkSize = (
-  limits: TransactLimits,
-  request: VerifyRequest,
-): Result<VerifyRequest, ProofTooLargeError> =>
-  proofBytes(request) <= limits.maxProofBytes
-    ? Result.ok(request)
-    : Result.err(
-        new ProofTooLargeError({
-          bytes: proofBytes(request),
-          maxBytes: limits.maxProofBytes,
-          message: `The proof has ${proofBytes(request)} bytes, and a node takes at most ${limits.maxProofBytes}.`,
-        }),
-      );
-
-const formatOf = (memo: Hex): string | undefined =>
-  Result.try(() => memoFormat(hexToBytes(memo))).unwrapOr(undefined);
-
-const checkMemos = (request: VerifyRequest): Result<VerifyRequest, InvalidMemoError> => {
-  const index = request.memos.findIndex((memo) => formatOf(memo) === undefined);
+const checkMemos = (request: PrivateSendRequest): Result<PrivateSendRequest, InvalidMemoError> => {
+  const index = request.memos.findIndex((memo) => memoFormatOf(memo) === undefined);
   return index === -1
     ? Result.ok(request)
     : Result.err(
@@ -233,31 +208,15 @@ const checkMemos = (request: VerifyRequest): Result<VerifyRequest, InvalidMemoEr
       );
 };
 
-const checkFee = (
-  limits: TransactLimits,
-  request: VerifyRequest,
-): Result<VerifyRequest, FeeTooLowError> => {
-  const fee = BigInt(request.statement.fee);
-  return fee >= limits.networkFee
-    ? Result.ok(request)
-    : Result.err(
-        new FeeTooLowError({
-          fee,
-          networkFee: limits.networkFee,
-          message: `The fee of the proof is ${fee} base units, and the Network fee is ${limits.networkFee}.`,
-        }),
-      );
-};
-
-const memoBytes = (request: VerifyRequest): Pair<Uint8Array> => [
+const memoBytes = (request: PrivateSendRequest): Pair<Uint8Array> => [
   hexToBytes(request.memos[0]),
   hexToBytes(request.memos[1]),
 ];
 
 const checkMemoHash = (
   chain: TransactChain,
-  request: VerifyRequest,
-): Result<VerifyRequest, MemoHashMismatchError> =>
+  request: PrivateSendRequest,
+): Result<PrivateSendRequest, MemoHashMismatchError> =>
   privateSendMemoHash({ chainId: chain.chainId, pool: chain.pool, memos: memoBytes(request) })
     .map((memoHash) => memoHash.slice(2))
     .unwrapOr(undefined) === request.statement.memoHash
@@ -269,47 +228,12 @@ const checkMemoHash = (
         }),
       );
 
-const toData = (request: VerifyRequest): Result<PrivateSendData, VerifyRequestFormatError> =>
+const toData = (request: PrivateSendRequest): Result<PrivateSendData, VerifyRequestFormatError> =>
   privateSendData({
     statement: request.statement,
     token: request.token,
     memos: request.memos,
   }).mapError((error) => new VerifyRequestFormatError({ message: error.message }));
-
-const checkToken = async (
-  chain: TransactChain,
-  data: PrivateSendData,
-): Promise<Result<PrivateSendData, UnknownTokenError | ChainReadError>> =>
-  (await chain.assetOf(data.token)).andThen((asset) =>
-    asset !== 0 && asset === data.asset
-      ? Result.ok(data)
-      : Result.err(
-          new UnknownTokenError({
-            token: data.token,
-            asset: data.asset,
-            message: `The Pool has no token ${data.token} with asset ${data.asset}.`,
-          }),
-        ),
-  );
-
-const sameHex = (left: Hex, right: Hex): boolean => left.toLowerCase() === right.toLowerCase();
-
-const checkRoots = (
-  view: PoolSnapshot,
-  data: PrivateSendData,
-): Result<PoolSnapshot, UnknownRootError> => {
-  const unknown = data.roots.find(
-    (root) => !view.recentRoots.some((recent) => sameHex(recent, root)),
-  );
-  return unknown === undefined
-    ? Result.ok(view)
-    : Result.err(
-        new UnknownRootError({
-          root: unknown,
-          message: "The proof uses a root that is not one of the recent roots of the Pool.",
-        }),
-      );
-};
 
 const checkDistinct = (data: PrivateSendData): Result<PrivateSendData, DuplicateNullifierError> =>
   sameHex(data.nullifiers[0], data.nullifiers[1])
@@ -335,34 +259,58 @@ const checkUnspent = async (
         );
   });
 
-export type CheckedTransact = {
-  readonly request: VerifyRequest;
+export type CheckedPrivateSend = {
+  readonly action: "privateSend";
+  readonly request: PrivateSendRequest;
   readonly proofHash: Hex;
   readonly data: PrivateSendData;
   readonly view: PoolSnapshot;
 };
 
+export type CheckedTransact = CheckedPrivateSend | CheckedUnshield;
+
+const privateSendCheapChecks = (
+  deps: TransactDeps,
+  request: PrivateSendRequest,
+): Promise<Result<CheckedPrivateSend, CheapCheckError>> =>
+  Result.gen(async function* () {
+    yield* checkProofSize(deps, request.proof);
+    yield* checkMemos(request);
+    yield* checkNetworkFee(deps, BigInt(request.statement.fee));
+    yield* checkMemoHash(deps.chain, request);
+    const data = yield* toData(request);
+    yield* Result.await(checkTokenAsset(deps.chain, data.token, data.asset));
+    const view = yield* Result.await(deps.chain.view());
+    yield* checkRecentRoots(view, data.roots);
+    yield* checkDistinct(data);
+    yield* Result.await(checkUnspent(deps.chain, data));
+    return Result.ok({
+      action: "privateSend" as const,
+      request,
+      proofHash: proofHashOf(request),
+      data,
+      view,
+    });
+  });
+
+const unshieldDeps = (deps: TransactDeps) => ({
+  chain: deps.chain,
+  networkFee: deps.networkFee,
+  maxProofBytes: deps.maxProofBytes,
+  verifyUnshieldProof: deps.verifyUnshieldProof ?? libraryVerifyUnshieldProof,
+});
+
 export const cheapChecks = (
   deps: TransactDeps,
   request: VerifyRequest,
 ): Promise<Result<CheckedTransact, CheapCheckError>> =>
-  Result.gen(async function* () {
-    yield* checkSize(deps, request);
-    yield* checkMemos(request);
-    yield* checkFee(deps, request);
-    yield* checkMemoHash(deps.chain, request);
-    const data = yield* toData(request);
-    yield* Result.await(checkToken(deps.chain, data));
-    const view = yield* Result.await(deps.chain.view());
-    yield* checkRoots(view, data);
-    yield* checkDistinct(data);
-    yield* Result.await(checkUnspent(deps.chain, data));
-    return Result.ok({ request, proofHash: proofHashOf(request), data, view });
-  });
+  isUnshieldRequest(request)
+    ? unshieldCheapChecks(unshieldDeps(deps), request)
+    : privateSendCheapChecks(deps, request);
 
-const checkStark = (
+const checkPrivateSendStark = (
   deps: TransactDeps,
-  checked: CheckedTransact,
+  checked: CheckedPrivateSend,
 ): Result<CheckedTransact, InvalidProofError> =>
   deps
     .verifyProof({
@@ -381,6 +329,14 @@ const checkStark = (
         }),
     );
 
+const checkStark = (
+  deps: TransactDeps,
+  checked: CheckedTransact,
+): Result<CheckedTransact, InvalidProofError> =>
+  checked.action === "unshield"
+    ? checkUnshieldStark(unshieldDeps(deps), checked)
+    : checkPrivateSendStark(deps, checked);
+
 export const verifyTransact = (
   deps: TransactDeps,
   request: VerifyRequest,
@@ -390,9 +346,7 @@ export const verifyTransact = (
     return checkStark(deps, checked);
   });
 
-const bare = (value: Hex): string => value.slice(2).toLowerCase();
-
-const newRootOf = (checked: CheckedTransact): Result<Hex, InvalidProofError> =>
+const newRootOf = (checked: CheckedPrivateSend): Result<Hex, InvalidProofError> =>
   appendLeaves(checked.view.tree, checked.data.commitments.map(bare))
     .andThen(noteTreeRoot)
     .map((root): Hex => `0x${root}`)
@@ -404,9 +358,9 @@ const newRootOf = (checked: CheckedTransact): Result<Hex, InvalidProofError> =>
         }),
     );
 
-export const transactFields = (
+const privateSendFields = (
   deps: TransactDeps,
-  checked: CheckedTransact,
+  checked: CheckedPrivateSend,
 ): Result<SignedResultFields, InvalidProofError | VerifyRequestFormatError> =>
   Result.gen(function* () {
     const newRoot = yield* newRootOf(checked);
@@ -425,6 +379,14 @@ export const transactFields = (
     };
     return Result.ok(fields);
   });
+
+export const transactFields = (
+  deps: TransactDeps,
+  checked: CheckedTransact,
+): Result<SignedResultFields, InvalidProofError | VerifyRequestFormatError> =>
+  checked.action === "unshield"
+    ? unshieldFields(deps.chain, checked)
+    : privateSendFields(deps, checked);
 
 export const buildTransact =
   (deps: TransactDeps) =>

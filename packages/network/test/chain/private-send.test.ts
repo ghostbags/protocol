@@ -48,7 +48,7 @@ import type {
   RunningPoolVerifier,
   RunningRelayer,
   SendResult,
-  VerifyRequest,
+  PrivateSendRequest,
 } from "../../src/index.ts";
 import { TEST_NODES, verifierEnv } from "../committee-keys.ts";
 import type { Anvil } from "./anvil.ts";
@@ -232,7 +232,7 @@ const sendRequest = (parameters: {
   readonly note: Note;
   readonly paid: bigint;
   readonly counter: number;
-}): VerifyRequest => {
+}): PrivateSendRequest => {
   const { from, to, leaves, leaf, note, paid, counter } = parameters;
   const tree = noteTree(leaves).unwrap();
   const received = noteOf(to, paid, blindingOf(0x40 + counter));
@@ -262,7 +262,7 @@ const sendRequest = (parameters: {
   };
 };
 
-const postVerify = async (request: VerifyRequest) => {
+const postVerify = async (request: PrivateSendRequest) => {
   const [leader] = running().nodes;
   const response = await fetch(`http://127.0.0.1:${leader?.port ?? 0}/verify`, {
     method: "POST",

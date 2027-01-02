@@ -5,6 +5,7 @@ import { expect } from "vite-plus/test";
 import {
   buildTransact,
   libraryVerifyProof,
+  libraryVerifyUnshieldProof,
   loadVerifyConfig,
   startVerifier,
   verifyRequestInput,
@@ -16,6 +17,7 @@ import type {
   VerifierStartError,
   VerifyProof,
   VerifyRequest,
+  VerifyUnshieldProof,
 } from "../src/index.ts";
 import { TEST_NODES, verifierEnv } from "./committee-keys.ts";
 import { stopped } from "./committee-nodes.ts";
@@ -42,6 +44,7 @@ const nonceFile = async (): Promise<string> => {
 
 export type StarkCounter = {
   readonly verifyProof: VerifyProof;
+  readonly verifyUnshieldProof: VerifyUnshieldProof;
   readonly calls: () => number;
 };
 
@@ -51,6 +54,10 @@ export const starkCounter = (): StarkCounter => {
     verifyProof: (parameters) => {
       calls += 1;
       return libraryVerifyProof(parameters);
+    },
+    verifyUnshieldProof: (parameters) => {
+      calls += 1;
+      return libraryVerifyUnshieldProof(parameters);
     },
     calls: () => calls,
   };
@@ -84,6 +91,7 @@ const launchNode = async (
     networkFee: limits.networkFee,
     maxProofBytes: limits.maxProofBytes,
     verifyProof: stark.verifyProof,
+    verifyUnshieldProof: stark.verifyUnshieldProof,
   };
   const started = await startVerifier(
     nodeEnv,

@@ -1,11 +1,24 @@
 import { Result } from "better-result";
-import { createPublicClient, http, parseAbi } from "viem";
+import {
+  BaseError,
+  createPublicClient,
+  decodeFunctionResult,
+  encodeFunctionData,
+  ExecutionRevertedError,
+  http,
+  parseAbi,
+} from "viem";
 import type { Address, Hex } from "viem";
 import type { BlockRange } from "../indexer/log-follower.ts";
 import { ChainReadError } from "../indexer/log-follower.ts";
 import type { PoolState } from "./commit-shields.ts";
 import type { PoolLog, PoolView } from "./pool-view.ts";
-import type { PoolSnapshot, TransactChain } from "./transact.ts";
+import type {
+  PoolSnapshot,
+  TokenTransfer,
+  TransactChain,
+  UnshieldQuote,
+} from "./transact-shared.ts";
 
 export const POOL_VIEW_EVENTS = parseAbi([
   "struct ShieldQuote { uint32 asset; uint16 protocolFeeBps; uint16 appFeeBps; uint256 protocolFee; uint256 appFee; uint256 netAmount; }",
@@ -20,6 +33,11 @@ export const POOL_STATE_ABI = parseAbi([
   "function currentRoot() view returns (bytes)",
   "function nullifierSpent(bytes nullifier) view returns (bool)",
   "function settings() view returns (address)",
+  "function quoteUnshield(address token, uint256 amount, uint256 appId) view returns ((uint16 protocolFeeBps, uint16 appFeeBps, uint256 protocolFee, uint256 appFee, uint256 netAmount, address protocolFeeRecipient, address appFeeRecipient))",
+]);
+
+export const TOKEN_TRANSFER_ABI = parseAbi([
+  "function transfer(address to, uint256 amount) returns (bool)",
 ]);
 
 export const POOL_SETTINGS_ABI = parseAbi([
@@ -34,7 +52,24 @@ export type PoolChain = {
   readonly readState: () => Promise<Result<PoolState, ChainReadError>>;
   readonly spent: (nullifier: Hex) => Promise<Result<boolean, ChainReadError>>;
   readonly assetOf: (token: Address) => Promise<Result<number, ChainReadError>>;
+  readonly quoteUnshield: (
+    token: Address,
+    amount: bigint,
+    appId: bigint,
+  ) => Promise<Result<UnshieldQuote, ChainReadError>>;
+  readonly poolCanPay: (transfer: TokenTransfer) => Promise<Result<boolean, ChainReadError>>;
 };
+
+const isRevert = (cause: unknown): boolean =>
+  cause instanceof BaseError &&
+  cause.walk((inner) => inner instanceof ExecutionRevertedError) !== null;
+
+const transferSucceeded = (data: Hex | undefined): boolean =>
+  data === undefined ||
+  data === "0x" ||
+  Result.try(() =>
+    decodeFunctionResult({ abi: TOKEN_TRANSFER_ABI, functionName: "transfer", data }),
+  ).unwrapOr(false);
 
 type RawArgs = {
   readonly shieldId?: unknown;
@@ -220,13 +255,52 @@ export const poolChain = (rpcUrl: string, pool: Address): PoolChain => {
         },
         catch: readError(`The verifier node cannot read the token settings of the Pool ${pool}.`),
       }),
+    quoteUnshield: (token, amount, appId) =>
+      Result.tryPromise({
+        try: () =>
+          client.readContract({
+            address: pool,
+            abi: POOL_STATE_ABI,
+            functionName: "quoteUnshield",
+            args: [token, amount, appId],
+          }),
+        catch: readError(`The verifier node cannot read the unshield fees of the Pool ${pool}.`),
+      }),
+    poolCanPay: async (transfer) => {
+      const called = await Result.tryPromise({
+        try: () =>
+          client.call({
+            account: pool,
+            to: transfer.token,
+            data: encodeFunctionData({
+              abi: TOKEN_TRANSFER_ABI,
+              functionName: "transfer",
+              args: [transfer.to, transfer.amount],
+            }),
+          }),
+        catch: (cause) => ({ cause }),
+      });
+      if (called.isOk()) {
+        return Result.ok(transferSucceeded(called.value.data));
+      }
+      return isRevert(called.error.cause)
+        ? Result.ok(false)
+        : Result.err(
+            readError(`The verifier node cannot check a token transfer of the Pool ${pool}.`)(
+              called.error.cause,
+            ),
+          );
+    },
   };
 };
 
 export type TransactChainDeps = {
   readonly chainId: bigint;
   readonly pool: Address;
-  readonly chain: Pick<PoolChain, "readState" | "spent" | "assetOf">;
+  readonly chain: Pick<
+    PoolChain,
+    "readState" | "spent" | "assetOf" | "quoteUnshield" | "poolCanPay"
+  >;
   readonly view: () => PoolView;
   readonly retries: number;
   readonly retryMs: number;
@@ -270,4 +344,6 @@ export const poolTransactChain = (deps: TransactChainDeps): TransactChain => ({
     return Result.all([first, second]).map(([a, b]) => [a, b] as const);
   },
   assetOf: deps.chain.assetOf,
+  quoteUnshield: deps.chain.quoteUnshield,
+  poolCanPay: deps.chain.poolCanPay,
 });
