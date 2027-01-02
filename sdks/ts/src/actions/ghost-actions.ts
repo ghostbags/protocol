@@ -28,6 +28,8 @@ import { prepareSend } from "./prepare-send.ts";
 import type { PrepareSendParameters, PrepareSendReturnType } from "./prepare-send.ts";
 import { prepareShield } from "./prepare-shield.ts";
 import type { PrepareShieldParameters, PrepareShieldReturnType } from "./prepare-shield.ts";
+import { prepareUnshield } from "./prepare-unshield.ts";
+import type { PrepareUnshieldParameters, PrepareUnshieldReturnType } from "./prepare-unshield.ts";
 import { provePrivateSend } from "./prove-private-send.ts";
 import type {
   ProvePrivateSendParameters,
@@ -49,6 +51,8 @@ import { submitShield } from "./submit-shield.ts";
 import { submitRefund } from "./submit-refund.ts";
 import type { SubmitRefundParameters, SubmitRefundReturnType } from "./submit-refund.ts";
 import type { SubmitShieldParameters, SubmitShieldReturnType } from "./submit-shield.ts";
+import { submitUnshield } from "./submit-unshield.ts";
+import type { SubmitUnshieldParameters, SubmitUnshieldReturnType } from "./submit-unshield.ts";
 import type {
   SubmitRegisterAppParameters,
   SubmitRegisterAppReturnType,
@@ -75,6 +79,9 @@ export type GhostActions = {
   readonly prepareRefund: (parameters: PrepareRefundParameters) => Promise<PrepareRefundReturnType>;
   readonly prepareSend: (parameters: PrepareSendParameters) => Promise<PrepareSendReturnType>;
   readonly prepareShield: (parameters: PrepareShieldParameters) => Promise<PrepareShieldReturnType>;
+  readonly prepareUnshield: (
+    parameters: PrepareUnshieldParameters,
+  ) => Promise<PrepareUnshieldReturnType>;
   readonly provePrivateSend: (
     parameters: ProvePrivateSendParameters,
   ) => Promise<ProvePrivateSendReturnType>;
@@ -89,6 +96,7 @@ export type GhostActions = {
   readonly submitRefund: (plan: SubmitRefundParameters) => Promise<SubmitRefundReturnType>;
   readonly submitSend: (plan: SubmitSendParameters) => Promise<SubmitSendReturnType>;
   readonly submitShield: (plan: SubmitShieldParameters) => Promise<SubmitShieldReturnType>;
+  readonly submitUnshield: (plan: SubmitUnshieldParameters) => Promise<SubmitUnshieldReturnType>;
 };
 
 export const ghostActions = (client: GhostClientData): GhostActions => ({
@@ -102,6 +110,7 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   prepareRefund: (parameters) => prepareRefund(client, parameters),
   prepareSend: (parameters) => prepareSend(client, parameters),
   prepareShield: (parameters) => prepareShield(client, parameters),
+  prepareUnshield: (parameters) => prepareUnshield(client, parameters),
   provePrivateSend: (parameters) => provePrivateSend(client, parameters),
   scanBag: (parameters) => scanBag(client, parameters),
   submitAppChange: (plan) => submitAppChange(client, plan),
@@ -110,4 +119,5 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   submitRefund: (plan) => submitRefund(client, plan),
   submitSend: (plan) => submitSend(client, plan),
   submitShield: (plan) => submitShield(client, plan),
+  submitUnshield: (plan) => submitUnshield(client, plan),
 });

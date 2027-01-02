@@ -139,10 +139,12 @@ import {
   prepareRegisterApp,
   prepareSend,
   prepareShield,
+  prepareUnshield,
   provePrivateSend,
   scanBag,
   submitSend,
   submitShield,
+  submitUnshield,
 } from "@ghostbags/sdk/actions";
 import type {
   AppChangePlan,
@@ -163,6 +165,9 @@ import type {
   ShieldPlan,
   SubmitSendErrorType,
   SubmitShieldErrorType,
+  PrepareUnshieldErrorType,
+  SubmitUnshieldErrorType,
+  UnshieldPlan,
 } from "@ghostbags/sdk/actions";
 import { serveProver } from "@ghostbags/sdk/prover-worker";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
@@ -244,6 +249,23 @@ export const resubmit = (shieldPlan: ShieldPlan) => submitShield(client, shieldP
 
 export const shieldFailure = (error: PrepareShieldErrorType | SubmitShieldErrorType): string =>
   error._tag;
+
+export const unshield = async (bag: Bag, state: BagState): Promise<string> => {
+  const unshieldPlan: UnshieldPlan = await prepareUnshield(client, {
+    bag,
+    state,
+    token: "0x0000000000000000000000000000000000000002",
+    amount: 100_000n,
+    recipient: "0x0000000000000000000000000000000000000003",
+  });
+  const fees: bigint = unshieldPlan.protocolFee + unshieldPlan.appFee + unshieldPlan.networkFee;
+  const landed = await submitUnshield(client, { ...unshieldPlan, onStatus: () => undefined });
+  return fees >= 0n ? landed.transactionHash : (await client.submitUnshield(unshieldPlan)).proofHash;
+};
+
+export const unshieldFailure = (
+  error: PrepareUnshieldErrorType | SubmitUnshieldErrorType,
+): string => error._tag;
 
 export const receiverOwner = async (ghostAddress: string): Promise<string> =>
   (await getBundle(client, { ghostAddress })).owner;
@@ -329,9 +351,12 @@ export const tagOf = (error: unknown): string => {
     case "InvalidPrivateSendError":
     case "InvalidSendAmountError":
     case "InvalidShieldAmountError":
+    case "InvalidUnshieldError":
     case "KeyBundleMismatchError":
     case "MergeNeededError":
     case "NoWalletAccountError":
+    case "NoteNotInTreeError":
+    case "NoteTooSmallError":
     case "ProverTimeoutError":
     case "ProverWorkerError":
     case "RefundFailedError":
@@ -348,6 +373,9 @@ export const tagOf = (error: unknown): string => {
     case "UnknownAppError":
     case "UnknownAssetError":
     case "UnknownShieldStatusError":
+    case "UnshieldNotLandedError":
+    case "UnshieldProveError":
+    case "UnshieldRejectedError":
     case "ValueNotConservedError":
     case "VerifierUnavailableError":
     case "WalletRejectedError":

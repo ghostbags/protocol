@@ -68,6 +68,14 @@ export type {
   PrepareShieldReturnType,
   ShieldPlan,
 } from "./prepare-shield.ts";
+export { prepareUnshield } from "./prepare-unshield.ts";
+export type {
+  PrepareUnshieldErrorType,
+  PrepareUnshieldParameters,
+  PrepareUnshieldReturnType,
+  UnshieldChange,
+  UnshieldPlan,
+} from "./prepare-unshield.ts";
 export { provePrivateSend } from "./prove-private-send.ts";
 export type {
   ProvePrivateSendErrorType,
@@ -113,3 +121,10 @@ export type {
   SubmitShieldParameters,
   SubmitShieldReturnType,
 } from "./submit-shield.ts";
+export { submitUnshield } from "./submit-unshield.ts";
+export type {
+  SubmitUnshieldErrorType,
+  SubmitUnshieldParameters,
+  SubmitUnshieldReturnType,
+  UnshieldStatus,
+} from "./submit-unshield.ts";
