@@ -37,13 +37,20 @@ contract DeployGhostAdminTest is Test {
         assertEq(vm.getNonce(vm.addr(TESTNET_KEY)), 1);
     }
 
-    function test_GivesA24HourRefundDelayAndTheProtocolFeeToTheDeployer() public {
+    function test_GivesA24HourRefundDelayAndTheProtocolFeeToTheRecipientOfTheConfigFile() public {
         deployCodeTo("TestToken.sol:TestToken", script.deployed("TestToken"));
 
         ScreeningSettings memory screening = script.run().screeningSettings();
 
         assertEq(screening.refundDelay, 24 hours);
-        assertEq(screening.protocolFeeRecipient, vm.addr(TESTNET_KEY));
+        assertEq(screening.protocolFeeRecipient, 0xd49B620418D774b15A6b7bA86c3802682e6fBDe2);
+        assertTrue(screening.protocolFeeRecipient != vm.addr(TESTNET_KEY));
+    }
+
+    function test_RefusesAChainWithNoProtocolFeeRecipientConfig() public {
+        vm.chainId(196);
+        vm.expectRevert();
+        script.protocolFeeRecipient();
     }
 
     function test_KeepsTheCapsAndFeesOfTheSpecOnWithTheTestTokenAsAsset1() public {

@@ -19,6 +19,7 @@ contract DeployGhostAdmin is DeployScript {
     error AdminConfigMismatch();
     error CommitteeConfigMismatch(uint256 node);
     error ScreenerConfigMismatch();
+    error FeesConfigMismatch();
 
     function run() external broadcastAsDeployer returns (GhostAdmin admin) {
         admin = new GhostAdmin(adminPublicKey(), initialSettings());
@@ -37,7 +38,7 @@ contract DeployGhostAdmin is DeployScript {
         settings.committeeKeyHashes = committeeKeyHashes();
         settings.screenerKeyHash = screenerKeyHash();
         settings.refundDelay = REFUND_DELAY;
-        settings.protocolFeeRecipient = vm.addr(deployerKey());
+        settings.protocolFeeRecipient = protocolFeeRecipient();
     }
 
     function approvedTokens() public view returns (address[] memory tokens) {
@@ -48,6 +49,14 @@ contract DeployGhostAdmin is DeployScript {
         } else {
             tokens = new address[](1);
             tokens[0] = deployed("TestToken");
+        }
+    }
+
+    function protocolFeeRecipient() public view returns (address recipient) {
+        string memory json = chainConfig("fees");
+        recipient = vm.parseJsonAddress(json, ".protocolFeeRecipient");
+        if (vm.parseJsonUint(json, ".chainId") != block.chainid || recipient == address(0)) {
+            revert FeesConfigMismatch();
         }
     }
 

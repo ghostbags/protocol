@@ -69,7 +69,8 @@ contracts/deploy.sh testnet DeployGhostPool
 - the **Admin** public key from `contracts/config/admin/<chainId>.json`,
 - the 3 **Committee** key hashes from `contracts/config/committee/<chainId>.json`,
 - the **Screener** key hash from `contracts/config/screener/<chainId>.json`,
-- a refund delay of 24 hours, and the deployer address as the recipient of the **Protocol fee**,
+- the recipient of the **Protocol fee** from `contracts/config/fees/<chainId>.json` (`{ chainId, protocolFeeRecipient }`). `GhostAdmin` keeps it for ever, so on mainnet use an address that no deploy key controls, for example a multisig,
+- a refund delay of 24 hours,
 - the token list: USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals.
 - the caps and the **Protocol fee** of [`interfaces.md`](interfaces.md#pool-settings). They are constants in the script, so every deploy has them.
 
@@ -117,7 +118,7 @@ The **Screener** operator makes `contracts/config/screener/<chainId>.json` (`{ c
 vp run @ghostbags/crypto#screener-key testnet
 ```
 
-The file for a local chain (31337) uses a public test seed, so `contracts/deploy.sh local DeployGhostAdmin` works without a secret.
+The **Screener** file for a local chain (31337) uses a public test seed. The repo has no admin, committee or fees file for 31337, so `contracts/deploy.sh local DeployGhostAdmin` reverts until you add them.
 
 ## CommitteeVerifier and GhostPool
 
