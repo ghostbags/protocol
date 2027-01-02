@@ -43,6 +43,8 @@ import type {
   SubmitRegisterBundleParameters,
   SubmitRegisterBundleReturnType,
 } from "./submit-register-bundle.ts";
+import { submitSend } from "./submit-send.ts";
+import type { SubmitSendParameters, SubmitSendReturnType } from "./submit-send.ts";
 import { submitShield } from "./submit-shield.ts";
 import { submitRefund } from "./submit-refund.ts";
 import type { SubmitRefundParameters, SubmitRefundReturnType } from "./submit-refund.ts";
@@ -85,6 +87,7 @@ export type GhostActions = {
     plan: SubmitRegisterBundleParameters,
   ) => Promise<SubmitRegisterBundleReturnType>;
   readonly submitRefund: (plan: SubmitRefundParameters) => Promise<SubmitRefundReturnType>;
+  readonly submitSend: (plan: SubmitSendParameters) => Promise<SubmitSendReturnType>;
   readonly submitShield: (plan: SubmitShieldParameters) => Promise<SubmitShieldReturnType>;
 };
 
@@ -105,5 +108,6 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   submitRegisterApp: (plan) => submitRegisterApp(client, plan),
   submitRegisterBundle: (plan) => submitRegisterBundle(client, plan),
   submitRefund: (plan) => submitRefund(client, plan),
+  submitSend: (plan) => submitSend(client, plan),
   submitShield: (plan) => submitShield(client, plan),
 });
