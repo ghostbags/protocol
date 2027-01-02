@@ -17,3 +17,11 @@ export {
   type SignatureObservation,
   type SignatureReport,
 } from "./committee-check.ts";
+export {
+  NotATransactResultError,
+  type ProofReport,
+  reverifyProof,
+  type ReverifyProofError,
+  type ReverifyProofParameters,
+} from "./reverify-proof.ts";
+export { type TransactAction, transactAction, UnknownActionError } from "./transact-action.ts";
