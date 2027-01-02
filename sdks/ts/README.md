@@ -504,7 +504,7 @@ const bag = openBag(bagSeed);
 const client = createGhostClient({
   chain: xLayerTestnet,
   appId,
-  transport: http(),
+  transport: http("https://testrpc.xlayer.tech"),
   indexer: http(indexerUrl),
   verifiers: fallback([http(verifier1), http(verifier2), http(verifier3)]),
 });
