@@ -116,17 +116,17 @@ const notALeaf = (error: { readonly message: string }): InvalidIndexerNotesError
 
 const coverMessages = (
   channel: string,
-  window: MessageTags,
+  tagWindow: MessageTags,
   nextMessage: number,
 ): Result<MessageTags, CryptoNotLoadedError> => {
-  if (window.end >= nextMessage + MESSAGE_LOOKAHEAD) {
-    return Result.ok(window);
+  if (tagWindow.end >= nextMessage + MESSAGE_LOOKAHEAD) {
+    return Result.ok(tagWindow);
   }
   const end = nextMessage + 2 * MESSAGE_LOOKAHEAD;
-  return channelTagWindow(channel, window.end, end - window.end).map((tags) => ({
+  return channelTagWindow(channel, tagWindow.end, end - tagWindow.end).map((tags) => ({
     tags: {
-      ...window.tags,
-      ...Object.fromEntries(tags.map((tag, at) => [tag, window.end + at])),
+      ...tagWindow.tags,
+      ...Object.fromEntries(tags.map((tag, at) => [tag, tagWindow.end + at])),
     },
     end,
   }));
