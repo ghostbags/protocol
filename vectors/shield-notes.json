@@ -1,0 +1,36 @@
+{
+  "format": "ghostbags-test-vectors",
+  "version": 1,
+  "suite": "shield-notes",
+  "description": "Shield notes from @orbinum/crypto 0.3.1. `value` is the net amount after the Protocol fee and the App fee, in base units. `hiddenOwner` is hiddenOwner(owner, blinding), the 48 bytes that GhostPool.shield takes. `memo` is the 101-byte tagged memo (format byte 0x11, then the 16-byte `memoTag`) sealed in the self channel with message number `messageNumber`; it opens to { value, asset, blinding }. `commitment` is commitmentFromHidden(value, asset, hiddenOwner), the Note commitment.",
+  "vectors": [
+    {
+      "name": "bag seed 0x03 shields 0.1 of asset 1 at 0.10% Protocol fee and 0.30% App fee, message 1",
+      "bagSeed": "0x0303030303030303030303030303030303030303030303030303030303030303",
+      "owner": "02cba649c26eb550ca8b4566b8d584022c9dbc675791b727b919b20d605cf26f1070222f6e4ae76f7c71bf72c6dac204",
+      "selfChannel": "94a6b4d68aaa71997b87ad9140d95d1c469be2af92c8623e473b91ca0e74c558",
+      "asset": 1,
+      "value": "99600",
+      "messageNumber": 1,
+      "blinding": "010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000",
+      "hiddenOwner": "0xf523fb381b70c82042890621ba32935fcfdc5367f5d19a2279010540aa549e300335e9671b0db31c5163c3042ba1ab62",
+      "memo": "0x11daf54f093bd200bdc3b893bc34b03f72a61b825d272e3d802d226decfc4ff87c4b36c29fa72031ce1874eca39852c6b8858e1209bf727fe58fc406e9434fbfa5a4b6d574e16f174cbce4aa7258202b5687e3ccd4ab698a2912a0bca3da912a87db070eb1",
+      "memoTag": "0xdaf54f093bd200bdc3b893bc34b03f72",
+      "commitment": "3942482f42471c78a7c8aa70fe505c51114136374d5f5b04eed7395e9834aa565d77af304f490b6b9979bc009d4bc422"
+    },
+    {
+      "name": "bag seed 0x7f shields 100 of asset 2 at 0.10% Protocol fee and no App fee, message 2",
+      "bagSeed": "0x7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+      "owner": "5417be16e6f3cf470757eb022bb6503031a1a507ef928e025771f732da9deb72cb228619ae65c85ea3f45e720d283977",
+      "selfChannel": "ee63649630bb7a1fa17faabd66bd972c8dd9b32b0921f6d2b87bf60234baac2a",
+      "asset": 2,
+      "value": "99900000",
+      "messageNumber": 2,
+      "blinding": "00000000ffffff7e00000000ffffff7e00000000ffffff7e00000000ffffff7e00000000ffffff7e00000000ffffff7e",
+      "hiddenOwner": "0xd8c04e19314fae1b98b7745a4ab50529faac94643a262903772f16710bef885507882b74330de076f9714155caef3f72",
+      "memo": "0x119cfd2523ad35ce89affb4841699f3a1af5f1e8b49714ca22d3f4030413865864f674339fbebaccf7e4ddcd7757eb783643016dbd46bdc74053d400aa068912cb3974b5db59d21a75666b45a3e2c5a6aa01aebc887b1b24c5715e4e8726ad99fdd057adfb",
+      "memoTag": "0x9cfd2523ad35ce89affb4841699f3a1a",
+      "commitment": "84965a29a40fb36a49d87731869b1043f0daf850b61f2675cc810d3292ddc3524e997a4a075a9f1d39bd663e0a70904e"
+    }
+  ]
+}

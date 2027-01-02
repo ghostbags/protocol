@@ -249,3 +249,27 @@ export {
   type TransferProofVector,
   transferProofVectorFile,
 } from "./vectors/transfer-proofs.ts";
+export {
+  DIGEST_WORDS,
+  FIELD_PRIME,
+  InvalidShieldNoteError,
+  MAX_MESSAGE_NUMBER,
+  MAX_NOTE_VALUE,
+  nextMessageNumber,
+  randomBlinding,
+  sealShieldNote,
+  type SealShieldNoteError,
+  SHIELD_MEMO_FORMAT,
+  SHIELD_MEMO_LENGTH,
+  type ShieldNote,
+  type ShieldNoteField,
+  type ShieldNoteParameters,
+} from "./shield/shield-note.ts";
+export {
+  parseShieldNoteVectors,
+  SHIELD_NOTE_CASES,
+  SHIELD_NOTES_SUITE,
+  type ShieldNoteCase,
+  type ShieldNoteVector,
+  shieldNoteVectorFile,
+} from "./vectors/shield-notes.ts";
