@@ -4,7 +4,7 @@ pragma solidity 0.8.39;
 import {Test} from "forge-std/Test.sol";
 import {DeployGhostAdmin} from "../../script/DeployGhostAdmin.s.sol";
 import {GhostAdmin} from "../../src/GhostAdmin.sol";
-import {PoolSettings} from "../../src/pool/PoolSettings.sol";
+import {PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {ShieldTestToken} from "../utils/ShieldTestTokens.sol";
 
 contract DeployGhostAdminTest is Test {
@@ -33,7 +33,17 @@ contract DeployGhostAdminTest is Test {
             assertEq(admin.committeeKeyHash(node), vm.parseJsonBytes32(committeeConfig, path));
         }
         assertEq(admin.screenerKeyHash(), vm.parseJsonBytes32(screenerConfig, ".keyHash"));
+        assertEq(admin.screenerKeyHash(), keccak256(vm.parseJsonBytes(screenerConfig, ".publicKey")));
         assertEq(vm.getNonce(vm.addr(TESTNET_KEY)), 1);
+    }
+
+    function test_GivesA24HourRefundDelayAndTheProtocolFeeToTheDeployer() public {
+        deployCodeTo("TestToken.sol:TestToken", script.deployed("TestToken"));
+
+        ScreeningSettings memory screening = script.run().screeningSettings();
+
+        assertEq(screening.refundDelay, 24 hours);
+        assertEq(screening.protocolFeeRecipient, vm.addr(TESTNET_KEY));
     }
 
     function test_KeepsTheCapsAndFeesOfTheSpecOnWithTheTestTokenAsAsset1() public {

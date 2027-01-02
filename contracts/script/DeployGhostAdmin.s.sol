@@ -11,6 +11,7 @@ contract DeployGhostAdmin is DeployScript {
     uint64 public constant POOL_CAP = 5_000_000_000;
     uint16 public constant PROTOCOL_FEE_BPS = 10;
     uint8 public constant TOKEN_DECIMALS = 6;
+    uint32 public constant REFUND_DELAY = 24 hours;
     address public constant USDG = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
     address public constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
 
@@ -35,6 +36,8 @@ contract DeployGhostAdmin is DeployScript {
         settings.protocolFeeBps = PROTOCOL_FEE_BPS;
         settings.committeeKeyHashes = committeeKeyHashes();
         settings.screenerKeyHash = screenerKeyHash();
+        settings.refundDelay = REFUND_DELAY;
+        settings.protocolFeeRecipient = vm.addr(deployerKey());
     }
 
     function approvedTokens() public view returns (address[] memory tokens) {

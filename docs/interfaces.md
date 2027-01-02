@@ -386,7 +386,7 @@ An **Approval** emits `ShieldApproved` for each **Shield**, then one `ProtocolFe
 
 ## Admin
 
-`GhostAdmin` holds the **Pool** settings, the **Committee** key hashes and the **Screener** key hash. The **Admin** is an SLH-DSA-SHA2-128s key. `GhostAdmin` stores only its 32-byte public key. Each action needs an **Admin** signature, and any account can send it. `GhostAdmin` holds no tokens and has no function that moves tokens, and the **Pool** has no function that `GhostAdmin` can call. So the **Admin** cannot move user funds.
+`GhostAdmin` holds the **Pool** settings, the screening settings, the **Committee** key hashes and the **Screener** key hash. The **Admin** is an SLH-DSA-SHA2-128s key. `GhostAdmin` stores only its 32-byte public key. Each action needs an **Admin** signature, and any account can send it. `GhostAdmin` holds no tokens and has no function that moves tokens, and the **Pool** has no function that `GhostAdmin` can call. So the **Admin** cannot move user funds.
 
 | Action             | Number | `data` (ABI encoding)                                  | When it takes effect                          |
 | ------------------ | ------ | ------------------------------------------------------ | --------------------------------------------- |
@@ -415,7 +415,9 @@ A change with a timelock has 2 steps:
 1. `schedule(action, data, nonce, signature)` checks the action and its data, then the signature, and records `readyAt = block.timestamp + 48 hours`. It returns `actionId`, which is the digest. It emits `ActionScheduled(actionId, action, data, nonce, readyAt)`.
 2. After `readyAt`, any account calls `execute(action, data, nonce)`. It emits `ActionExecuted(actionId, action, data)`. Each action runs at most one time. Before `readyAt` it reverts with `ActionNotReady(actionId, readyAt)`.
 
-A `Cancel` removes a scheduled change at once (`ActionCancelled(actionId, nonce)`). `Pause` and `Unpause` emit `PauseChanged(paused, nonce)`. A **Pause** stops only new shields: `GhostPool.shield` and `quoteShield` revert with `ShieldsPaused()`. It does not change queued shields or the funds in the **Pool**.
+A `Cancel` removes a scheduled change at once (`ActionCancelled(actionId, nonce)`). `Pause` and `Unpause` emit `PauseChanged(paused, nonce)`. A **Pause** stops only new shields: `GhostPool.shield` and `quoteShield` revert with `ShieldsPaused()`. It does not change queued shields or the funds in the **Pool**. During a **Pause**, **Approvals**, **Rejects** and **Refunds** still work.
+
+`refundDelay` and `protocolFeeRecipient` are set at deploy and no action changes them. The deploy refuses a `refundDelay` of 0 or more than 24 hours (`InvalidRefundDelay(refundDelay, 24 hours)`) and a zero `protocolFeeRecipient` (`InvalidProtocolFeeRecipient()`). A new **Screener** key waits 48 hours (`SetScreenerKey`), which is longer than the refund delay, so a user can take a queued **Shield** back before the new key decides it.
 
 The checks, in order: the nonce is not used (else `NonceAlreadyUsed(nonce)`); for `schedule`, the action has a timelock (else `NotTimelocked(action)`) and its data is valid; the signature is valid (else `InvalidSignature()`). Data that is not valid reverts with the same errors as the deploy: `InvalidLimits(minShield, maxShield, poolCap)`, `ProtocolFeeTooHigh(fee, 100)`, `InvalidToken(token)` (approve a token with no code, or remove a token that is not in the list), `InvalidKeyHash(node)`, `DuplicateKeyHash(node)` and `InvalidScreenerKeyHash()`. So no change can turn a cap off.
 
@@ -424,6 +426,7 @@ A token that is approved the first time gets the next asset number. A removed to
 | Read                                              | Value                                                                        |
 | ------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `poolSettings(token)`                             | The `PoolSettings` of the token (`IPoolSettings`)                            |
+| `screeningSettings()`                             | The `ScreeningSettings` of the **Pool** (`IPoolSettings`)                    |
 | `committeeKeyHashes()`                            | The 3 key hashes of the **Committee** (`ICommitteeKeys`)                     |
 | `committeeKeyHash(node)`                          | The key hash of node 1, 2 or 3 (else `UnknownNode(node)`)                    |
 | `screenerKeyHash()`                               | `keccak256` of the ML-DSA-65 public key of the **Screener** (`IScreenerKey`) |

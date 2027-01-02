@@ -69,6 +69,7 @@ contracts/deploy.sh testnet DeployGhostPool
 - the **Admin** public key from `contracts/config/admin/<chainId>.json`,
 - the 3 **Committee** key hashes from `contracts/config/committee/<chainId>.json`,
 - the **Screener** key hash from `contracts/config/screener/<chainId>.json`,
+- a refund delay of 24 hours, and the deployer address as the recipient of the **Protocol fee**,
 - the token list: USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals.
 - the caps and the **Protocol fee** of [`interfaces.md`](interfaces.md#pool-settings). They are constants in the script, so every deploy has them.
 

@@ -5,7 +5,7 @@ import {ICommitteeKeys} from "./ICommitteeKeys.sol";
 import {IScreenerKey} from "./IScreenerKey.sol";
 import {ResultDigest} from "./lib/ResultDigest.sol";
 import {SlhDsa} from "./lib/SlhDsa.sol";
-import {IPoolSettings, PoolSettings} from "./pool/PoolSettings.sol";
+import {IPoolSettings, PoolSettings, ScreeningSettings} from "./pool/PoolSettings.sol";
 
 enum AdminAction {
     Pause,
@@ -31,6 +31,8 @@ struct AdminSettings {
     uint16 protocolFeeBps;
     bytes32[3] committeeKeyHashes;
     bytes32 screenerKeyHash;
+    uint32 refundDelay;
+    address protocolFeeRecipient;
 }
 
 contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
@@ -38,8 +40,11 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
     uint256 public constant TIMELOCK = 48 hours;
     uint16 public constant MAX_PROTOCOL_FEE_BPS = 100;
     uint8 public constant COMMITTEE_SIZE = 3;
+    uint32 public constant MAX_REFUND_DELAY = 24 hours;
 
     bytes32 public immutable adminPublicKey;
+    uint32 public immutable refundDelay;
+    address public immutable protocolFeeRecipient;
 
     bool public shieldsPaused;
     uint16 public protocolFeeBps;
@@ -75,12 +80,20 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
     error InvalidKeyHash(uint8 node);
     error DuplicateKeyHash(uint8 node);
     error InvalidScreenerKeyHash();
+    error InvalidRefundDelay(uint32 refundDelay, uint32 maxRefundDelay);
+    error InvalidProtocolFeeRecipient();
     error UnknownNode(uint8 node);
 
     constructor(bytes32 adminPublicKey_, AdminSettings memory initial) {
         if (adminPublicKey_ == bytes32(0)) revert InvalidAdminPublicKey();
         if (initial.tokens.length == 0) revert NoTokens();
+        if (initial.refundDelay == 0 || initial.refundDelay > MAX_REFUND_DELAY) {
+            revert InvalidRefundDelay(initial.refundDelay, MAX_REFUND_DELAY);
+        }
+        if (initial.protocolFeeRecipient == address(0)) revert InvalidProtocolFeeRecipient();
         adminPublicKey = adminPublicKey_;
+        refundDelay = initial.refundDelay;
+        protocolFeeRecipient = initial.protocolFeeRecipient;
         for (uint256 i = 0; i < initial.tokens.length; i++) {
             address token = initial.tokens[i];
             requireToken(token);
@@ -154,6 +167,12 @@ contract GhostAdmin is IPoolSettings, ICommitteeKeys, IScreenerKey {
             minShield: minShield,
             maxShield: maxShield,
             poolCap: poolCap
+        });
+    }
+
+    function screeningSettings() external view returns (ScreeningSettings memory) {
+        return ScreeningSettings({
+            screenerKeyHash: screenerKeyHash, refundDelay: refundDelay, protocolFeeRecipient: protocolFeeRecipient
         });
     }
 

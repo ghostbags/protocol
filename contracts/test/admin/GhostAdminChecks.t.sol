@@ -70,6 +70,22 @@ contract GhostAdminChecksTest is GhostAdminTestBase {
         expectDeployRevert(settings, abi.encodeWithSelector(GhostAdmin.InvalidScreenerKeyHash.selector));
     }
 
+    function test_TheDeployRefusesARefundDelayOf0OrAbove24Hours() public {
+        AdminSettings memory settings = initialSettings();
+        settings.refundDelay = 0;
+        expectDeployRevert(settings, abi.encodeWithSelector(GhostAdmin.InvalidRefundDelay.selector, 0, 24 hours));
+        settings.refundDelay = 24 hours + 1;
+        expectDeployRevert(
+            settings, abi.encodeWithSelector(GhostAdmin.InvalidRefundDelay.selector, 24 hours + 1, 24 hours)
+        );
+    }
+
+    function test_TheDeployRefusesAZeroProtocolFeeRecipient() public {
+        AdminSettings memory settings = initialSettings();
+        settings.protocolFeeRecipient = address(0);
+        expectDeployRevert(settings, abi.encodeWithSelector(GhostAdmin.InvalidProtocolFeeRecipient.selector));
+    }
+
     function test_ScheduleRefusesLimitsThatTurnACapOff() public {
         expectScheduleRevert(
             AdminAction.SetLimits,

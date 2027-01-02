@@ -2,7 +2,7 @@
 pragma solidity 0.8.39;
 
 import {AdminAction, GhostAdmin} from "../../src/GhostAdmin.sol";
-import {PoolSettings} from "../../src/pool/PoolSettings.sol";
+import {PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {AdminActionVector} from "../utils/AdminActionVectors.sol";
 import {GhostAdminTestBase} from "./GhostAdminTestBase.sol";
 
@@ -44,6 +44,14 @@ contract GhostAdminTest is GhostAdminTestBase {
         assertEq(admin.committeeKeyHash(1), keccak256("node 1"));
         assertEq(admin.committeeKeyHash(3), keccak256("node 3"));
         assertEq(admin.screenerKeyHash(), keccak256("screener"));
+    }
+
+    function test_ServesTheScreeningSettingsOfTheDeploy() public view {
+        ScreeningSettings memory screening = admin.screeningSettings();
+
+        assertEq(screening.screenerKeyHash, keccak256("screener"));
+        assertEq(screening.refundDelay, REFUND_DELAY);
+        assertEq(screening.protocolFeeRecipient, PROTOCOL_FEE_RECIPIENT);
     }
 
     function test_APauseStopsNewShieldsAtOnce() public {

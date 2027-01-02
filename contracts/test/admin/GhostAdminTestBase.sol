@@ -15,6 +15,8 @@ abstract contract GhostAdminTestBase is Test {
     uint64 internal constant POOL_CAP = 5_000_000_000;
     uint16 internal constant PROTOCOL_FEE_BPS = 10;
     uint256 internal constant TIMELOCK = 48 hours;
+    uint32 internal constant REFUND_DELAY = 24 hours;
+    address internal constant PROTOCOL_FEE_RECIPIENT = 0x5EEd00000000000000000000000000000000FEE1;
 
     uint256 internal constant PAUSE = 0;
     uint256 internal constant UNPAUSE = 1;
@@ -50,6 +52,8 @@ abstract contract GhostAdminTestBase is Test {
         settings.protocolFeeBps = PROTOCOL_FEE_BPS;
         settings.committeeKeyHashes = [keccak256("node 1"), keccak256("node 2"), keccak256("node 3")];
         settings.screenerKeyHash = keccak256("screener");
+        settings.refundDelay = REFUND_DELAY;
+        settings.protocolFeeRecipient = PROTOCOL_FEE_RECIPIENT;
     }
 
     function deployToken(address location) internal {
