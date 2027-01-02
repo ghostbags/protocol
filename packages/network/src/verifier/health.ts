@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { healthRoute } from "../shared/health.ts";
 import type { NodeId } from "./config.ts";
 
 export type VerifierHealth = {
@@ -21,4 +21,4 @@ export const verifierHealth = (nodeId: NodeId, lastNonce: bigint | undefined): V
 });
 
 export const healthRoutes = (deps: HealthDeps) =>
-  new Hono().get("/health", (c) => c.json(verifierHealth(deps.nodeId, deps.lastNonce())));
+  healthRoute(() => verifierHealth(deps.nodeId, deps.lastNonce()));

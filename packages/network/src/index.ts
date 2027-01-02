@@ -194,6 +194,7 @@ export {
   type FeedStatus,
   relayerHealth,
   type RelayerHealth,
+  relayerHealthRoutes,
   type RelayerStatus,
 } from "./relayer/health.ts";
 export {
@@ -586,3 +587,11 @@ export {
   UploadQueueError,
 } from "./archive/upload-queue.ts";
 export { type LogLine, loggedStore } from "./archive/logged-store.ts";
+export {
+  HEALTH_HEADERS,
+  HEALTH_PATH,
+  healthRoute,
+  type HealthStatus,
+  healthStatus,
+  type ServiceHealth,
+} from "./shared/health.ts";

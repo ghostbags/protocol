@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { HealthStatus } from "../shared/health.ts";
+import { healthRoute, healthStatus } from "../shared/health.ts";
 import type { Address } from "viem";
 
 export type FeedStatus = {
@@ -13,7 +14,7 @@ export type RelayerStatus = {
 
 export type RelayerHealth = {
   readonly service: "relayer";
-  readonly status: "ok" | "degraded";
+  readonly status: HealthStatus;
   readonly address: Address;
   readonly feeds: ReadonlyArray<FeedStatus>;
   readonly sent: number;
@@ -22,7 +23,7 @@ export type RelayerHealth = {
 
 export const relayerHealth = (address: Address, status: RelayerStatus): RelayerHealth => ({
   service: "relayer",
-  status: status.feeds.some((feed) => feed.connected) ? "ok" : "degraded",
+  status: healthStatus(status.feeds.some((feed) => feed.connected)),
   address,
   feeds: status.feeds,
   sent: status.sent,
@@ -35,4 +36,4 @@ export type RelayerHealthDeps = {
 };
 
 export const relayerHealthRoutes = (deps: RelayerHealthDeps) =>
-  new Hono().get("/health", (c) => c.json(relayerHealth(deps.address, deps.status())));
+  healthRoute(() => relayerHealth(deps.address, deps.status()));
