@@ -55,6 +55,7 @@ describe("recomputeNotes", () => {
       [1, 0],
       [0, 2],
       [0, 2],
+      [0, 2],
     ]);
     expect(report.value.currentRootMatches).toBe(true);
     expect(report.value.valid).toBe(true);

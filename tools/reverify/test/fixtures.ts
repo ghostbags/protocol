@@ -57,6 +57,10 @@ export const PRIVATE_SEND_POOL = readPool("testnet-private-send-pool");
 
 export const SHIELD_POOL = readPool("testnet-shield-pool");
 
+export const TESTNET_PROOF = new Uint8Array(
+  readFileSync(new URL("fixtures/testnet-proof-0x2bfd15a6.bin", import.meta.url)),
+);
+
 export const transaction = (pool: RecordedPool, hashPrefix: string): RecordedTransaction =>
   pool.transactions.find((recorded) => recorded.hash.startsWith(hashPrefix)) ?? {
     hash: "0x",

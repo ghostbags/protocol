@@ -2,7 +2,7 @@
   "chainId": 1952,
   "pool": "0x653A9674F460b4f08D88159dE8E5A787E2398e3E",
   "fromBlock": "50424210",
-  "toBlock": "50428904",
+  "toBlock": "50429622",
   "currentRoot": "0xcf9b7259ab7a016ff9451e6f17f1da36e2928113896b0955083bba608d607913d986443d8993114d39f4073109b1f80d",
   "transactions": [
     {
