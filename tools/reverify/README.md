@@ -2,11 +2,11 @@
 
 `@ghostbags/reverify` checks the **Committee** from public data only. You do not need to trust the operators of the **Verifier nodes**, the **Indexer** or the **Proof archive**.
 
-| Command      | What it checks                                                                                                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `proof`      | Gets the proof of a `transact` transaction by its proof hash and verifies the STARK proof with the statement that it rebuilds from the on-chain public data, the chain ID and the **Pool** address.                                                         |
-| `signatures` | Checks each **Committee** signature of a `transact` or `commitShields` transaction with the ML-DSA-65 precompile (`eth_call`), and checks each public key against the key hash of its node in the `CommitteeVerifier`.                                      |
-| `roots`      | Reads the **Pool** logs and recomputes every shield commitment from its `ShieldQueued` event, and every new root from the leaves, from the empty tree to `currentRoot()`. The commitments of a **Private send** are private, so it checks only their roots. |
+| Command      | What it checks                                                                                                                                                                                                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `proof`      | Gets the proof of a `transact` transaction by its proof hash and verifies the STARK proof with the statement that it rebuilds from the on-chain public data, the chain ID and the **Pool** address.                                                                                           |
+| `signatures` | Checks each **Committee** signature of a `transact` or `commitShields` transaction with the ML-DSA-65 precompile (`eth_call`), and checks each public key against the key hash of its node in the `CommitteeVerifier`.                                                                        |
+| `roots`      | Reads the **Pool** logs and recomputes every shield commitment from its `ShieldQueued` event, and every new root from the leaves, from the empty tree to `currentRoot()`. The commitments of a **Private send** and the change of an **Unshield** are private, so it checks only their roots. |
 
 Each command tells you if it agrees with the chain.
 
@@ -47,9 +47,9 @@ node tools/reverify/src/shell/cli.ts roots <pool address> --from-block <n> [--to
 
 1. It reads the transaction and its receipt, and decodes `transact(result, signatures)`.
 2. It gets the proof: `GET <archive>/proof/<proofHash>` from a **Proof archive** or from one of its public copies, or the bytes of `--proof-file` (raw bytes, or `0x` and hex).
-3. It reads the action word of `publicData`. Action 0 is a **Private send**. An unknown action fails with `UnknownActionError`.
-4. It rebuilds the library statement: roots, nullifiers, commitments, asset and fee from `publicData`, and the memo hash from the 2 memos, the chain ID and the **Pool** address (see "Private send memo hash" in [`docs/interfaces.md`](../../docs/interfaces.md)).
-5. It checks that keccak256 of the proof is the on-chain `proofHash`, that the memo hash in `publicData` is the recomputed one, and that `verifyTransfer` of `@orbinum/crypto` 0.3.1 accepts the proof for the statement.
+3. It reads the action word of `publicData`. Action 0 is a **Private send** and action 1 is an **Unshield**. An unknown action fails with `UnknownActionError`.
+4. It rebuilds the library statement from `publicData`, the chain ID and the **Pool** address. For a **Private send**: roots, nullifiers, commitments, asset and fee, and the memo hash from the 2 memos (see "Private send memo hash" in [`docs/interfaces.md`](../../docs/interfaces.md)). For an **Unshield**: root, nullifier, amount, fee, asset, change commitment and recipient, and the memo hash from the App ID, the max **App fee**, the token and the change memo (see "Unshield memo hash").
+5. It checks that keccak256 of the proof is the on-chain `proofHash`, that the memo hash in `publicData` is the recomputed one, and that `@orbinum/crypto` 0.3.1 accepts the proof for the statement (`verifyTransfer` for a **Private send**, `verifyUnshield` for an **Unshield**).
 
 To support a new action, add its case to `actionProof` in `src/transact-action.ts`: it decodes the action's public data, rebuilds its statement and gives its STARK check.
 
@@ -77,4 +77,4 @@ vp run @ghostbags/reverify#test                       # unit tests, no network
 RPC_URL=https://testrpc.xlayer.tech vp run --no-cache @ghostbags/reverify#test:testnet   # read-only, on X Layer testnet
 ```
 
-The unit tests use recorded testnet transactions and logs (`test/fixtures/`) and the `transfer-proofs` vectors. The testnet tests run each command against real testnet transactions.
+The unit tests use recorded testnet transactions and logs (`test/fixtures/`) and the `transfer-proofs` and `unshield-proofs` vectors. The testnet tests run each command against real testnet transactions.

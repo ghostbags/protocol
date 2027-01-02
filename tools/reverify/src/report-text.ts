@@ -40,7 +40,7 @@ export const notesReportLines = (report: NotesReport): ReadonlyArray<string> => 
         `  shield ${shield.shieldId} at leaf ${shield.leafIndex}: commitment ${okFail(shield.matches)}, memo ${okFail(shield.memoMatches)}`,
     ),
     ...(result.otherLeaves > 0
-      ? [`  ${result.otherLeaves} private send leaves: root only (their notes are private)`]
+      ? [`  ${result.otherLeaves} transact leaves: root only (their notes are private)`]
       : []),
     ...(result.shieldsCoverLeaves
       ? []

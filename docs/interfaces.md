@@ -180,7 +180,7 @@ struct PrivateSendData {
 
 The first 32 bytes of `publicData` are `action`, and the next 32 bytes are `0x…40`, the offset of `data`. Other actions (for example an **Unshield**) use other values of `action` and their own struct.
 
-With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement of the proof: the memo hash comes from the chain ID, the **Pool** and the 2 memos (see "Private send memo hash"), and the other fields come from `data`. Then the proof from the **Proof archive** must verify with `verifyTransfer` of `@orbinum/crypto` 0.3.1. The `proof` command of [`tools/reverify`](../tools/reverify/README.md) does this for a `transact` transaction.
+With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement of the proof: the memo hash comes from the chain ID, the **Pool** and the 2 memos (see "Private send memo hash"), and the other fields come from `data`. Then the proof from the **Proof archive** must verify with `verifyTransfer` of `@orbinum/crypto` 0.3.1. The `proof` command of [`tools/reverify`](../tools/reverify/README.md) does this for a `transact` transaction, for a **Private send** and for an **Unshield**.
 
 ### What the Pool checks in transact
 

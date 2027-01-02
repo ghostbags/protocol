@@ -18,6 +18,9 @@ const SHIELD_POOL_BLOCK = "50424210";
 const COMMIT_SHIELDS = "0x764b356375f72240a4ce99d7a09c0e7a50ae4efc8720dcaca53a0fdab7454565";
 const PRIVATE_SEND = "0x23ef3416cd7e66895772b6362e31aa1fb2c1ec44fb21a8f91548e1957289926f";
 const ARCHIVED_SEND = "0x97cea60780c96b2fe75f86ba66dd7cdee68c5b9a1758457cca8baefb175d0026";
+const UNSHIELD_POOL = "0xE87221708b5e35155f189E7939305B63CeC8C9c3";
+const UNSHIELD_POOL_BLOCK = "50430610";
+const UNSHIELD = "0x448f24b62757299e89a5d7cb8bea62b8306719add0be1981954b6fc0c51a326d";
 
 const reverify = (args: ReadonlyArray<string>) =>
   spawnSync(process.execPath, [CLI, ...args], {
@@ -26,7 +29,7 @@ const reverify = (args: ReadonlyArray<string>) =>
   });
 
 describe.skipIf(RPC_URL === "")("reverify commands on X Layer testnet", () => {
-  it.each([COMMIT_SHIELDS, PRIVATE_SEND, ARCHIVED_SEND])(
+  it.each([COMMIT_SHIELDS, PRIVATE_SEND, ARCHIVED_SEND, UNSHIELD])(
     "checks the Committee signatures of %s with the precompile",
     (hash) => {
       const result = reverify(["signatures", hash]);
@@ -41,6 +44,7 @@ describe.skipIf(RPC_URL === "")("reverify commands on X Layer testnet", () => {
   it.each([
     [SHIELD_POOL, SHIELD_POOL_BLOCK],
     [PRIVATE_SEND_POOL, PRIVATE_SEND_POOL_BLOCK],
+    [UNSHIELD_POOL, UNSHIELD_POOL_BLOCK],
   ])("recomputes the shield commitments and the roots of the Pool %s", (pool, fromBlock) => {
     const result = reverify(["roots", pool, "--from-block", fromBlock]);
 
