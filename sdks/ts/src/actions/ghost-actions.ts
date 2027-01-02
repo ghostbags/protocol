@@ -1,8 +1,17 @@
 import type { GhostClientData } from "../client/create-ghost-client.ts";
+import { getApp } from "./get-app.ts";
+import type { GetAppParameters, GetAppReturnType } from "./get-app.ts";
+import { getAppEarnings } from "./get-app-earnings.ts";
+import type { GetAppEarningsParameters, GetAppEarningsReturnType } from "./get-app-earnings.ts";
 import { getBundle } from "./get-bundle.ts";
 import type { GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
 import { getShieldStatus } from "./get-shield-status.ts";
 import type { GetShieldStatusParameters, GetShieldStatusReturnType } from "./get-shield-status.ts";
+import { prepareAppChange } from "./prepare-app-change.ts";
+import type {
+  PrepareAppChangeParameters,
+  PrepareAppChangeReturnType,
+} from "./prepare-app-change.ts";
 import { prepareRegisterApp } from "./prepare-register-app.ts";
 import type {
   PrepareRegisterAppParameters,
@@ -22,6 +31,8 @@ import type {
   ProvePrivateSendParameters,
   ProvePrivateSendReturnType,
 } from "./prove-private-send.ts";
+import { submitAppChange } from "./submit-app-change.ts";
+import type { SubmitAppChangeParameters, SubmitAppChangeReturnType } from "./submit-app-change.ts";
 import { submitRegisterApp } from "./submit-register-app.ts";
 import { submitRegisterBundle } from "./submit-register-bundle.ts";
 import type {
@@ -38,10 +49,17 @@ import type {
 } from "./submit-register-app.ts";
 
 export type GhostActions = {
+  readonly getApp: (parameters: GetAppParameters) => Promise<GetAppReturnType>;
+  readonly getAppEarnings: (
+    parameters: GetAppEarningsParameters,
+  ) => Promise<GetAppEarningsReturnType>;
   readonly getBundle: (parameters: GetBundleParameters) => Promise<GetBundleReturnType>;
   readonly getShieldStatus: (
     parameters: GetShieldStatusParameters,
   ) => Promise<GetShieldStatusReturnType>;
+  readonly prepareAppChange: (
+    parameters: PrepareAppChangeParameters,
+  ) => Promise<PrepareAppChangeReturnType>;
   readonly prepareRegisterApp: (
     parameters: PrepareRegisterAppParameters,
   ) => Promise<PrepareRegisterAppReturnType>;
@@ -53,6 +71,7 @@ export type GhostActions = {
   readonly provePrivateSend: (
     parameters: ProvePrivateSendParameters,
   ) => Promise<ProvePrivateSendReturnType>;
+  readonly submitAppChange: (plan: SubmitAppChangeParameters) => Promise<SubmitAppChangeReturnType>;
   readonly submitRegisterApp: (
     plan: SubmitRegisterAppParameters,
   ) => Promise<SubmitRegisterAppReturnType>;
@@ -64,13 +83,17 @@ export type GhostActions = {
 };
 
 export const ghostActions = (client: GhostClientData): GhostActions => ({
+  getApp: (parameters) => getApp(client, parameters),
+  getAppEarnings: (parameters) => getAppEarnings(client, parameters),
   getBundle: (parameters) => getBundle(client, parameters),
   getShieldStatus: (parameters) => getShieldStatus(client, parameters),
+  prepareAppChange: (parameters) => prepareAppChange(client, parameters),
   prepareRegisterApp: (parameters) => prepareRegisterApp(client, parameters),
   prepareRegisterBundle: (parameters) => prepareRegisterBundle(client, parameters),
   prepareRefund: (parameters) => prepareRefund(client, parameters),
   prepareShield: (parameters) => prepareShield(client, parameters),
   provePrivateSend: (parameters) => provePrivateSend(client, parameters),
+  submitAppChange: (plan) => submitAppChange(client, plan),
   submitRegisterApp: (plan) => submitRegisterApp(client, plan),
   submitRegisterBundle: (plan) => submitRegisterBundle(client, plan),
   submitRefund: (plan) => submitRefund(client, plan),

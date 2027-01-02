@@ -32,6 +32,8 @@ export type {
   GhostClientConfig,
   GhostClientData,
 } from "./client/create-ghost-client.ts";
+export { AppChangeFailedError } from "./errors/app-change-failed-error.ts";
+export { AppChangeRejectedError } from "./errors/app-change-rejected-error.ts";
 export { AppKeyAlreadyRegisteredError } from "./errors/app-key-already-registered-error.ts";
 export { AppRegistrationFailedError } from "./errors/app-registration-failed-error.ts";
 export { AppRegistrationRejectedError } from "./errors/app-registration-rejected-error.ts";
@@ -48,6 +50,7 @@ export { CryptoLoadError } from "./errors/crypto-load-error.ts";
 export { CryptoNotLoadedError } from "./errors/crypto-not-loaded-error.ts";
 export { IndexerUnavailableError } from "./errors/indexer-unavailable-error.ts";
 export { InvalidAmountTextError } from "./errors/invalid-amount-text-error.ts";
+export { InvalidAppChangeError } from "./errors/invalid-app-change-error.ts";
 export { InvalidAppFeeError } from "./errors/invalid-app-fee-error.ts";
 export { InvalidAppKeyError } from "./errors/invalid-app-key-error.ts";
 export { InvalidAppKeyIndexError } from "./errors/invalid-app-key-index-error.ts";
@@ -73,9 +76,11 @@ export { ShieldFailedError } from "./errors/shield-failed-error.ts";
 export { ShieldNotFoundError } from "./errors/shield-not-found-error.ts";
 export { ShieldRejectedError } from "./errors/shield-rejected-error.ts";
 export { TransferProveError } from "./errors/transfer-prove-error.ts";
+export { UnknownAppError } from "./errors/unknown-app-error.ts";
 export { UnknownShieldStatusError } from "./errors/unknown-shield-status-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
+export { WrongAppKeyError } from "./errors/wrong-app-key-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";

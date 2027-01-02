@@ -1,3 +1,5 @@
+import { AppChangeFailedError } from "./app-change-failed-error.ts";
+import { AppChangeRejectedError } from "./app-change-rejected-error.ts";
 import { AppKeyAlreadyRegisteredError } from "./app-key-already-registered-error.ts";
 import { AppRegistrationFailedError } from "./app-registration-failed-error.ts";
 import { AppRegistrationRejectedError } from "./app-registration-rejected-error.ts";
@@ -14,6 +16,7 @@ import { CryptoLoadError } from "./crypto-load-error.ts";
 import { CryptoNotLoadedError } from "./crypto-not-loaded-error.ts";
 import { IndexerUnavailableError } from "./indexer-unavailable-error.ts";
 import { InvalidAmountTextError } from "./invalid-amount-text-error.ts";
+import { InvalidAppChangeError } from "./invalid-app-change-error.ts";
 import { InvalidAppFeeError } from "./invalid-app-fee-error.ts";
 import { InvalidAppKeyError } from "./invalid-app-key-error.ts";
 import { InvalidAppKeyIndexError } from "./invalid-app-key-index-error.ts";
@@ -39,12 +42,16 @@ import { ShieldFailedError } from "./shield-failed-error.ts";
 import { ShieldNotFoundError } from "./shield-not-found-error.ts";
 import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
+import { UnknownAppError } from "./unknown-app-error.ts";
 import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
+import { WrongAppKeyError } from "./wrong-app-key-error.ts";
 import { WrongPasswordError } from "./wrong-password-error.ts";
 
 export const GHOST_BAGS_ERRORS = {
+  AppChangeFailedError,
+  AppChangeRejectedError,
   AppKeyAlreadyRegisteredError,
   AppRegistrationFailedError,
   AppRegistrationRejectedError,
@@ -61,6 +68,7 @@ export const GHOST_BAGS_ERRORS = {
   CryptoNotLoadedError,
   IndexerUnavailableError,
   InvalidAmountTextError,
+  InvalidAppChangeError,
   InvalidAppFeeError,
   InvalidAppKeyError,
   InvalidAppKeyIndexError,
@@ -86,8 +94,10 @@ export const GHOST_BAGS_ERRORS = {
   ShieldNotFoundError,
   ShieldRejectedError,
   TransferProveError,
+  UnknownAppError,
   UnknownShieldStatusError,
   ValueNotConservedError,
   WalletRejectedError,
+  WrongAppKeyError,
   WrongPasswordError,
 };
