@@ -26,3 +26,11 @@ export {
   ROOT_BYTES,
   type SignedResultFields,
 } from "./digest/result-digest.ts";
+export {
+  parseResultDigestVectors,
+  RESULT_DIGEST_CASES,
+  RESULT_DIGESTS_SUITE,
+  type ResultDigestCase,
+  type ResultDigestVector,
+  resultDigestVectorFile,
+} from "./vectors/result-digests.ts";

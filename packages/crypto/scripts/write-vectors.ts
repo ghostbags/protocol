@@ -4,6 +4,9 @@ import {
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
   precompileSignatureVectorFile,
+  RESULT_DIGEST_CASES,
+  RESULT_DIGESTS_SUITE,
+  resultDigestVectorFile,
 } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
@@ -12,6 +15,10 @@ const files = [
   {
     name: `${PRECOMPILE_SIGNATURES_SUITE}.json`,
     text: formatVectorFile(precompileSignatureVectorFile(PRECOMPILE_SIGNATURE_CASES)),
+  },
+  {
+    name: `${RESULT_DIGESTS_SUITE}.json`,
+    text: formatVectorFile(resultDigestVectorFile(RESULT_DIGEST_CASES)),
   },
 ];
 
