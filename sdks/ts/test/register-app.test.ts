@@ -29,8 +29,8 @@ const localChain = (ghostPass: `0x${string}` | undefined): GhostChain => ({
   name: "Local",
   contracts:
     ghostPass === undefined
-      ? xLayerTestnet.contracts
-      : { ...xLayerTestnet.contracts, ghostPass: { address: ghostPass } },
+      ? { multicall3: xLayerTestnet.contracts.multicall3 }
+      : { multicall3: xLayerTestnet.contracts.multicall3, ghostPass: { address: ghostPass } },
 });
 
 type RpcCall = { readonly method: string };

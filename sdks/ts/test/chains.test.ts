@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { xLayer, xLayerTestnet } from "../src/chains/index.ts";
 
@@ -14,5 +15,19 @@ describe("chains", () => {
     expect(xLayerTestnet.name).toBe("X Layer Testnet");
     expect(xLayerTestnet.rpcUrls.default.http).toStrictEqual(["https://testrpc.xlayer.tech"]);
     expect(xLayerTestnet.testnet).toBe(true);
+  });
+
+  it("has the GhostPass of the testnet deployments file", () => {
+    const deployment = readFileSync(
+      new URL("../../../contracts/deployments/1952/GhostPass.json", import.meta.url),
+      "utf8",
+    );
+
+    expect(JSON.stringify(xLayerTestnet.contracts.ghostPass)).toBe(
+      JSON.stringify({
+        address: /"address": "(0x[0-9a-fA-F]{40})"/.exec(deployment)?.[1],
+        blockCreated: Number(/"blockNumber": (\d+)/.exec(deployment)?.[1]),
+      }),
+    );
   });
 });
