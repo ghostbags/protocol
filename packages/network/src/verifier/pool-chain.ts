@@ -250,18 +250,17 @@ export const poolTransactChain = (deps: TransactChainDeps): TransactChain => ({
   chainId: deps.chainId,
   pool: deps.pool,
   view: async () => {
+    let failure: ChainReadError = notInSync();
     for (let tries = 0; tries <= deps.retries; tries += 1) {
       const state = await deps.chain.readState();
-      if (state.isErr()) {
-        return state;
-      }
-      const snapshot = snapshotOf(deps.view(), state.value);
+      const snapshot = state.isOk() ? snapshotOf(deps.view(), state.value) : undefined;
       if (snapshot !== undefined) {
         return Result.ok(snapshot);
       }
+      failure = state.isErr() ? state.error : notInSync();
       await deps.sleep(deps.retryMs);
     }
-    return Result.err(notInSync());
+    return Result.err(failure);
   },
   spent: async (nullifiers) => {
     const [first, second] = await Promise.all([

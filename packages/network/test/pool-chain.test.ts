@@ -210,6 +210,45 @@ describe("the transact chain of a verifier node", () => {
     expect(Result.isError(snapshot) && snapshot.error.message).toBe("down");
   });
 
+  it("reads the state again after a failed read, because a public RPC can lag behind its own latest block", async () => {
+    let reads = 0;
+    const { chain, sleeps } = chainOf(
+      {
+        ...readsAt(() => ({ nonce: 4n, root: FIVE.root })),
+        readState: () => {
+          reads += 1;
+          return Promise.resolve(
+            reads < 3
+              ? Result.err(
+                  new ChainReadError({ message: "block is out of range", cause: undefined }),
+                )
+              : Result.ok({ nonce: 4n, root: FIVE.root }),
+          );
+        },
+      },
+      FULL_VIEW,
+      5,
+    );
+    const snapshot = (await chain.view()).unwrap();
+    expect(snapshot.nonce).toBe(4n);
+    expect(sleeps()).toBe(2);
+  });
+
+  it("gives the last read error when every try fails", async () => {
+    const { chain, sleeps } = chainOf(
+      {
+        ...readsAt(() => ({ nonce: 0n, root: FIVE.root })),
+        readState: () =>
+          Promise.resolve(Result.err(new ChainReadError({ message: "down", cause: undefined }))),
+      },
+      FULL_VIEW,
+      2,
+    );
+    const snapshot = await chain.view();
+    expect(Result.isError(snapshot) && snapshot.error.message).toBe("down");
+    expect(sleeps()).toBe(3);
+  });
+
   it("reads the spent state of both nullifiers", async () => {
     const { chain } = chainOf(
       readsAt(() => ({ nonce: 0n, root: FIVE.root })),
