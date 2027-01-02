@@ -29,6 +29,9 @@ import {
   RESULT_DIGEST_CASES,
   RESULT_DIGESTS_SUITE,
   resultDigestVectorFile,
+  SCREENING_BATCH_CASES,
+  SCREENING_BATCHES_SUITE,
+  screeningBatchVectorFile,
   SHIELD_NOTE_CASES,
   SHIELD_NOTES_SUITE,
   shieldNoteVectorFile,
@@ -78,6 +81,10 @@ const files = [
   {
     name: `${RESULT_DIGESTS_SUITE}.json`,
     text: formatVectorFile(resultDigestVectorFile(RESULT_DIGEST_CASES)),
+  },
+  {
+    name: `${SCREENING_BATCHES_SUITE}.json`,
+    text: formatVectorFile(screeningBatchVectorFile(SCREENING_BATCH_CASES)),
   },
   {
     name: `${SHIELD_NOTES_SUITE}.json`,
