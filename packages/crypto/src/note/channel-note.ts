@@ -43,7 +43,7 @@ const isNoteValue = (value: unknown): value is string =>
 const isAsset = (asset: unknown): asset is number =>
   typeof asset === "number" && Number.isInteger(asset) && asset >= 1 && asset < FIELD_MODULUS;
 
-const toNote = (value: unknown): ChannelNote | undefined =>
+export const toChannelNote = (value: unknown): ChannelNote | undefined =>
   typeof value === "object" &&
   value !== null &&
   "value" in value &&
@@ -56,7 +56,7 @@ const toNote = (value: unknown): ChannelNote | undefined =>
     : undefined;
 
 const parseNote = (json: string): ChannelNote | undefined =>
-  Result.try(() => toNote(JSON.parse(json))).unwrapOr(undefined);
+  Result.try(() => toChannelNote(JSON.parse(json))).unwrapOr(undefined);
 
 const isTaggedMemo = (memo: Uint8Array): boolean =>
   memo.length === TAGGED_MEMO_LENGTH && memo[0] === TAGGED_MEMO_FORMAT;

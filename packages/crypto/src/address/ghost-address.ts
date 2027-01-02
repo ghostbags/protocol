@@ -35,7 +35,7 @@ export class InvalidGhostAddressError extends TaggedError("InvalidGhostAddressEr
   cause?: unknown;
 }> {}
 
-export type InvalidKeyBundleReason = "hex" | "length" | "version" | "owner";
+export type InvalidKeyBundleReason = "hex" | "length" | "version" | "owner" | "xWingKey";
 
 export class InvalidKeyBundleError extends TaggedError("InvalidKeyBundleError")<{
   reason: InvalidKeyBundleReason;
@@ -74,9 +74,10 @@ const KEY_BUNDLE_PROBLEMS: Readonly<Record<InvalidKeyBundleReason, string>> = {
   length: `does not have ${KEY_BUNDLE_LENGTH} bytes`,
   version: `does not start with version ${KEY_BUNDLE_VERSION}`,
   owner: "has an owner that is not a canonical digest",
+  xWingKey: "has an X-Wing public key that is not a valid key",
 };
 
-const keyBundleError = (reason: InvalidKeyBundleReason, length: number) =>
+export const keyBundleError = (reason: InvalidKeyBundleReason, length: number) =>
   new InvalidKeyBundleError({
     reason,
     length,
