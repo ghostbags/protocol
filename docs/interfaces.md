@@ -184,7 +184,9 @@ The **Verifier nodes** read these functions of the **Pool** for their checks:
 | `nullifierSpent(bytes nullifier) view returns (bool)` | True when a `transact` has spent the nullifier (48 bytes)                                             |
 | `settings() view returns (address)`                   | The pool settings. `poolSettings(token).asset` is the asset of the token, or 0                        |
 
-The nodes take the recent roots from the **Indexer**: the root after each transaction with `NotesCommitted` events, plus `e_20`, the last 100 of them. A node uses the notes only when their root is `currentRoot()`.
+`nullifierSpent` comes with the `transact` function of the **Pool**. Until the **Pool** has it, a node answers `POST /verify` with `ChainUnavailable`.
+
+The nodes take the note tree and the recent roots from the `NotesCommitted` logs of the **Pool**: `e_20`, then the `newRoot` of each event, the last 100 of them. These are the roots that `isRecentRoot(root)` accepts. A node uses its tree only when its root is `currentRoot()` at the block of the nonce read.
 
 ## Committee signatures
 
@@ -842,7 +844,7 @@ A refusal has the body `{ "error": "<code>", "message": "<text>" }`:
 | 422    | `DuplicateNullifier`      | The proof spends the same note two times                                   |
 | 422    | `InvalidProof`            | The STARK proof does not verify                                            |
 | 429    | `RateLimited`             | The client IP sent too many proofs in the window. Try again later          |
-| 503    | `ChainUnavailable`        | The node cannot read the **Pool** or the **Indexer** now                   |
+| 503    | `ChainUnavailable`        | The node cannot read the **Pool** now, or its logs are behind the **Pool** |
 | 503    | `LeaderUnavailable`       | Node 2 or node 3 cannot reach the **Leader**                               |
 | 503    | `NotEnoughSignatures`     | Fewer than 2 nodes would sign                                              |
 | 503    | `PreviousResultNotLanded` | The **Leader** waits for an earlier result to land                         |
