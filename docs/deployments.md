@@ -48,9 +48,58 @@ The `Deploy to testnet` workflow (`.github/workflows/deploy-testnet.yml`) runs `
 
 A maintainer runs each mainnet deploy on their own machine, with `MAINNET_DEPLOYER_KEY` in the environment: `contracts/deploy.sh mainnet <DeployScript>`. The mainnet key never goes to CI, and `deploy.sh` refuses to deploy to mainnet when the `CI` variable is set.
 
-## Committee keys
+## Deploy order
 
-`DeployCommitteeVerifier` reads the public keys of the 3 **Verifier nodes** from `contracts/config/committee/<chainId>.json`, checks that each `keyHash` is `keccak256(publicKey)`, and deploys `CommitteeVerifier` with the 3 key hashes. The file has only public keys:
+`GhostAdmin` holds the settings of the other contracts, so deploy it first:
+
+```sh
+contracts/deploy.sh testnet DeployTestToken
+contracts/deploy.sh testnet DeployGhostPass
+contracts/deploy.sh testnet DeployGhostAdmin
+contracts/deploy.sh testnet DeployCommitteeVerifier
+contracts/deploy.sh testnet DeployGhostPool
+```
+
+`DeployTestToken` is only for testnet and local chains, and it refuses mainnet. `TestToken` is an ERC-20 with 6 decimals (`gbUSD`). Only the deployer can mint it, for example `cast send <TestToken> "mint(address,uint256)" <account> 10000000`.
+
+## GhostAdmin
+
+`DeployGhostAdmin` deploys `GhostAdmin` with:
+
+- the **Admin** public key from `contracts/config/admin/<chainId>.json`,
+- the 3 **Committee** key hashes from `contracts/config/committee/<chainId>.json`,
+- the **Screener** key hash from `contracts/config/screener/<chainId>.json`,
+- the token list: USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals.
+- the caps and the **Protocol fee** of [`interfaces.md`](interfaces.md#pool-settings). They are constants in the script, so every deploy has them.
+
+The script checks that each config file is for the chain and that each `keyHash` is `keccak256(publicKey)`. The config files have only public keys. Commit them with the deployments file.
+
+### Admin key
+
+The **Admin** key is an SLH-DSA-SHA2-128s key. Make it on an offline machine. The script writes the 48-byte seed to a secret file that you give (mode 600), writes the public key to `contracts/config/admin/<chainId>.json`, and prints only the public key:
+
+```sh
+vp run @ghostbags/crypto#admin-keygen testnet /path/to/secret.env
+```
+
+The variable in the secret file is `TESTNET_ADMIN_SLHDSA_KEY` (or `MAINNET_ADMIN_SLHDSA_KEY`). The script refuses a file that already has it. Keep the mainnet seed offline, and never put it in CI.
+
+To sign an action, load the secret file on the offline machine and give the `GhostAdmin` address, an unused nonce and the action. The script prints JSON with `data`, `digest` and `signature`, and never the seed:
+
+```sh
+vp run @ghostbags/crypto#admin-sign testnet <GhostAdmin> 1 pause
+vp run @ghostbags/crypto#admin-sign testnet <GhostAdmin> 2 setLimits 100000 100000000 5000000000
+```
+
+The actions are `pause`, `unpause`, `cancel <actionId>`, `setLimits <minShield> <maxShield> <poolCap>`, `setProtocolFee <bps>`, `setToken <token> <true|false>`, `setCommitteeKeys <keyHash1> <keyHash2> <keyHash3>` and `setScreenerKey <keyHash>`. Any account can send the signed action, for example `cast send <GhostAdmin> "pause(uint256,bytes)" 1 <signature>` or `cast send <GhostAdmin> "schedule(uint8,bytes,uint256,bytes)" 3 <data> 2 <signature>`. After 48 hours, any account can send `execute(uint8,bytes,uint256)` with the same action, data and nonce.
+
+### Committee keys
+
+The node operators make `contracts/config/committee/<chainId>.json` from the 32-byte ML-DSA-65 seeds of the nodes (`TESTNET_VERIFIER_1_MLDSA_KEY`, `TESTNET_VERIFIER_2_MLDSA_KEY`, `TESTNET_VERIFIER_3_MLDSA_KEY`, or the `MAINNET_` variables). The script prints only the key hashes, never a seed:
+
+```sh
+vp run @ghostbags/crypto#committee-keys testnet
+```
 
 ```json
 {
@@ -59,35 +108,21 @@ A maintainer runs each mainnet deploy on their own machine, with `MAINNET_DEPLOY
 }
 ```
 
-The node operators make the file from the 32-byte ML-DSA-65 seeds of the nodes (`TESTNET_VERIFIER_1_MLDSA_KEY`, `TESTNET_VERIFIER_2_MLDSA_KEY`, `TESTNET_VERIFIER_3_MLDSA_KEY`, or the `MAINNET_` variables). The script prints only the key hashes, never a seed:
+### Screener key
 
-```sh
-vp run @ghostbags/crypto#committee-keys testnet
-contracts/deploy.sh testnet DeployCommitteeVerifier
-```
-
-Commit the config file with the deployments file. Anyone can check a stored key with `cast call <CommitteeVerifier> "keyHash(uint8)(bytes32)" <node>`.
-
-## GhostPool
-
-`DeployGhostPool` deploys `FixedPoolSettings` and `GhostPool`. It reads the addresses of `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first. The token list is USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals. The caps and the **Protocol fee** are constants in the script (see [`interfaces.md`](interfaces.md)), so every deploy has them.
-
-The script also reads the public key of the **Screener** from `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`) and checks that `keyHash` is `keccak256(publicKey)`. The refund delay is 24 hours, and the deployer address gets the **Protocol fee**. Make the file from the 32-byte ML-DSA-65 seed of the **Screener** (`TESTNET_SCREENER_MLDSA_KEY` or `MAINNET_SCREENER_MLDSA_KEY`). The script prints only the key hash. The file for a local chain (31337) uses a public test seed:
+The **Screener** operator makes `contracts/config/screener/<chainId>.json` (`{ chainId, publicKey, keyHash }`) from the 32-byte ML-DSA-65 seed in `TESTNET_SCREENER_MLDSA_KEY` (or `MAINNET_SCREENER_MLDSA_KEY`). The script prints only the key hash:
 
 ```sh
 vp run @ghostbags/crypto#screener-key testnet
 ```
 
-Anyone can check the stored key with `cast call <FixedPoolSettings> "screenerKeyHash()(bytes32)"`.
+The file for a local chain (31337) uses a public test seed, so `contracts/deploy.sh local DeployGhostAdmin` works without a secret.
 
-On testnet and on a local chain, deploy the test token first. `TestToken` is an ERC-20 with 6 decimals (`gbUSD`). Only the deployer can mint it. `DeployTestToken` refuses mainnet.
+## CommitteeVerifier and GhostPool
 
-```sh
-contracts/deploy.sh testnet DeployTestToken
-contracts/deploy.sh testnet DeployGhostPool
-```
+`DeployCommitteeVerifier` deploys a `CommitteeVerifier` that reads the **Committee** key hashes from the `GhostAdmin` of the chain. Anyone can check a key with `cast call <CommitteeVerifier> "keyHash(uint8)(bytes32)" <node>`.
 
-Mint test tokens with the deployer key, for example `cast send <TestToken> "mint(address,uint256)" <account> 10000000`.
+`DeployGhostPool` deploys `GhostPool` with the `GhostAdmin` as its settings. It reads the addresses of `GhostAdmin`, `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first.
 
 ## GhostDirectory
 
