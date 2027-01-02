@@ -137,6 +137,44 @@ const { appId, transactionHash } = await submitRegisterApp(client, plan);
 | `WalletRejectedError`          | The wallet rejected the transaction                                                                        |
 | `RpcRequestError`              | The chain RPC failed                                                                                       |
 
+## Shield
+
+A **Shield** moves tokens from the wallet into a new **Note** of the **Bag**. It waits in the **Shield queue** for the **Screener**. Amounts are `bigint` values in base units: the tokens have 6 decimals, so 0.1 is `100_000n`.
+
+```ts
+import { createGhostClient, custom, loadCrypto, openBag } from "@ghostbags/sdk";
+import { prepareShield, submitShield } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+await loadCrypto();
+const bag = openBag(bagSeed);
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  appId,
+  transport: custom(window.okxwallet),
+});
+
+const plan = await prepareShield(client, { bag, token, amount: 100_000n });
+showFees(plan.protocolFee, plan.appFee, plan.netAmount);
+const { shieldId, transactionHash } = await submitShield(client, plan);
+```
+
+- `prepareShield` reads the **Protocol fee** and the **App fee** of `client.appId` from the **Pool**, and checks the minimum (0.1), the per-shield cap (100), the pool cap (5,000 USD) and **Pause**. It makes the hidden owner and the memo of the note for the net amount, in the self channel of the **Bag**, so a restore from the 24 words finds the note. It sends no transaction. Show the fees of the plan to the user before `submitShield`.
+- The plan accepts at most the **App fee** that it shows (`maxAppFeeBps`). If the fee goes up before the transaction is in a block, the **Shield** reverts.
+- `submitShield` sends the plan from `account`, or from the first account of the wallet. If the token allowance of the **Pool** is too small, it first sends an `approve` of `amount` and waits for it. It returns when the **Shield** is in the queue, with the shield ID and the hash of each transaction.
+- To find the next free message number of the self channel, `prepareShield` reads the `ShieldQueued` events of the **Pool** in blocks of 100. Prepare the next shield of a **Bag** after the last one is in a block.
+
+| Error                      | When                                                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `InvalidShieldAmountError` | The amount is not positive. Field: `amount`                                                                                                                                                                  |
+| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                                                                                  |
+| `ShieldRejectedError`      | The **Pool** refuses the **Shield**, and no transaction was sent. Field: `reason`, for example `ShieldTooSmall`, `ShieldTooLarge`, `PoolCapExceeded`, `ShieldsPaused`, `TokenNotApproved` or `AppFeeTooHigh` |
+| `ShieldFailedError`        | The approval or the shield transaction reverted, or it has no `ShieldQueued` event. Field: `transactionHash`                                                                                                 |
+| `NoWalletAccountError`     | The plan has no `account`, and the wallet has no account                                                                                                                                                     |
+| `CryptoNotLoadedError`     | `loadCrypto` did not run                                                                                                                                                                                     |
+| `WalletRejectedError`      | The wallet rejected the transaction                                                                                                                                                                          |
+| `RpcRequestError`          | The chain RPC failed                                                                                                                                                                                         |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
