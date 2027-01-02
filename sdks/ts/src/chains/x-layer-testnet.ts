@@ -16,7 +16,7 @@ export const xLayerTestnet = {
       blockCreated: 50_417_347,
     },
     ghostPass: { address: "0x43Ad0fBC2fc0089deb8710D5b897baffF7860a0d", blockCreated: 50_420_943 },
-    ghostPool: { address: "0x653A9674F460b4f08D88159dE8E5A787E2398e3E", blockCreated: 50_424_210 },
+    ghostPool: { address: "0x1D16661e0945791cb4c3393b3D5a511E5dCB779d", blockCreated: 50_426_684 },
     multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11", blockCreated: 624_344 },
   },
   testnet: true,
