@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { initSync, proveTransfer } from "@orbinum/crypto";
+import { initSync, proveTransfer, proveUnshield } from "@orbinum/crypto";
 import { Result, TaggedError } from "better-result";
 import { hexToBytes, keccak256 } from "viem";
 import type { Hex } from "viem";
-import { parseTransferProofVectors } from "../src/index.ts";
+import { parseTransferProofVectors, parseUnshieldProofVectors } from "../src/index.ts";
 
 const VECTORS_DIR = new URL("../../../vectors/", import.meta.url);
 const outDir = resolve(
@@ -39,6 +39,12 @@ const SUITES: ReadonlyArray<Suite> = [
     prefix: "transfer-proof",
     parse: parseTransferProofVectors,
     prove: proveTransfer,
+  },
+  {
+    file: "unshield-proofs.json",
+    prefix: "unshield-proof",
+    parse: parseUnshieldProofVectors,
+    prove: proveUnshield,
   },
 ];
 
