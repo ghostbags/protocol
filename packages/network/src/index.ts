@@ -355,3 +355,12 @@ export {
   type StartRoleError,
   UnknownRoleError,
 } from "./roles.ts";
+export {
+  CLIENT_IP_ENV,
+  clientIp,
+  type ClientIpSource,
+  type ClientRequest,
+  lastListedAddress,
+  readClientIpSource,
+} from "./shared/client-ip.ts";
+export { createServiceApp } from "./shared/http.ts";

@@ -11,6 +11,8 @@ import {
   readString,
 } from "../shared/env.ts";
 import type { Env, EnvError } from "../shared/env.ts";
+import { readClientIpSource } from "../shared/client-ip.ts";
+import type { ClientIpSource } from "../shared/client-ip.ts";
 import { readListenConfig } from "../shared/http.ts";
 import type { ListenConfig } from "../shared/http.ts";
 
@@ -43,6 +45,7 @@ export type VerifierConfig = NodeKey & {
   readonly rpcUrl: string;
   readonly http: ListenConfig;
   readonly nonceFile: string;
+  readonly clientIp: ClientIpSource;
 };
 
 export class NodeKeyNotInCommitteeError extends TaggedError("NodeKeyNotInCommitteeError")<{
@@ -143,6 +146,7 @@ export const loadVerifierConfig = (env: Env): Result<VerifierConfig, VerifierCon
     const rpcUrl = yield* readHttpUrl(env, VERIFIER_ENV.rpcUrl);
     const http = yield* readListenConfig(env);
     const nonceFile = yield* readString(env, VERIFIER_ENV.nonceFile);
+    const clientIp = yield* readClientIpSource(env);
     return Result.ok({
       ...key,
       nodeId,
@@ -153,5 +157,6 @@ export const loadVerifierConfig = (env: Env): Result<VerifierConfig, VerifierCon
       rpcUrl,
       http,
       nonceFile,
+      clientIp,
     });
   });
