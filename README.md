@@ -47,6 +47,8 @@ uvx --from slither-analyzer==0.11.6 slither . --config-file slither.config.json
 
 CI runs all of these steps on each push to `main`. On a pull request, it runs only the jobs for the files that the pull request changes: format, lint and types for any change except Solidity, the TypeScript tests for package, lockfile and workspace changes, the Foundry jobs for `contracts/`, and Slither for the contract sources (`.github/scripts/changed-areas.sh` has the rules). A change to `ci.yml` or to that script runs every job. A pre-commit hook runs `vp staged`.
 
+`contracts/slither.config.json` turns off the Slither `timestamp` detector. The contracts use `block.timestamp` only for waits of hours or more, such as the refund delay of a queued **Shield**. A block producer can move the time by a few seconds, and that does not change such a wait in a useful way.
+
 To deploy and verify contracts on X Layer testnet or mainnet, see [`docs/deployments.md`](docs/deployments.md). The addresses are in `contracts/deployments/<chainId>/<Contract>.json`.
 
 A maintainer publishes `@ghostbags/sdk` to npm by hand with `./sdks/ts/scripts/publish.sh`. CI never publishes. See [`docs/publishing.md`](docs/publishing.md).
