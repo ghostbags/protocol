@@ -34,7 +34,8 @@
     "prepack": "vp pack",
     "build": "vp pack",
     "test": "vp test run --project unit",
-    "test:package": "vp test run --project package"
+    "test:package": "vp test run --project package",
+    "test:chain": "vp test run --project chain"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",
