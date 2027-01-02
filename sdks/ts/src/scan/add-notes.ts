@@ -46,16 +46,22 @@ export type HandshakeKeys = {
 export type ScanKeys = {
   readonly owner: string;
   readonly selfChannel: string;
-  readonly nullifierOf: (commitment: string) => Result<string, CryptoNotLoadedError>;
   readonly handshakes?: HandshakeKeys;
 };
 
-export type FoundNote = Omit<BagNote, "token" | "spent">;
+export type ScanPosition = Pick<BagState, "tree" | "channels"> & {
+  readonly notes: ReadonlyArray<{ readonly commitment: Hex }>;
+};
+
+export type FoundNote = Omit<BagNote, "token" | "spent" | "nullifier">;
+
+export type FoundSentNote = FoundNote & { readonly receiver: string };
 
 export type AddedNotes = {
   readonly tree: NoteFrontier;
   readonly channels: BagChannels;
   readonly found: ReadonlyArray<FoundNote>;
+  readonly sent: ReadonlyArray<FoundSentNote>;
 };
 
 export type AddNotesError = CryptoNotLoadedError | InvalidIndexerNotesError;
@@ -63,7 +69,7 @@ export type AddNotesError = CryptoNotLoadedError | InvalidIndexerNotesError;
 type ChannelRef =
   | { readonly kind: "self" }
   | { readonly kind: "inbound"; readonly channel: Hex }
-  | { readonly kind: "outbound"; readonly channel: Hex };
+  | { readonly kind: "outbound"; readonly channel: Hex; readonly receiver: string };
 
 type WatchedChannel = {
   readonly ref: ChannelRef;
@@ -86,6 +92,7 @@ type OpenedNote = {
   readonly channel: NoteChannel;
   readonly messageNumber: number;
   readonly note: { readonly value: bigint; readonly asset: number; readonly blinding: string };
+  readonly receiver?: string;
 };
 
 type NoteStep = {
@@ -137,7 +144,7 @@ const watchedChannels = (
     outbound.status === "open"
       ? [
           {
-            ref: { kind: "outbound", channel: outbound.channel },
+            ref: { kind: "outbound", channel: outbound.channel, receiver: outbound.receiver },
             key: bare(outbound.channel),
             nextMessage: outbound.nextMessage,
           },
@@ -220,7 +227,7 @@ const noteChannelOf = (ref: ChannelRef): NoteChannel =>
   ref.kind === "self" ? "self" : ref.channel;
 
 export const addNotes = (
-  state: BagState,
+  state: ScanPosition,
   notes: ReadonlyArray<IndexedNote>,
   keys: ScanKeys,
 ): Result<AddedNotes, AddNotesError> =>
@@ -264,11 +271,9 @@ export const addNotes = (
         return { channels, opened: undefined };
       }
       const advanced = advanceChannel(channels, match);
-      if (match.ref.kind === "outbound") {
-        return { channels: advanced, opened: undefined };
-      }
+      const receiver = match.ref.kind === "outbound" ? match.ref.receiver : undefined;
       const opened = yield* openChannelNote({
-        owner: keys.owner,
+        owner: receiver ?? keys.owner,
         channel: match.key,
         messageNumber: match.messageNumber,
         memo,
@@ -282,6 +287,7 @@ export const addNotes = (
                 channel: noteChannelOf(match.ref),
                 messageNumber: match.messageNumber,
                 note: opened.note,
+                ...(receiver === undefined ? null : { receiver }),
               }
             : undefined,
       };
@@ -336,23 +342,20 @@ export const addNotes = (
       return { channels, opened: undefined };
     };
 
-    const known = new Set(state.notes.map((note) => note.nullifier));
+    const known = new Set(state.notes.map((note) => note.commitment.toLowerCase()));
     const found: Array<FoundNote> = [];
+    const sent: Array<FoundSentNote> = [];
     for (const note of notes) {
       const result: NoteStep = yield* step(note);
       channels = result.channels;
-      if (result.opened === undefined) {
+      const commitment = note.commitment.toLowerCase();
+      if (result.opened === undefined || known.has(commitment)) {
         continue;
       }
-      const nullifier: Hex = `0x${yield* keys.nullifierOf(bare(note.commitment))}`;
-      if (known.has(nullifier)) {
-        continue;
-      }
-      known.add(nullifier);
-      found.push({
+      known.add(commitment);
+      const foundNote: FoundNote = {
         leafIndex: note.leafIndex,
         commitment: note.commitment,
-        nullifier,
         asset: result.opened.note.asset,
         value: result.opened.note.value,
         blinding: result.opened.note.blinding,
@@ -360,7 +363,12 @@ export const addNotes = (
         messageNumber: result.opened.messageNumber,
         blockNumber: note.blockNumber,
         transactionHash: note.transactionHash,
-      });
+      };
+      if (result.opened.receiver === undefined) {
+        found.push(foundNote);
+      } else {
+        sent.push({ ...foundNote, receiver: result.opened.receiver });
+      }
     }
-    return Result.ok({ tree, channels, found });
+    return Result.ok({ tree, channels, found, sent });
   });
