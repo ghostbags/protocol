@@ -1,5 +1,6 @@
 import { accountAddress, owner, selfChannel, spendingKey } from "@orbinum/crypto";
 import { panic, Result, TaggedError } from "better-result";
+import { fromOrbinumAddress } from "../address/ghost-address.ts";
 import { checkBagSeed } from "../keys/app-key.ts";
 import type { InvalidBagSeedError } from "../keys/app-key.ts";
 import type { Hex } from "../vectors/file.ts";
@@ -13,6 +14,7 @@ export type Bag = {
   readonly owner: string;
   readonly selfChannel: string;
   readonly keyBundle: Hex;
+  readonly ghostAddress: string;
 };
 
 export const BAG_SECRET_FIELDS = ["seed", "spendingKey", "selfChannel"] as const;
@@ -28,7 +30,11 @@ type LibraryAccount = {
   readonly spendingKey: string;
   readonly owner: string;
   readonly selfChannel: string;
+} & LibraryAddress;
+
+type LibraryAddress = {
   readonly keyBundle: Hex;
+  readonly ghostAddress: string;
 };
 
 type LibraryOutput = {
@@ -40,17 +46,25 @@ type LibraryOutput = {
 
 type ParsedJson = { readonly value: unknown };
 
-const bundleField = ({ value }: ParsedJson): Hex =>
+const ghostAddressOfLibrary = (address: string): string =>
+  fromOrbinumAddress(address).match({
+    ok: (ghostAddress) => ghostAddress,
+    err: (error) => panic("The @orbinum/crypto account address is not an orbpq1 address.", error),
+  });
+
+const addressFields = ({ value }: ParsedJson): LibraryAddress =>
   typeof value === "object" &&
   value !== null &&
   "bundle" in value &&
-  typeof value.bundle === "string"
-    ? `0x${value.bundle}`
-    : panic("The @orbinum/crypto account address has no key bundle.");
+  typeof value.bundle === "string" &&
+  "address" in value &&
+  typeof value.address === "string"
+    ? { keyBundle: `0x${value.bundle}`, ghostAddress: ghostAddressOfLibrary(value.address) }
+    : panic("The @orbinum/crypto account address has no key bundle or address.");
 
-const bundleOf = (addressJson: string): Hex =>
+const addressOf = (addressJson: string): LibraryAddress =>
   Result.try((): ParsedJson => ({ value: JSON.parse(addressJson) })).match({
-    ok: bundleField,
+    ok: addressFields,
     err: (error) => panic("The @orbinum/crypto account address is not JSON.", error.cause),
   });
 
@@ -76,7 +90,7 @@ const callLibrary = (seed: Uint8Array): Result<LibraryOutput, CryptoNotLoadedErr
 const readAccount = (seed: Uint8Array): Result<LibraryAccount, CryptoNotLoadedError> =>
   callLibrary(seed).map(({ addressJson, ...keys }) => ({
     ...keys,
-    keyBundle: bundleOf(addressJson),
+    ...addressOf(addressJson),
   }));
 
 const hideSecrets = (bag: Bag): Bag => {

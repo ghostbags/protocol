@@ -3,11 +3,19 @@ import { createRequire } from "node:module";
 import { inspect } from "node:util";
 import { accountAddress, initSync } from "@orbinum/crypto";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { bagSeedToMnemonic, deriveAppKey, mnemonicToBagSeed, openBag } from "../src/index.ts";
+import {
+  bagSeedToMnemonic,
+  checkKeyBundle,
+  deriveAppKey,
+  mnemonicToBagSeed,
+  openBag,
+  toOrbinumAddress,
+} from "../src/index.ts";
 
 const SEED_A = new Uint8Array(32).fill(0x03);
 const SEED_B = Uint8Array.from({ length: 32 }, (_, at) => at);
 const SEED_A_HEX = "03".repeat(32);
+const SEED_A_GHOST_ADDRESS = "gb1q9jwv3jrk50udesg2sdjs8tjrvga2nknljw7typtlsvhp8l6n78p52v5hkq";
 const SEED_A_ADDRESS_DATA = /^orbpq1q9jwv3jrk50udesg2sdjs8tjrvga2nknljw7typtlsvhp8l6n78p5.{6}$/;
 
 beforeAll(() => {
@@ -34,6 +42,7 @@ describe("openBag", () => {
     expect(b.spendingKey).not.toBe(a.spendingKey);
     expect(b.selfChannel).not.toBe(a.selfChannel);
     expect(b.keyBundle).not.toBe(a.keyBundle);
+    expect(b.ghostAddress).not.toBe(a.ghostAddress);
   });
 
   it("opens account 0 of the library wallet, with its owner and 1265-byte key bundle", () => {
@@ -50,6 +59,24 @@ describe("openBag", () => {
     expect(bag.owner).toMatch(/^[0-9a-f]{96}$/);
     expect(bag.spendingKey).toMatch(/^[0-9a-f]{96}$/);
     expect(bag.selfChannel).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("has the gb1 ghost address of its key bundle", () => {
+    const bag = openBag(SEED_A).unwrap();
+    const library: unknown = JSON.parse(accountAddress(SEED_A, 0));
+
+    expect(bag.ghostAddress).toBe(SEED_A_GHOST_ADDRESS);
+    expect(library).toMatchObject({ address: toOrbinumAddress(bag.ghostAddress).unwrap() });
+    expect(
+      checkKeyBundle({ ghostAddress: bag.ghostAddress, keyBundle: bag.keyBundle }).isOk(),
+    ).toBe(true);
+  });
+
+  it("shows the ghost address in logs, since it is public", () => {
+    const bag = openBag(SEED_B).unwrap();
+
+    expect(JSON.stringify(bag)).toContain(bag.ghostAddress);
+    expect(inspect(bag)).toContain(bag.ghostAddress);
   });
 
   it("gives the same bag and App keys after a restore from the 24 words", () => {

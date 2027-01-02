@@ -66,6 +66,12 @@ describe("the bag helpers", () => {
     expect(restored.seed).toEqual(original.seed);
   });
 
+  it("open a bag with the gb1 ghost address that others pay", () => {
+    expect(openBag(new Uint8Array(32).fill(0x03)).ghostAddress).toBe(
+      "gb1q9jwv3jrk50udesg2sdjs8tjrvga2nknljw7typtlsvhp8l6n78p52v5hkq",
+    );
+  });
+
   it("throw an InvalidMnemonicError that isGhostBagsError accepts", () => {
     const words = WORDS.split(" ").with(23, "zoo").join(" ");
 
