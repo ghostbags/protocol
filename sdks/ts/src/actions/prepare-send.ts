@@ -1,4 +1,4 @@
-import { randomBlinding, sealChannelNote } from "@ghostbags/crypto";
+import { randomBlinding } from "@ghostbags/crypto";
 import type { Bag, ChannelNote, CryptoNotLoadedError, NewNote } from "@ghostbags/crypto";
 import { Result } from "better-result";
 import { bytesToHex } from "viem";
@@ -16,10 +16,9 @@ import { MergeNeededError } from "../errors/merge-needed-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
-import { selfPaymentMemo } from "../send/payment-memo.ts";
-import type { PlanPaymentMemo, SelfPaymentMemoError } from "../send/payment-memo.ts";
+import { bagSendMemos } from "../send/payment-memo.ts";
+import type { BagSendMemosError, PlanSendMemos } from "../send/payment-memo.ts";
 import { selectNotes } from "../send/select-notes.ts";
-import { freeSelfMessages } from "../send/self-messages.ts";
 import { spendPaths } from "../send/spend-paths.ts";
 import type { SendInput, SpendPathsError } from "../send/spend-paths.ts";
 import { indexerOf } from "../services/indexer-of.ts";
@@ -73,7 +72,7 @@ type PrepareSendBaseError =
   | SpendPathsError
   | VerifierUnavailableError;
 
-export type PrepareSendErrorType = PrepareSendBaseError | SelfPaymentMemoError;
+export type PrepareSendErrorType = PrepareSendBaseError | BagSendMemosError;
 
 const checkAmount = (amount: bigint): Result<bigint, InvalidSendAmountError> =>
   amount > 0n
@@ -153,7 +152,7 @@ const channelNote = (client: GhostClientData, asset: number, value: bigint): Cha
 });
 
 export const prepareSendWith =
-  <E>(planPaymentMemo: PlanPaymentMemo<E>) =>
+  <E>(planSendMemos: PlanSendMemos<E>) =>
   async (
     client: GhostClientData,
     parameters: PrepareSendParameters,
@@ -175,29 +174,16 @@ export const prepareSendWith =
       const asset = yield* assetOf(state, token, amount + fee);
       const notes = yield* chooseNotes(state, token, amount, fee);
       const spend = yield* Result.await(spendPaths(client, indexer, pool.address, notes));
-      const messages = yield* Result.await(freeSelfMessages(client, pool, bag, state));
       const inputTotal = notes.reduce((total, note) => total + note.value, 0n);
       const change = inputTotal - amount - fee;
-      const paymentNote = channelNote(client, asset, amount);
-      const changeNote = channelNote(client, asset, change);
-      const payment = yield* Result.await(
-        planPaymentMemo(client, {
+      const memos = yield* Result.await(
+        planSendMemos(client, pool, {
           bag,
           state,
           to: parameters.to,
-          note: paymentNote,
-          selfMessageNumber: messages.payment,
+          payment: channelNote(client, asset, amount),
+          change: channelNote(client, asset, change),
         }),
-      );
-      const changeMemo = yield* sealChannelNote({
-        channel: bag.selfChannel,
-        messageNumber: messages.change,
-        note: changeNote,
-      });
-      const nextMessage = Math.max(
-        state.channels.self.nextMessage,
-        messages.change + 1,
-        messages.payment + 1,
       );
       const plan: SendPlan = {
         bag,
@@ -212,12 +198,9 @@ export const prepareSendWith =
         change,
         root: spend.root,
         inputs: spend.inputs,
-        outputs: [
-          { value: amount, owner: payment.owner, blinding: paymentNote.blinding },
-          { value: change, owner: bag.owner, blinding: changeNote.blinding },
-        ],
-        memos: [bytesToHex(payment.memo), bytesToHex(changeMemo)],
-        state: { ...state, channels: { ...payment.channels, self: { nextMessage } } },
+        outputs: memos.outputs,
+        memos: [bytesToHex(memos.memos[0]), bytesToHex(memos.memos[1])],
+        state: memos.state,
       };
       return Result.ok(plan);
     });
@@ -225,4 +208,4 @@ export const prepareSendWith =
 export const prepareSend: (
   client: GhostClientData,
   parameters: PrepareSendParameters,
-) => Promise<PrepareSendReturnType> = throwOnError(prepareSendWith(selfPaymentMemo));
+) => Promise<PrepareSendReturnType> = throwOnError(prepareSendWith(bagSendMemos));

@@ -1,55 +1,56 @@
-import { parseGhostAddress, sealChannelNote } from "@ghostbags/crypto";
-import type {
-  Bag,
-  ChannelNote,
-  CryptoNotLoadedError,
-  InvalidGhostAddressError,
-} from "@ghostbags/crypto";
+import { parseGhostAddress } from "@ghostbags/crypto";
+import type { Bag, ChannelNote, MemoReceiver } from "@ghostbags/crypto";
 import { Result } from "better-result";
-import type { BagChannels, BagState } from "../bag/bag-state.ts";
+import type { GetBundleErrorType } from "../actions/get-bundle.ts";
+import { getBundleResult } from "../actions/get-bundle.ts";
+import type { BagState } from "../bag/bag-state.ts";
+import type { ChainContract } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
-import { UnsupportedReceiverError } from "../errors/unsupported-receiver-error.ts";
+import type { ChainError } from "../errors/to-chain-error.ts";
+import { planPaymentMemos } from "../memos/plan-payment-memos.ts";
+import type { PaymentMemoPlan, PlanPaymentMemosError } from "../memos/plan-payment-memos.ts";
+import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
 
-export type PaymentMemoRequest = {
+export type SendMemoRequest = {
   readonly bag: Bag;
   readonly state: BagState;
   readonly to: string;
-  readonly note: ChannelNote;
-  readonly selfMessageNumber: number;
+  readonly payment: ChannelNote;
+  readonly change: ChannelNote;
 };
 
-export type PaymentMemo = {
-  readonly owner: string;
-  readonly memo: Uint8Array;
-  readonly channels: BagChannels;
-};
-
-export type PlanPaymentMemo<E> = (
+export type PlanSendMemos<E> = (
   client: GhostClientData,
-  request: PaymentMemoRequest,
-) => Promise<Result<PaymentMemo, E>>;
+  pool: ChainContract,
+  request: SendMemoRequest,
+) => Promise<Result<PaymentMemoPlan, E>>;
 
-export type SelfPaymentMemoError =
-  | CryptoNotLoadedError
-  | InvalidGhostAddressError
-  | UnsupportedReceiverError;
+export type BagSendMemosError = ChainError | GetBundleErrorType | PlanPaymentMemosError;
 
-const unsupported = (to: string): UnsupportedReceiverError =>
-  new UnsupportedReceiverError({
-    to,
-    message: `This SDK version sends only to the same Bag, and ${to} is another Bag. Update the SDK to send to other Bags.`,
+const receiverOf = async (
+  client: GhostClientData,
+  bag: Bag,
+  to: string,
+): Promise<Result<MemoReceiver, GetBundleErrorType>> =>
+  Result.gen(async function* () {
+    const ghostAddress = yield* parseGhostAddress(to);
+    if (ghostAddress === bag.ghostAddress) {
+      return Result.ok({ ghostAddress, keyBundle: bag.keyBundle });
+    }
+    const bundle = yield* Result.await(getBundleResult(client, { ghostAddress }));
+    return Result.ok({ ghostAddress, keyBundle: bundle.keyBundle });
   });
 
-const selfMemo = (request: PaymentMemoRequest): Result<PaymentMemo, CryptoNotLoadedError> =>
-  sealChannelNote({
-    channel: request.bag.selfChannel,
-    messageNumber: request.selfMessageNumber,
-    note: request.note,
-  }).map((memo) => ({ owner: request.bag.owner, memo, channels: request.state.channels }));
-
-export const selfPaymentMemo: PlanPaymentMemo<SelfPaymentMemoError> = (_client, request) =>
-  Promise.resolve(
-    parseGhostAddress(request.to).andThen((to) =>
-      to === request.bag.ghostAddress ? selfMemo(request) : Result.err(unsupported(request.to)),
-    ),
-  );
+export const bagSendMemos: PlanSendMemos<BagSendMemosError> = async (client, pool, request) =>
+  Result.gen(async function* () {
+    const receiver = yield* Result.await(receiverOf(client, request.bag, request.to));
+    const queuedSelfTags = yield* Result.await(shieldMemoTags(client, pool));
+    return planPaymentMemos({
+      bag: request.bag,
+      state: request.state,
+      receiver,
+      payment: request.payment,
+      change: request.change,
+      queuedSelfTags,
+    });
+  });

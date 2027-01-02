@@ -229,9 +229,10 @@ export const proveFailure = (error: ProvePrivateSendErrorType): string => error.
 
 export const serveInWorker = (): void => serveProver(self);
 
-export const shield = async (bag: Bag): Promise<bigint> => {
+export const shield = async (bag: Bag, state: BagState): Promise<bigint> => {
   const shieldPlan: ShieldPlan = await prepareShield(client, {
     bag,
+    state,
     token: "0x0000000000000000000000000000000000000002",
     amount: 100_000n,
   });
@@ -347,7 +348,6 @@ export const tagOf = (error: unknown): string => {
     case "UnknownAppError":
     case "UnknownAssetError":
     case "UnknownShieldStatusError":
-    case "UnsupportedReceiverError":
     case "ValueNotConservedError":
     case "VerifierUnavailableError":
     case "WalletRejectedError":

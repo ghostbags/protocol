@@ -38,11 +38,13 @@ import {
   signWithAppKey,
 } from "../src/index.ts";
 import type { GhostBagsError, GhostClient } from "../src/index.ts";
+import { emptyBagState } from "../test/empty-bag-state.ts";
 
 const RPC = process.env["LOCAL_RPC"] ?? "";
 const ML_DSA_65 = "0x786c617965720000000000000000000000000100";
 const CONTRACTS_OUT = new URL("../../../contracts/out/", import.meta.url);
 const MIN_SHIELD = 100_000n;
+const shieldBag = () => openBag(new Uint8Array(32).fill(0x06));
 const SCREENER_PUBLIC_KEY: Hex = `0x${"5c".repeat(1952)}`;
 const SCREENER_SIGNATURE: Hex = `0x${"5d".repeat(3309)}`;
 const APP_SEED = new Uint8Array(32).fill(0x0b);
@@ -289,7 +291,7 @@ describe("App fee changes and earnings on a local chain", () => {
   });
 
   it("does not use a fee increase before 24 hours, and moves the fee recipient at once", async () => {
-    const { client, appId, holder, newRecipient, token } = setup();
+    const { client, appId, pool, holder, newRecipient, token } = setup();
     const plan = await prepareAppChange(client, {
       appKey: deriveAppKey(APP_SEED, 0),
       appId,
@@ -309,7 +311,8 @@ describe("App fee changes and earnings on a local chain", () => {
       pendingFeeIncrease: { feeBps: 20, effectiveAt: block.timestamp + BigInt(DAY) },
     });
     const shield = await prepareShield(client, {
-      bag: openBag(new Uint8Array(32).fill(0x06)),
+      bag: shieldBag(),
+      state: emptyBagState(client.chain.id, pool, shieldBag()),
       token,
       amount: MIN_SHIELD,
     });
@@ -331,7 +334,8 @@ describe("App fee changes and earnings on a local chain", () => {
   it("reads the App fee of one approved Shield as earnings, with no user address", async () => {
     const { client, appId, pool, token, holder, newRecipient, owner } = setup();
     const plan = await prepareShield(client, {
-      bag: openBag(new Uint8Array(32).fill(0x06)),
+      bag: shieldBag(),
+      state: emptyBagState(client.chain.id, pool, shieldBag()),
       token,
       amount: MIN_SHIELD,
       account: holder,

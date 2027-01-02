@@ -54,7 +54,6 @@ import { TransferProveError } from "./transfer-prove-error.ts";
 import { UnknownAppError } from "./unknown-app-error.ts";
 import { UnknownAssetError } from "./unknown-asset-error.ts";
 import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
-import { UnsupportedReceiverError } from "./unsupported-receiver-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { VerifierUnavailableError } from "./verifier-unavailable-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
@@ -118,7 +117,6 @@ export const GHOST_BAGS_ERRORS = {
   UnknownAppError,
   UnknownAssetError,
   UnknownShieldStatusError,
-  UnsupportedReceiverError,
   ValueNotConservedError,
   VerifierUnavailableError,
   WalletRejectedError,

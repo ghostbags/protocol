@@ -103,7 +103,6 @@ export { TransferProveError } from "./errors/transfer-prove-error.ts";
 export { UnknownAppError } from "./errors/unknown-app-error.ts";
 export { UnknownAssetError } from "./errors/unknown-asset-error.ts";
 export { UnknownShieldStatusError } from "./errors/unknown-shield-status-error.ts";
-export { UnsupportedReceiverError } from "./errors/unsupported-receiver-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { VerifierUnavailableError } from "./errors/verifier-unavailable-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";

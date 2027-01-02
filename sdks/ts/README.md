@@ -233,8 +233,8 @@ const bundle = await getBundle(sender, { ghostAddress: "gb1…" });
 A **Shield** moves tokens from the wallet into a new **Note** of the **Bag**. It waits in the **Shield queue** for the **Screener**. Amounts are `bigint` values in base units: the tokens have 6 decimals, so 0.1 is `100_000n`.
 
 ```ts
-import { createGhostClient, custom, loadCrypto, openBag } from "@ghostbags/sdk";
-import { prepareShield, submitShield } from "@ghostbags/sdk/actions";
+import { createGhostClient, custom, http, loadCrypto, openBag } from "@ghostbags/sdk";
+import { prepareShield, scanBag, submitShield } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 
 await loadCrypto();
@@ -243,9 +243,11 @@ const client = createGhostClient({
   chain: xLayerTestnet,
   appId,
   transport: custom(window.okxwallet),
+  indexer: http(indexerUrl),
 });
 
-const plan = await prepareShield(client, { bag, token, amount: 100_000n });
+const state = await scanBag(client, { bag, state: savedState });
+const plan = await prepareShield(client, { bag, state, token, amount: 100_000n });
 showFees(plan.protocolFee, plan.appFee, plan.netAmount);
 const { shieldId, transactionHash } = await submitShield(client, plan);
 ```
@@ -254,11 +256,12 @@ const { shieldId, transactionHash } = await submitShield(client, plan);
 - The plan accepts at most the **App fee** that it shows (`maxAppFeeBps`). If the fee goes up before the transaction is in a block, the **Shield** reverts.
 - `submitShield` sends the plan from `account`, or from the first account of the wallet. If the token allowance of the **Pool** is too small, it first sends an `approve` of `amount` and waits for it. It returns when the **Shield** is in the queue, with the shield ID and the hash of each transaction.
 - To find the next free message number of the self channel, `prepareShield` reads the `ShieldQueued` events of the **Pool** in blocks of 100. Prepare the next shield of a **Bag** after the last one is in a block.
-- After a **Bag** has sent a **Private send**, give `prepareShield` the latest state from `scanBag` (`{ bag, state, token, amount }`). The change of a send is in the self channel too, and its message number is not in a `ShieldQueued` event, so the shield starts from the next message number of the state.
+- `state` is the latest **Bag** state from `scanBag` (or the `plan.state` of the last `prepareSend`). The change of a send is in the self channel too, and its message number is not in a `ShieldQueued` event, so the shield starts from `state.channels.self.nextMessage`. For a new **Bag**, `scanBag(client, { bag })` gives the first state. A state of another chain, **Pool** or **Bag** rejects with `BagStateMismatchError`.
 
 | Error                      | When                                                                                                                                                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `InvalidShieldAmountError` | The amount is not positive. Field: `amount`                                                                                                                                                                  |
+| `BagStateMismatchError`    | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                                                                                          |
 | `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                                                                                  |
 | `ShieldRejectedError`      | The **Pool** refuses the **Shield**, and no transaction was sent. Field: `reason`, for example `ShieldTooSmall`, `ShieldTooLarge`, `PoolCapExceeded`, `ShieldsPaused`, `TokenNotApproved` or `AppFeeTooHigh` |
 | `ShieldFailedError`        | The approval or the shield transaction reverted, or it has no `ShieldQueued` event. Field: `transactionHash`                                                                                                 |
@@ -398,8 +401,8 @@ try {
 - `prepareSend` reads the **Network fee** of the nodes (`GET /network-fee`) and picks the notes: the smallest unspent **Note** of the token that holds `amount` and the fee, or else the 2 **Notes** with the smallest sum that do. `plan.fees.network` is the **Network fee**, `plan.total` is `amount` plus the fee, and `plan.change` goes back to the **Bag** as a new **Note**.
 - A send spends at most 2 **Notes**. If the **Bag balance** is enough but no 2 **Notes** are, `prepareSend` rejects with `MergeNeededError`, and `largestSend` is the largest amount that you can send now.
 - `prepareSend` reads all notes from the indexer to make the Merkle path of each spent **Note**, so the indexer does not learn which **Notes** the **Bag** spends. It checks the root against the **Pool** (`isRecentRoot`).
-- The change **Note** uses the self channel of the **Bag**, with a message number that no queued **Shield** and no known **Note** uses. `plan.state` is the **Bag** state with this message number used. Keep `plan.state` after `prepareSend`, also when you do not submit, so that the next plan uses a new message number.
-- This SDK version sends only to the same **Bag** (`to` is `bag.ghostAddress`). A send to another **Bag** rejects with `UnsupportedReceiverError`.
+- For another **Bag**, `prepareSend` reads the **Key bundle** of `to` from the indexer and checks it against `GhostDirectory` (as `getBundle` does). The first payment to that **Bag** has a handshake memo. After `scanBag` has found that handshake in a leaf, the next payments to the same **Bag** have tagged memos in its channel. A send to `bag.ghostAddress` uses the self channel and reads no **Key bundle**.
+- The change **Note** uses the self channel of the **Bag**, with the first message number from `state.channels.self.nextMessage` that no queued **Shield** uses. `prepareShield` uses the same rule. `plan.state` is the **Bag** state with this message number and the channel changes used. Keep `plan.state` after `prepareSend`, also when you do not submit, so that the next plan uses a new message number.
 - `submitSend` makes the proof with the `prover` of the client, then sends it with `POST /verify` to the first node of `verifiers`. When a node does not answer, answers with a 5xx status, or rate-limits the request, the SDK sends the same proof to the next node. It does not make a new proof.
 - Then it reads `GET /status/{proofHash}` every 500 ms until the result is `landed`, and finds the `NotesCommitted` event of the send on the chain. If the **Leader** does not know the proof (for example after a restart), or refuses it for a short time (`PreviousResultNotLanded`, `NotEnoughSignatures`, `ChainUnavailable`, `LeaderUnavailable`, `NotLeader` or `Unavailable`), the SDK sends the same proof again until `timeoutMs`.
 - `onStatus` gets `{ status: "proving" }`, then `{ status, proofHash }` for each new status of the nodes: `checking`, `signed`, `landed`.
@@ -411,7 +414,9 @@ try {
 | `InvalidSendAmountError`    | `amount` is not a positive number of base units. Field: `amount`                                                  |
 | `InsufficientBalanceError`  | The **Bag** does not hold `amount` and the **Network fee**. Fields: `token`, `required`, `available`              |
 | `MergeNeededError`          | The balance is enough, but no 2 **Notes** are. Fields: `token`, `required`, `available`, `largestSend`            |
-| `UnsupportedReceiverError`  | `to` is another **Bag**. Field: `to`                                                                              |
+| `BundleNotFoundError`       | `to` has no registered **Key bundle**. Field: `ghostAddress`                                                      |
+| `BundleNotRegisteredError`  | The indexer gave a **Key bundle** that is not in `GhostDirectory`. Fields: `ghostAddress`, `commitment`           |
+| `KeyBundleMismatchError`    | The indexer gave a **Key bundle** that is not the bundle of `to`. Do not pay. Field: `ghostAddress`               |
 | `InvalidGhostAddressError`  | `to` is not a `gb1` address                                                                                       |
 | `ServiceNotConfiguredError` | The client has no `verifiers` or no `indexer`. Field: `service`                                                   |
 | `VerifierUnavailableError`  | No node gave the **Network fee**, or no node took the proof                                                       |

@@ -7,6 +7,7 @@ import {
   encodeEventTopics,
   encodeFunctionResult,
   getAddress,
+  keccak256,
   parseAbi,
   parseAbiItem,
   toHex,
@@ -27,6 +28,7 @@ import type { Bag, Fetch, GhostBagsError, GhostClient } from "../src/index.ts";
 
 export const POOL = getAddress("0x00000000000000000000000000000000000000b0");
 export const SETTINGS = getAddress("0x00000000000000000000000000000000000000c0");
+export const DIRECTORY = getAddress("0x00000000000000000000000000000000000000d0");
 export const TOKEN = getAddress("0x00000000000000000000000000000000000000a1");
 export const OTHER_TOKEN = getAddress("0x00000000000000000000000000000000000000a2");
 export const NETWORK_FEE = 2000n;
@@ -39,6 +41,7 @@ export const NODE_URLS = [
 export const TX_HASH: Hex = `0x${"ab".repeat(32)}`;
 export const BLINDING = "07000000".repeat(12);
 export const FIRST_BLOCK = 100n;
+export const BUNDLE_BLOCK = 105n;
 
 const chainAbi = parseAbi([
   "function isRecentRoot(bytes root) view returns (bool)",
@@ -46,6 +49,7 @@ const chainAbi = parseAbi([
   "function settings() view returns (address)",
   "function tokens() view returns (address[])",
   "function assetOf(address token) view returns (uint32)",
+  "function registeredBlock(bytes32 commitment) view returns (uint256)",
 ]);
 
 const notesCommitted = parseAbiItem(
@@ -135,7 +139,7 @@ const callData = (params: unknown): Hex => {
     : expect.fail("eth_call without data");
 };
 
-const answerCall = (pool: FakePool, data: Hex): Hex => {
+const answerCall = (pool: FakePool, bundles: ReadonlyArray<Bag>, data: Hex): Hex => {
   const call = decodeFunctionData({ abi: chainAbi, data });
   switch (call.functionName) {
     case "isRecentRoot":
@@ -163,6 +167,14 @@ const answerCall = (pool: FakePool, data: Hex): Hex => {
         abi: chainAbi,
         functionName: "assetOf",
         result: call.args[0] === TOKEN ? 1 : 2,
+      });
+    case "registeredBlock":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "registeredBlock",
+        result: bundles.some((bag) => keccak256(bag.keyBundle) === call.args[0])
+          ? BUNDLE_BLOCK
+          : 0n,
       });
     default: {
       const unreachable: never = call;
@@ -223,13 +235,13 @@ const answerLogs = (pool: FakePool, params: unknown): ReadonlyArray<WireLog> => 
     .map(wireLog);
 };
 
-export const rpcOf = (pool: FakePool) => {
+export const rpcOf = (pool: FakePool, bundles: ReadonlyArray<Bag> = []) => {
   const calls: Array<string> = [];
   const request = ({ method, params }: RpcCall): Promise<Hex | ReadonlyArray<WireLog>> => {
     calls.push(method);
     switch (method) {
       case "eth_call":
-        return Promise.resolve(answerCall(pool, callData(params)));
+        return Promise.resolve(answerCall(pool, bundles, callData(params)));
       case "eth_blockNumber":
         return Promise.resolve(toHex(pool.block()));
       case "eth_getLogs":
@@ -251,10 +263,22 @@ const wireNote = (leaf: Leaf, leafIndex: number) => ({
   transactionHash: TX_HASH,
 });
 
+const BUNDLE_PATH = "/bundle/";
+
+const bundleReply = (bundles: ReadonlyArray<Bag>, ghostAddress: string): Response => {
+  const bag = bundles.find((known) => known.ghostAddress === ghostAddress);
+  return bag === undefined
+    ? Response.json({ error: "NotFound", message: "no bundle" }, { status: 404 })
+    : Response.json({ ghostAddress, keyBundle: bag.keyBundle });
+};
+
 export const indexerFetch =
-  (pool: FakePool): Fetch =>
+  (pool: FakePool, bundles: ReadonlyArray<Bag> = []): Fetch =>
   async (input) => {
     const url = new URL(String(input));
+    if (url.pathname.startsWith(BUNDLE_PATH)) {
+      return bundleReply(bundles, url.pathname.slice(BUNDLE_PATH.length));
+    }
     const from = Number(url.searchParams.get("from") ?? "0");
     const leaves = pool.leaves();
     return Response.json({
@@ -308,6 +332,7 @@ const testChain: GhostChain = {
   contracts: {
     multicall3: xLayerTestnet.contracts.multicall3,
     ghostPool: { address: POOL, blockCreated: Number(FIRST_BLOCK) },
+    ghostDirectory: { address: DIRECTORY, blockCreated: Number(FIRST_BLOCK) },
   },
 };
 
@@ -330,6 +355,7 @@ export type TestClientOptions = {
   readonly nodes?: ReadonlyArray<FakeNode>;
   readonly onRequest?: (request: NodeRequest) => void;
   readonly clock?: TestClock;
+  readonly bundles?: ReadonlyArray<Bag>;
 };
 
 export const counterRandom = () => {
@@ -347,10 +373,11 @@ export const testClient = (
   const nodes = options.nodes ?? [networkFeeNode(), networkFeeNode(), networkFeeNode()];
   const fetches = nodeFetches(nodes, options.onRequest ?? (() => undefined));
   const clock = options.clock ?? testClock();
+  const bundles = options.bundles ?? [];
   return createGhostClient({
     chain: testChain,
-    transport: rpcOf(pool).transport,
-    indexer: http(INDEXER_URL, { fetch: indexerFetch(pool) }),
+    transport: rpcOf(pool, bundles).transport,
+    indexer: http(INDEXER_URL, { fetch: indexerFetch(pool, bundles) }),
     verifiers: fallback(
       fetches.map((fetch, at) => http(NODE_URLS[at] ?? "https://node.example", { fetch })),
     ),

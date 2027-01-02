@@ -1,10 +1,16 @@
-import { noteTree, noteTreeRoot, openChannelNote, sealChannelNote } from "@ghostbags/crypto";
+import {
+  isHandshakeMemo,
+  isTaggedMemo,
+  noteTree,
+  noteTreeRoot,
+  openChannelNote,
+} from "@ghostbags/crypto";
 import { noteCommitment } from "@orbinum/crypto";
 import { hexToBytes } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { prepareSend, scanBag } from "../src/actions/index.ts";
-import { prepareSendWith } from "../src/actions/prepare-send.ts";
-import { openBag } from "../src/index.ts";
+import type { SendPlan } from "../src/actions/index.ts";
+import { bagBalance, openBag } from "../src/index.ts";
 import type { Bag, BagState } from "../src/index.ts";
 import {
   fakePool,
@@ -42,15 +48,29 @@ const selfSend = async (pool: FakePool, amount: bigint) =>
     amount,
   });
 
-const receiverStandIn = prepareSendWith((_client, request) =>
-  Promise.resolve(
-    sealChannelNote({
-      channel: receiver.selfChannel,
-      messageNumber: 1,
-      note: request.note,
-    }).map((memo) => ({ owner: receiver.owner, memo, channels: request.state.channels })),
-  ),
-);
+const land = (pool: FakePool, plan: SendPlan): void => {
+  pool.commit(
+    plan.outputs.map((output, at) => ({
+      commitment: noteCommitment(
+        output.value.toString(),
+        plan.asset,
+        output.owner,
+        output.blinding,
+      ),
+      memo: plan.memos[at] ?? expect.fail("a send has 2 memos"),
+    })),
+    plan.inputs.map((input) => input.note.nullifier),
+  );
+};
+
+const payReceiver = async (pool: FakePool, state: BagState, amount: bigint): Promise<SendPlan> =>
+  prepareSend(testClient(pool, { bundles: [receiver] }), {
+    bag: sender,
+    state,
+    to: receiver.ghostAddress,
+    token: TOKEN,
+    amount,
+  });
 
 describe("prepareSend", () => {
   it("spends the smallest note that holds the amount and the Network fee of the nodes", async () => {
@@ -89,16 +109,8 @@ describe("prepareSend", () => {
 
   it("makes a payment note and a change note that the owners open from the memos", async () => {
     const pool = poolWith([50_000n]);
-    const client = testClient(pool);
-    const state = await scanBag(client, { bag: sender });
 
-    const plan = await receiverStandIn(client, {
-      bag: sender,
-      state,
-      to: receiver.ghostAddress,
-      token: TOKEN,
-      amount: 30_000n,
-    }).then((result) => result.unwrap());
+    const plan = await payReceiver(pool, await scanned(pool), 30_000n);
 
     const [payment, change] = plan.outputs;
     expect(payment.owner).toBe(receiver.owner);
@@ -114,7 +126,33 @@ describe("prepareSend", () => {
       status: "opened",
       note: { value: 18_000n, asset: 1, blinding: change.blinding },
     });
-    expect(plan.state.channels.self.nextMessage).toBeGreaterThan(2);
+    expect(plan.state.channels.self.nextMessage).toBe(3);
+  });
+
+  it("pays another Bag with a handshake memo first and a tagged memo in the same channel next", async () => {
+    const pool = poolWith([50_000n, 40_000n]);
+    const client = testClient(pool, { bundles: [receiver] });
+
+    const first = await payReceiver(pool, await scanned(pool), 10_000n);
+    land(pool, first);
+    const afterFirst = await scanBag(client, { bag: sender, state: first.state });
+    const second = await payReceiver(pool, afterFirst, 5000n);
+    land(pool, second);
+
+    expect(isHandshakeMemo(hexToBytes(first.memos[0]))).toBe(true);
+    expect(isTaggedMemo(hexToBytes(second.memos[0]))).toBe(true);
+    expect(afterFirst.channels.outbound).toMatchObject([
+      { status: "open", receiver: receiver.owner, nextMessage: 1 },
+    ]);
+    expect(second.state.channels.outbound).toMatchObject([
+      { status: "open", receiver: receiver.owner, nextMessage: 2 },
+    ]);
+    const received = await scanBag(client, { bag: receiver });
+    expect(received.notes.map((note) => [note.value, note.messageNumber])).toStrictEqual([
+      [10_000n, 0],
+      [5000n, 1],
+    ]);
+    expect(bagBalance(received, TOKEN)).toBe(15_000n);
   });
 
   it("takes the Network fee from the next node when the first node is down", async () => {
@@ -188,21 +226,23 @@ describe("prepareSend", () => {
     expect(error).toMatchObject({ _tag: "InvalidSendAmountError", amount: 0n });
   });
 
-  it("rejects with an UnsupportedReceiverError for another Bag in this SDK version", async () => {
+  it("rejects with a BundleNotFoundError for a Bag that registered no key bundle", async () => {
     const pool = poolWith([10_000n]);
-    const client = testClient(pool);
 
     const error = await rejectionOf(async () =>
-      prepareSend(client, {
+      prepareSend(testClient(pool), {
         bag: sender,
-        state: await scanBag(client, { bag: sender }),
+        state: await scanned(pool),
         to: receiver.ghostAddress,
         token: TOKEN,
         amount: 1000n,
       }),
     );
 
-    expect(error).toMatchObject({ _tag: "UnsupportedReceiverError", to: receiver.ghostAddress });
+    expect(error).toMatchObject({
+      _tag: "BundleNotFoundError",
+      ghostAddress: receiver.ghostAddress,
+    });
   });
 
   it("does not change the Bag state that it gets", async () => {
