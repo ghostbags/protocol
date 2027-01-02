@@ -12,6 +12,7 @@ import {
   http as viemHttp,
   keccak256,
   parseAbi,
+  toHex,
 } from "viem";
 import type { Address, Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
@@ -42,6 +43,8 @@ const MAX_SHIELD = 100_000_000n;
 const POOL_CAP = 5_000_000_000n;
 const PROTOCOL_FEE_BPS = 10;
 const APP_FEE_BPS = 30;
+const SCREENER_KEY_HASH = keccak256(toHex("screener"));
+const REFUND_DELAY = 86_400;
 
 const poolAbi = parseAbi([
   "function getShield(uint256 shieldId) view returns ((address depositor, uint40 queuedAt, uint8 status, uint16 protocolFeeBps, uint16 appFeeBps, address token, uint64 amount, uint32 asset, uint256 appId))",
@@ -147,8 +150,28 @@ describe("shield into the queue on a local chain", () => {
           { type: "uint64" },
           { type: "uint16" },
           { type: "bool" },
+          {
+            type: "tuple",
+            components: [
+              { name: "screenerKeyHash", type: "bytes32" },
+              { name: "refundDelay", type: "uint32" },
+              { name: "protocolFeeRecipient", type: "address" },
+            ],
+          },
         ],
-        [[token], MIN_SHIELD, MAX_SHIELD, POOL_CAP, PROTOCOL_FEE_BPS, false],
+        [
+          [token],
+          MIN_SHIELD,
+          MAX_SHIELD,
+          POOL_CAP,
+          PROTOCOL_FEE_BPS,
+          false,
+          {
+            screenerKeyHash: SCREENER_KEY_HASH,
+            refundDelay: REFUND_DELAY,
+            protocolFeeRecipient: owner,
+          },
+        ],
       ),
     );
     const pool = await deploy(

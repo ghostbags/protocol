@@ -206,7 +206,7 @@ contract GhostPoolScreeningTest is Test {
     }
 
     function test_AQueuedShieldIsRefundedInFullAfter24Hours() public {
-        uint256 queuedAt = block.timestamp;
+        uint256 queuedAt = vm.getBlockTimestamp();
         shieldAs(depositor, token, MIN_SHIELD, APP_ID);
 
         vm.warp(queuedAt + 24 hours - 1);
