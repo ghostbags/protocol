@@ -495,3 +495,27 @@ export {
   type RateLimiter,
   type RateLimitSettings,
 } from "./shared/rate-limit.ts";
+export { type ArchiveAppDeps, createArchiveApp } from "./archive/app.ts";
+export { directoryStore } from "./archive/directory-store.ts";
+export {
+  ARCHIVE_COPY_HEADER,
+  PROOF_CACHE_CONTROL,
+  PROOF_CONTENT_TYPE,
+  PROOF_PATH,
+  type ProofRouteDeps,
+  proofRoutes,
+} from "./archive/proof-route.ts";
+export {
+  CopiesUnavailableError,
+  type CopyFailure,
+  type FoundProof,
+  ProofNotFoundError,
+  readProof,
+  type ReadProofError,
+} from "./archive/read-proof.ts";
+export {
+  type ProofStore,
+  ProofStoreError,
+  proofKey,
+  type StoreOperation,
+} from "./archive/store.ts";
