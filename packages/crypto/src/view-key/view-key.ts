@@ -243,140 +243,148 @@ const base64Bytes = (body: string): Result<Uint8Array, InvalidViewKeyError> =>
     base64urlnopad.encode(bytes) === body ? Result.ok(bytes) : Result.err(formatError()),
   );
 
-type Reader = {
-  readonly take: (length: number) => Result<Uint8Array, InvalidViewKeyError>;
-  readonly atEnd: () => boolean;
-};
+type Cursor = { readonly bytes: Uint8Array; readonly offset: number };
 
-const readerOf = (bytes: Uint8Array): Reader => {
-  let offset = 0;
-  return {
-    take: (length) => {
-      if (offset + length > bytes.length) {
-        return Result.err(lengthError());
-      }
-      const part = bytes.slice(offset, offset + length);
-      offset += length;
-      return Result.ok(part);
-    },
-    atEnd: () => offset === bytes.length,
-  };
-};
+type Read<T> = Result<readonly [T, Cursor], InvalidViewKeyError>;
 
-const readU32 = (reader: Reader) =>
-  reader.take(4).map((bytes) => new DataView(bytes.buffer).getUint32(0));
+const take = (cursor: Cursor, length: number): Read<Uint8Array> =>
+  cursor.offset + length > cursor.bytes.length
+    ? Result.err(lengthError())
+    : Result.ok([
+        cursor.bytes.slice(cursor.offset, cursor.offset + length),
+        { bytes: cursor.bytes, offset: cursor.offset + length },
+      ]);
 
-const readCounter = (reader: Reader, field: string) =>
-  readU32(reader).andThen((value) =>
+const then = <T, U>(read: Read<T>, next: (value: T) => Result<U, InvalidViewKeyError>): Read<U> =>
+  read.andThen(([value, rest]) => next(value).map((result) => [result, rest] as const));
+
+const readU32 = (cursor: Cursor): Read<number> =>
+  then(take(cursor, 4), (bytes) => Result.ok(new DataView(bytes.buffer).getUint32(0)));
+
+const readCounter = (cursor: Cursor, field: string): Read<number> =>
+  then(readU32(cursor), (value) =>
     checked(value >= 1, value, field, "a whole number from 1 to 2^32 - 1"),
   );
 
-const readDigest = (reader: Reader, field: string) =>
-  reader
-    .take(DIGEST_BYTES)
-    .andThen((bytes) =>
-      checked(
-        isDigest(bytesToHex(bytes).slice(2)),
-        bytesToHex(bytes).slice(2),
-        field,
-        "a canonical 48-byte digest",
-      ),
+const readDigest = (cursor: Cursor, field: string): Read<string> =>
+  then(take(cursor, DIGEST_BYTES), (bytes) =>
+    checked(
+      isDigest(bytesToHex(bytes).slice(2)),
+      bytesToHex(bytes).slice(2),
+      field,
+      "a canonical 48-byte digest",
+    ),
+  );
+
+const readChannel = (cursor: Cursor): Read<Hex> =>
+  then(take(cursor, CHANNEL_KEY_BYTES), (bytes) => Result.ok(bytesToHex(bytes)));
+
+const readAddress = (cursor: Cursor): Read<Hex> =>
+  then(take(cursor, ADDRESS_BYTES), (bytes) => Result.ok(bytesToHex(bytes)));
+
+const readChainId = (cursor: Cursor): Read<number> =>
+  then(take(cursor, 8), (bytes) => {
+    const value = new DataView(bytes.buffer).getBigUint64(0);
+    return checked(
+      value >= 1n && value <= BigInt(Number.MAX_SAFE_INTEGER),
+      Number(value),
+      "chainId",
+      "a chain id from 1 to 2^53 - 1",
     );
-
-const readChannel = (reader: Reader): Result<Hex, InvalidViewKeyError> =>
-  reader.take(CHANNEL_KEY_BYTES).map((bytes) => bytesToHex(bytes));
-
-const readChainId = (reader: Reader) =>
-  reader
-    .take(8)
-    .map((bytes) => new DataView(bytes.buffer).getBigUint64(0))
-    .andThen((value) =>
-      checked(
-        value >= 1n && value <= BigInt(Number.MAX_SAFE_INTEGER),
-        Number(value),
-        "chainId",
-        "a chain id from 1 to 2^53 - 1",
-      ),
-    );
-
-const readList = <T>(
-  reader: Reader,
-  readItem: (at: number) => Result<T, InvalidViewKeyError>,
-): Result<ReadonlyArray<T>, InvalidViewKeyError> =>
-  Result.gen(function* () {
-    const count = yield* readU32(reader);
-    const items: Array<T> = [];
-    for (let at = 0; at < count; at += 1) {
-      items.push(yield* readItem(at));
-    }
-    return Result.ok(items);
   });
 
-const readInbound = (reader: Reader, at: number) =>
+const readList = <T>(
+  start: Cursor,
+  readItem: (cursor: Cursor, at: number) => Read<T>,
+): Read<ReadonlyArray<T>> =>
   Result.gen(function* () {
-    const channel = yield* readChannel(reader);
-    const nextMessage = yield* readCounter(reader, `channels.inbound[${at}].nextMessage`);
-    const openedAt = yield* readU32(reader);
-    return Result.ok({ channel, nextMessage, openedAt });
+    const [count, afterCount] = yield* readU32(start);
+    const items: Array<T> = [];
+    let cursor = afterCount;
+    for (let at = 0; at < count; at += 1) {
+      const [item, rest] = yield* readItem(cursor, at);
+      items.push(item);
+      cursor = rest;
+    }
+    return Result.ok([items, cursor] as const);
+  });
+
+const readInbound = (start: Cursor, at: number): Read<ViewKeyInboundChannel> =>
+  Result.gen(function* () {
+    const [channel, afterChannel] = yield* readChannel(start);
+    const [nextMessage, afterNext] = yield* readCounter(
+      afterChannel,
+      `channels.inbound[${at}].nextMessage`,
+    );
+    const [openedAt, rest] = yield* readU32(afterNext);
+    return Result.ok([{ channel, nextMessage, openedAt }, rest] as const);
   });
 
 type OutboundStatus = ViewKeyOutboundChannel["status"];
 
-const readStatus = (reader: Reader, at: number): Result<OutboundStatus, InvalidViewKeyError> =>
-  reader.take(1).andThen((bytes) => {
+const readStatus = (cursor: Cursor, at: number): Read<OutboundStatus> =>
+  then(take(cursor, 1), (bytes) => {
     const status = STATUS_BY_BYTE[bytes[0] ?? OPEN_STATUS + 1];
     return status === undefined
       ? Result.err(badField(`channels.outbound[${at}].status`, "0 (pending) or 1 (open)"))
       : Result.ok(status);
   });
 
-const readOutbound = (reader: Reader, at: number) =>
+const readOutbound = (start: Cursor, at: number): Read<ViewKeyOutboundChannel> =>
   Result.gen(function* () {
-    const status = yield* readStatus(reader, at);
-    const receiver = yield* readDigest(reader, `channels.outbound[${at}].receiver`);
-    const channel = yield* readChannel(reader);
-    const outgoingIndex = yield* readU32(reader);
+    const [status, afterStatus] = yield* readStatus(start, at);
+    const [receiver, afterReceiver] = yield* readDigest(
+      afterStatus,
+      `channels.outbound[${at}].receiver`,
+    );
+    const [channel, afterChannel] = yield* readChannel(afterReceiver);
+    const [outgoingIndex, afterIndex] = yield* readU32(afterChannel);
     if (status === "pending") {
-      return Result.ok<ViewKeyOutboundChannel>({ status, receiver, channel, outgoingIndex });
+      const pending: ViewKeyOutboundChannel = { status, receiver, channel, outgoingIndex };
+      return Result.ok([pending, afterIndex] as const);
     }
-    const nextMessage = yield* readCounter(reader, `channels.outbound[${at}].nextMessage`);
-    const openedAt = yield* readU32(reader);
-    return Result.ok<ViewKeyOutboundChannel>({
+    const [nextMessage, afterNext] = yield* readCounter(
+      afterIndex,
+      `channels.outbound[${at}].nextMessage`,
+    );
+    const [openedAt, rest] = yield* readU32(afterNext);
+    const open: ViewKeyOutboundChannel = {
       status,
       receiver,
       channel,
       outgoingIndex,
       nextMessage,
       openedAt,
-    });
+    };
+    return Result.ok([open, rest] as const);
   });
 
-const readNote = (reader: Reader, at: number) =>
+const readNote = (start: Cursor, at: number): Read<ViewKeyNote> =>
   Result.gen(function* () {
-    const commitment = yield* readDigest(reader, `notes[${at}].commitment`);
-    const nullifier = yield* readDigest(reader, `notes[${at}].nullifier`);
-    return Result.ok<ViewKeyNote>({ commitment: `0x${commitment}`, nullifier: `0x${nullifier}` });
+    const [commitment, afterCommitment] = yield* readDigest(start, `notes[${at}].commitment`);
+    const [nullifier, rest] = yield* readDigest(afterCommitment, `notes[${at}].nullifier`);
+    const note: ViewKeyNote = { commitment: `0x${commitment}`, nullifier: `0x${nullifier}` };
+    return Result.ok([note, rest] as const);
   });
 
 const readViewKey = (bytes: Uint8Array): Result<ViewKey, InvalidViewKeyError> =>
   Result.gen(function* () {
-    const reader = readerOf(bytes);
-    const chainId = yield* readChainId(reader);
-    const pool = bytesToHex(yield* reader.take(ADDRESS_BYTES));
-    const owner = yield* readDigest(reader, "owner");
-    const selfChannel = (yield* readChannel(reader)).slice(2);
-    const selfNext = yield* readCounter(reader, "channels.self.nextMessage");
-    const inbound = yield* readList(reader, (at) => readInbound(reader, at));
-    const outbound = yield* readList(reader, (at) => readOutbound(reader, at));
-    const notes = yield* readList(reader, (at) => readNote(reader, at));
-    if (!reader.atEnd()) {
+    const [chainId, afterChainId] = yield* readChainId({ bytes, offset: 0 });
+    const [pool, afterPool] = yield* readAddress(afterChainId);
+    const [owner, afterOwner] = yield* readDigest(afterPool, "owner");
+    const [selfChannel, afterSelf] = yield* readChannel(afterOwner);
+    const [selfNext, afterNext] = yield* readCounter(afterSelf, "channels.self.nextMessage");
+    const [inbound, afterInbound] = yield* readList(afterNext, readInbound);
+    const [outbound, afterOutbound] = yield* readList(afterInbound, readOutbound);
+    const [notes, end] = yield* readList(afterOutbound, readNote);
+    if (end.offset !== bytes.length) {
       return Result.err(lengthError());
     }
     return Result.ok({
       chainId,
       pool,
       owner,
-      selfChannel,
+      selfChannel: selfChannel.slice(2),
       channels: { self: { nextMessage: selfNext }, inbound, outbound },
       notes,
     });
