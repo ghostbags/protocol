@@ -1,8 +1,8 @@
 {
   "contract": "GhostAdmin",
   "chainId": 1952,
-  "address": "0xEFdFf331565F013fE042CceD6fE554968D0352Fd",
-  "transactionHash": "0xa92572c8be950b6808507804729eb97d59269cd032c37ec2975ff0731bc59bb3",
-  "blockNumber": 50417575,
+  "address": "0x7CE20f6faF23370a9a2CBA219576Ee0F2D716A8f",
+  "transactionHash": "0x0269fce9fb77149beea1ccabba3e5a16bcef12df600c23f016a2be25a069fb50",
+  "blockNumber": 50419284,
   "deployer": "0xd49B620418D774b15A6b7bA86c3802682e6fBDe2"
 }

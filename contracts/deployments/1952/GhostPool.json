@@ -1,8 +1,8 @@
 {
   "contract": "GhostPool",
   "chainId": 1952,
-  "address": "0x3e27c6eF8d4e908cF44aEaAC4a33d8bF1C53E908",
-  "transactionHash": "0xbc7d0439ff36a33ceb76a6780145fa6c01a539cf8a7681e1df2fb69ae4119c4f",
-  "blockNumber": 50417649,
+  "address": "0xeAa79DbD62edED7802C68167DBBc126ed62E8286",
+  "transactionHash": "0xf9ce1df879d1d29fac29dae6d9a7dfb69ce9b22b2445f8128d53accc728355c9",
+  "blockNumber": 50419354,
   "deployer": "0xd49B620418D774b15A6b7bA86c3802682e6fBDe2"
 }
