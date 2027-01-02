@@ -165,3 +165,29 @@ export {
   bundleCommitmentVectorFile,
   parseBundleCommitmentVectors,
 } from "./vectors/bundle-commitments.ts";
+export {
+  checkDigest,
+  DIGEST_BYTES,
+  FIELD_MODULUS,
+  InvalidDigestError,
+  isDigest,
+  randomDigest,
+} from "./field/digest.ts";
+export {
+  appendLeaves,
+  type AppendLeavesError,
+  EMPTY_LEAF,
+  EMPTY_NOTE_TREE,
+  emptySubtrees,
+  LeafIndexError,
+  type MerklePath,
+  type MerklePathStep,
+  NOTE_TREE_CAPACITY,
+  NOTE_TREE_DEPTH,
+  type NoteTree,
+  noteTree,
+  NoteTreeFullError,
+  noteTreePath,
+  type NoteTreePathError,
+  noteTreeRoot,
+} from "./tree/note-tree.ts";
