@@ -21,7 +21,7 @@ import { buildNoResults } from "./result.ts";
 import { openResultSigner } from "./signer.ts";
 import type { TransactDeps } from "./transact.ts";
 import { loadVerifyConfig } from "./verify-config.ts";
-import { maxVerifyBodyBytes } from "./verify-route.ts";
+import { maxInternalBodyBytes, maxVerifyBodyBytes } from "./verify-route.ts";
 
 export type VerifierStartError =
   | VerifierConfigError
@@ -123,6 +123,7 @@ export const startVerifier = (
       signer,
       build: services.build,
       pool: services.pool,
+      internalBodyBytes: maxInternalBodyBytes(verify.maxProofBytes),
       verify: {
         nodeId: config.nodeId,
         leaderId: config.leaderId,
