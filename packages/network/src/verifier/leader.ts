@@ -6,7 +6,13 @@ import { oneAtATime } from "../shared/one-at-a-time.ts";
 import type { Committee, NodeId, NodeKey, NodeUrls } from "./config.ts";
 import { committeeKey, COMMITTEE_SIZE, SIGNATURE_THRESHOLD } from "./config.ts";
 import { COSIGN_PATH, signCosignRequest } from "./cosign.ts";
-import type { BuildResult, CommitteeResult, ResultBuildError, ResultRequest } from "./result.ts";
+import type {
+  BuildResult,
+  CommitteeResult,
+  PoolIdentity,
+  ResultBuildError,
+  ResultRequest,
+} from "./result.ts";
 import type { NodeSignature, ResultSigner, SignResultError } from "./signer.ts";
 import { verifyNodeSignature } from "./signer.ts";
 import type { UnlandedStore, UnlandedStoreWriteError } from "./unlanded-store.ts";
@@ -24,6 +30,7 @@ export type LandResult = (result: CommitteeResult) => Promise<Result<void, Resul
 export type ResultServices = {
   readonly build: BuildResult;
   readonly land: LandResult;
+  readonly pool?: PoolIdentity | undefined;
 };
 
 export class NotLeaderNodeError extends TaggedError("NotLeaderNodeError")<{

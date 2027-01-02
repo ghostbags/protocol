@@ -1,6 +1,6 @@
 import type { ResultKind, SignedResultFields } from "@ghostbags/crypto";
 import { Result, TaggedError } from "better-result";
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import type { NodeSignature } from "./signer.ts";
 
 export type Json =
@@ -25,6 +25,11 @@ export class ResultBuildError extends TaggedError("ResultBuildError")<{
 export type BuildResult = (
   request: ResultRequest,
 ) => Promise<Result<SignedResultFields, ResultBuildError>>;
+
+export type PoolIdentity = {
+  readonly chainId: bigint;
+  readonly address: Address;
+};
 
 export type CommitteeResult = {
   readonly fields: SignedResultFields;

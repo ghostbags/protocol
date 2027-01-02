@@ -2,6 +2,7 @@ import { hexToBytes } from "viem";
 import { describe, expect, it } from "vite-plus/test";
 import {
   buildNoResults,
+  createPendingFeed,
   createVerifierApp,
   memoryNonceStore,
   nodeKeyFromSeed,
@@ -23,6 +24,7 @@ const appWithSigner = async () => {
   }
   return {
     app: createVerifierApp({
+      feed: createPendingFeed(),
       nodeId: node.nodeId,
       leaderId: 1,
       committee: [

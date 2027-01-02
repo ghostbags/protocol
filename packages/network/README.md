@@ -2,13 +2,14 @@
 
 The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer and the proof archive. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
 
-| Folder          | Contents                                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server                                     |
-| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index, the bundle route and the health route                     |
-| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route and the health route |
-| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                 |
-| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                   |
+| Folder          | Contents                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server                                                           |
+| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index, the bundle route and the health route                                           |
+| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route |
+| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                              |
+| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                       |
+| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                         |
 
 ## Verifier node
 
@@ -59,10 +60,12 @@ For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_M
 
 ### Routes
 
-| Route                   | Response                                                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`           | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
-| `POST /internal/cosign` | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
+| Route                    | Response                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`            | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `lastNonce` is `null` before the first signature |
+| `POST /internal/cosign`  | Node to node: the **Leader** asks a co-signer to sign a result. See [`docs/interfaces.md`](../../docs/interfaces.md)          |
+| `GET /pending`           | The **Pending feed**: server-sent events with the signed results that wait for a **Relayer**                                  |
+| `POST /internal/pending` | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                         |
 
 An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }`.
 
@@ -73,6 +76,10 @@ An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }
 `services` has 2 functions. `build(request)` builds the result for a request from the chain state. The **Leader** and the co-signers call the same `build`, so a co-signer recomputes the result on its own. `land(result)` hands a signed result over and returns when it is on the chain. Without `services`, the node builds no results and refuses every co-sign request.
 
 `submit(request)` on the **Leader** builds the result, collects the signatures, lands the result and returns it with its signatures in node order. On another node, `submit` returns `NotLeaderNodeError`.
+
+### Pending feed
+
+Before the **Leader** calls `land(result)`, it puts the signed result on its **Pending feed** and sends it to the other 2 nodes (`POST /internal/pending`). Each node checks the committee signatures and puts the result on its own feed. So a **Relayer** that reads the feed of any running node gets the result. `land` only has to wait until the result is on the chain. The **Leader** takes the result off its feed when `land` succeeds. The format is in [`docs/interfaces.md`](../../docs/interfaces.md).
 
 ## Indexer
 
@@ -111,9 +118,49 @@ For X Layer testnet, `contracts/deployments/1952/GhostDirectory.json` has the ad
 
 `startIndexer(env)` reads the config, starts the HTTP server and then the log follower. It returns a `Result` with the port, `directoryBlock()` and a `close` function that stops the follower and the server, or the error that stopped the start.
 
+## Relayer
+
+The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed result to the chain at once. When a send fails, the relayer sends the result again every `RELAYER_RETRY_MS`, until a send succeeds or a result with the same or a higher nonce lands. It does not wait for a new copy from a feed. It pays the gas with its own key. It needs no **Committee** key, because the feed gives the public keys with the signatures.
+
+- It reads both feeds at the same time. If one feed is down, or stops, it gets the results from the other one, and it connects again every `RELAYER_RETRY_MS`.
+- It sends one transaction at a time, in the order the results arrive.
+- It sends each result once. When a result has landed, it does not send a result with that nonce or a lower nonce again, from any feed. If a send fails, it sends the result again every `RELAYER_RETRY_MS`, and also when a feed gives it again.
+- It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
+- Before it sends, viem estimates the gas. A result that the chain would refuse fails there, and costs no gas.
+
+Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. The **Pool** does not have these 2 functions yet, so for now `poolCall` returns `NoPoolFunctionError` for both kinds, and the relayer sends nothing. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
+
+### Relayer environment
+
+| Variable               | Required | Value                                                                                                                  |
+| ---------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `RELAYER_KEY`          | yes      | The secp256k1 private key of the account that pays the gas, as `0x` and 64 hex digits                                  |
+| `RELAYER_FEED_URLS`    | yes      | The base URLs (`http` or `https`) of 2 **Verifier nodes**, split by a comma. The relayer reads `/pending` on each      |
+| `RELAYER_POOL_ADDRESS` | yes      | The address of the **Pool** contract                                                                                   |
+| `RELAYER_RETRY_MS`     | no       | How long the relayer waits before it connects to a feed again, in milliseconds, from 1 to 60000. The default is `1000` |
+| `RPC_URL`              | yes      | The `http` or `https` RPC URL of the chain                                                                             |
+| `PORT`                 | yes      | The TCP port of the health route. `0` takes a free port                                                                |
+| `HOST`                 | no       | The address that the server listens on. The default is `127.0.0.1`                                                     |
+
+For X Layer testnet, use `TESTNET_RELAYER_KEY` as `RELAYER_KEY`. Fund its account with OKB for gas. Never put the key in a file that is in git or in a log.
+
+Only one process may send with a relayer key at a time, or 2 transactions can get the same account nonce. The relayer does not lock the key itself. Run the whole relayer process under `flock` on one lock file for each key, and use the same lock file for every other command that sends with that key:
+
+```sh
+flock /path/to/relayer-key.lock <command that starts the relayer>
+```
+
+`flock` waits until the lock is free. Use `flock -n` to stop at once when another process holds the lock.
+
+### Relayer start
+
+`startRelayer(env, call)` reads the config, starts the health route and connects to the 2 feeds. `call` is `poolCall` unless you give another one. It returns a `Result` with the port, a `close` function and `status()`, or the error that stopped the start. Each sent, skipped or failed result is one line on the standard output, with the nonce and the transaction hash. The relayer never writes its key or the RPC URL.
+
+`GET /health` gives `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": true }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected.
+
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The test files run one after another, and each one starts its own anvil.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
 
 `vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 

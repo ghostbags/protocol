@@ -43,6 +43,7 @@ export {
   buildNoResults,
   type CommitteeResult,
   type Json,
+  type PoolIdentity,
   ResultBuildError,
   type ResultRequest,
 } from "./verifier/result.ts";
@@ -129,3 +130,75 @@ export {
   type DirectoryReader,
 } from "./indexer/directory-logs.ts";
 export { type IndexerStartError, type RunningIndexer, startIndexer } from "./indexer/start.ts";
+export { EMPTY_SSE_BUFFER, readSseEvents, type SseEvent, type SseRead } from "./shared/sse.ts";
+export {
+  decodePendingResult,
+  encodePendingResult,
+  PENDING_EVENT,
+  type PendingResult,
+  PendingResultFormatError,
+  type PendingSignature,
+  toPendingResult,
+  type WirePendingResult,
+} from "./shared/pending-result.ts";
+export {
+  acceptPending,
+  type AcceptPendingError,
+  createPendingFeed,
+  KEEP_ALIVE_COMMENT,
+  OtherPoolResultError,
+  PENDING_KEEP_ALIVE_MS,
+  PENDING_PATH,
+  PENDING_PUSH_PATH,
+  PendingDigestMismatchError,
+  type PendingFeed,
+  PendingSignaturesError,
+  pushToPeers,
+  StalePendingResultError,
+} from "./verifier/pending.ts";
+export { serveApp } from "./shared/http.ts";
+export {
+  type CommitteeSignatureEntry,
+  COMMITTEE_SIGNATURES_ABI,
+  encodeCommitteeSignatures,
+} from "./shared/committee-signatures.ts";
+export { type ChainCall, NoPoolFunctionError, poolCall, type ResultCall } from "./relayer/calls.ts";
+export {
+  createRelayer,
+  type ReceiveOutcome,
+  type Relayer,
+  type RelayerDeps,
+  type SendError,
+  type SendResult,
+  SendRevertedError,
+  SendTransactionError,
+  type Sent,
+  type SkipReason,
+} from "./relayer/relayer.ts";
+export {
+  type FeedSubscription,
+  type FeedSubscriptionDeps,
+  pendingFeedUrl,
+  subscribePending,
+} from "./relayer/feed-client.ts";
+export {
+  type FeedStatus,
+  relayerHealth,
+  type RelayerHealth,
+  type RelayerStatus,
+} from "./relayer/health.ts";
+export {
+  type FeedUrls,
+  type OnOutcome,
+  type RelayerSettings,
+  runRelayer,
+  type RunningRelayer,
+} from "./relayer/start.ts";
+export {
+  DEFAULT_RETRY_MS,
+  loadRelayerConfig,
+  RELAYER_ENV,
+  type RelayerConfig,
+} from "./relayer/config.ts";
+export { chainSender, type ChainSenderDeps } from "./relayer/send.ts";
+export { logOutcome, type RelayerStartError, startRelayer } from "./relayer/start.ts";
