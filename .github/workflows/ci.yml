@@ -2,18 +2,57 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  typescript:
-    name: TypeScript packages
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      check: ${{ steps.areas.outputs.check }}
+      typescript: ${{ steps.areas.outputs.typescript }}
+      contracts: ${{ steps.areas.outputs.contracts }}
+      slither: ${{ steps.areas.outputs.slither }}
+      chain: ${{ steps.areas.outputs.chain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo ".github/workflows/ci.yml" | .github/scripts/changed-areas.sh >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPOSITORY/pulls/$PULL_REQUEST/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
+          if [ "$(wc -l < changed-files.txt)" -ge 3000 ]; then
+            echo ".github/workflows/ci.yml" > changed-files.txt
+          fi
+          .github/scripts/changed-areas.sh < changed-files.txt | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    name: Format, lint and types
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,11 +63,27 @@ jobs:
           node-version-file: .node-version
           cache: true
       - run: vp check
+
+  typescript:
+    name: TypeScript packages
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          cache: true
       - run: vp run -r test
       - run: vp run -r build
 
   contracts:
     name: Contracts
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,6 +102,8 @@ jobs:
 
   slither:
     name: Slither
+    needs: changes
+    if: needs.changes.outputs.slither == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
