@@ -277,6 +277,15 @@ importers:
 
   sdks/ts:
     dependencies:
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
+      '@orbinum/crypto':
+        specifier: 0.3.1
+        version: 0.3.1
       better-result:
         specifier: 'catalog:'
         version: 3.0.1

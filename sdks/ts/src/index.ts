@@ -9,6 +9,9 @@ export type {
   GhostClientData,
 } from "./client/create-ghost-client.ts";
 export { InvalidAmountTextError } from "./errors/invalid-amount-text-error.ts";
+export { InvalidAppKeyError } from "./errors/invalid-app-key-error.ts";
+export { InvalidAppKeyIndexError } from "./errors/invalid-app-key-index-error.ts";
+export { InvalidBagSeedError } from "./errors/invalid-bag-seed-error.ts";
 export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
@@ -27,3 +30,10 @@ export type {
   HttpTransport,
   ServiceTransport,
 } from "./transports/types.ts";
+export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
+export type {
+  AppKey,
+  AppKeySignature,
+  DeriveAppKeyErrorType,
+  SignWithAppKeyErrorType,
+} from "./keys/app-key.ts";
