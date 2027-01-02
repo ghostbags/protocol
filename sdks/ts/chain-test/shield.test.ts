@@ -127,9 +127,9 @@ describe("shield into the queue on a local chain", () => {
     await loadCrypto({
       wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
     });
-    const [deployer, holder] = await walletClient.getAddresses();
-    const owner = deployer ?? expect.fail("anvil has no accounts");
-    const user = holder ?? expect.fail("anvil has only 1 account");
+    const [, , deployer, holder] = await walletClient.getAddresses();
+    const owner = deployer ?? expect.fail("anvil has fewer than 3 accounts");
+    const user = holder ?? expect.fail("anvil has fewer than 4 accounts");
     await testClient.setCode({
       address: ML_DSA_65,
       bytecode: artifactCode("PrecompileStub.sol/PrecompileStub.json", "deployedBytecode"),
