@@ -105,3 +105,27 @@ export {
 } from "./indexer/bundle-route.ts";
 export { type IndexerHealth } from "./indexer/health.ts";
 export { createIndexerApp, type IndexerAppDeps } from "./indexer/app.ts";
+export {
+  type ContractSource,
+  DEFAULT_LOG_RANGE,
+  DEFAULT_POLL_MS,
+  INDEXER_ENV,
+  type IndexerConfig,
+  type IndexerConfigError,
+  loadIndexerConfig,
+} from "./indexer/config.ts";
+export {
+  type BlockRange,
+  ChainReadError,
+  followLogs,
+  type LogFollower,
+  type LogFollowerDeps,
+  nextRange,
+  type ReadFailure,
+} from "./indexer/log-follower.ts";
+export {
+  BUNDLE_REGISTERED_EVENT,
+  directoryReader,
+  type DirectoryReader,
+} from "./indexer/directory-logs.ts";
+export { type IndexerStartError, type RunningIndexer, startIndexer } from "./indexer/start.ts";

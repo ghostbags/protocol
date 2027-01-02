@@ -20,6 +20,7 @@ export default defineConfig({
         test: {
           name: "chain",
           include: ["test/chain/**/*.test.ts"],
+          fileParallelism: false,
           testTimeout: 30_000,
         },
       },
