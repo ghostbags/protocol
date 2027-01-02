@@ -6,9 +6,11 @@ import {IPoolSettings, PoolSettings, ScreeningSettings} from "../../src/pool/Poo
 contract ChangeablePoolSettings is IPoolSettings {
     PoolSettings private current;
     address private immutable token;
+    uint32 private immutable listedAsset;
 
     constructor(address token_, PoolSettings memory initial) {
         token = token_;
+        listedAsset = initial.asset;
         current = initial;
     }
 
@@ -18,6 +20,10 @@ contract ChangeablePoolSettings is IPoolSettings {
 
     function poolSettings(address candidate) external view returns (PoolSettings memory settings) {
         if (candidate == token) settings = current;
+    }
+
+    function assetOf(address candidate) external view returns (uint32) {
+        return candidate == token ? listedAsset : 0;
     }
 
     function screeningSettings() external pure returns (ScreeningSettings memory) {

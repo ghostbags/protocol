@@ -29,7 +29,15 @@ import { readArtifact } from "./contracts.ts";
 
 const SETTINGS_ABI = parseAbi([
   "constructor(address token, (bool shieldsPaused, uint32 asset, uint16 protocolFeeBps, uint64 minShield, uint64 maxShield, uint64 poolCap) initial)",
+  "function change((bool shieldsPaused, uint32 asset, uint16 protocolFeeBps, uint64 minShield, uint64 maxShield, uint64 poolCap) next)",
 ]);
+
+const SEND_LIMITS = {
+  protocolFeeBps: 10,
+  minShield: 100_000n,
+  maxShield: 100_000_000n,
+  poolCap: 5_000_000_000n,
+} as const;
 
 const POOL_ABI = parseAbi([
   "constructor(bytes firstRoot, address settings)",
@@ -45,6 +53,7 @@ type Setup = {
   readonly anvil: Anvil;
   readonly account: Address;
   readonly pool: Address;
+  readonly settings: Address;
   readonly deployBlock: bigint;
   readonly sends: PrivateSends;
   readonly urls: readonly [string, string, string];
@@ -152,17 +161,7 @@ const deploy = async (anvil: Anvil): Promise<Omit<Setup, "urls">> => {
       account,
       abi: SETTINGS_ABI,
       bytecode: await bytecodeOf("ChangeablePoolSettings.sol", "ChangeablePoolSettings"),
-      args: [
-        SEND_TOKEN,
-        {
-          shieldsPaused: false,
-          asset: SEND_ASSET,
-          protocolFeeBps: 10,
-          minShield: 100_000n,
-          maxShield: 100_000_000n,
-          poolCap: 5_000_000_000n,
-        },
-      ],
+      args: [SEND_TOKEN, { shieldsPaused: false, asset: SEND_ASSET, ...SEND_LIMITS }],
     }),
   );
   const pool = await deployed(
@@ -189,7 +188,14 @@ const deploy = async (anvil: Anvil): Promise<Omit<Setup, "urls">> => {
       args: [[...sends.leaves], sends.leaves.map((): Hex => `0x11${"00".repeat(100)}`), sends.root],
     }),
   );
-  return { anvil, account, pool: pool.address, deployBlock: pool.block, sends };
+  return {
+    anvil,
+    account,
+    pool: pool.address,
+    settings: settings.address,
+    deployBlock: pool.block,
+    sends,
+  };
 };
 
 beforeAll(async () => {
@@ -307,5 +313,23 @@ describe("POST /verify against a local chain", () => {
       statement: { ...send(2).statement, nullifiers: spentInput.statement.nullifiers },
     });
     expect([reply.status, reply.body]).toMatchObject([409, { error: "NullifierSpent" }]);
+  }, 60_000);
+
+  it("signs a private send of a token that takes no new shields", async () => {
+    const { anvil, account, settings } = ready();
+    await sendTx(
+      anvil.rpcUrl,
+      await clients(anvil.rpcUrl).wallet.writeContract({
+        account,
+        chain: foundry,
+        address: settings,
+        abi: SETTINGS_ABI,
+        functionName: "change",
+        args: [{ shieldsPaused: true, asset: 0, ...SEND_LIMITS }],
+      }),
+    );
+    const reply = await postVerify(ready().urls[0], send(2));
+    expect(reply.status).toBe(200);
+    expect(resultOf(reply.body).signatures).toHaveLength(3);
   }, 60_000);
 });

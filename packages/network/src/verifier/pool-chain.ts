@@ -24,6 +24,7 @@ export const POOL_STATE_ABI = parseAbi([
 
 export const POOL_SETTINGS_ABI = parseAbi([
   "function poolSettings(address token) view returns ((bool shieldsPaused, uint32 asset, uint16 protocolFeeBps, uint64 minShield, uint64 maxShield, uint64 poolCap))",
+  "function assetOf(address token) view returns (uint32)",
 ]);
 
 export type PoolChain = {
@@ -210,13 +211,12 @@ export const poolChain = (rpcUrl: string, pool: Address): PoolChain => {
             abi: POOL_STATE_ABI,
             functionName: "settings",
           });
-          const read = await client.readContract({
+          return client.readContract({
             address: settings,
             abi: POOL_SETTINGS_ABI,
-            functionName: "poolSettings",
+            functionName: "assetOf",
             args: [token],
           });
-          return read.asset;
         },
         catch: readError(`The verifier node cannot read the token settings of the Pool ${pool}.`),
       }),

@@ -182,7 +182,9 @@ The **Verifier nodes** read these functions of the **Pool** for their checks:
 | `nonce() view returns (uint256)`                      | The nonce of the next result. It starts at 0 and goes up by 1 for each `commitShields` and `transact` |
 | `currentRoot() view returns (bytes)`                  | The current root (see "Committed notes")                                                              |
 | `nullifierSpent(bytes nullifier) view returns (bool)` | True when a `transact` has spent the nullifier (48 bytes)                                             |
-| `settings() view returns (address)`                   | The pool settings. `poolSettings(token).asset` is the asset of the token, or 0                        |
+| `settings() view returns (address)`                   | The pool settings. `assetOf(token)` is the asset that the token got when it was listed, or 0          |
+
+A node checks the token of a statement with `assetOf(token)`, not with `poolSettings(token).asset`. So a token that the **Admin** removed (no new shields) can still be sent and unshielded.
 
 `nullifierSpent` comes with the `transact` function of the **Pool**. Until the **Pool** has it, a node answers `POST /verify` with `ChainUnavailable`.
 
@@ -434,7 +436,7 @@ struct ShieldQuote {
 
 ### Pool settings
 
-`GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved.
+`GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved. `IPoolSettings.assetOf(token)` returns the asset that the token got when it was listed, also after a removal, or 0 for a token that was never listed.
 
 For the **Screener**, it reads `IPoolSettings.screeningSettings()` one time for each batch and each refund. It returns `ScreeningSettings { screenerKeyHash, refundDelay, protocolFeeRecipient }`. `screenerKeyHash` is `keccak256` of the ML-DSA-65 public key of the **Screener** (1952 bytes). `refundDelay` is the wait in seconds before a **Refund** with no decision. `protocolFeeRecipient` gets the **Protocol fee** of each **Approval**. A new **Screener** key needs only a new value from this call.
 
