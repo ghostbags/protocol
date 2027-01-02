@@ -41,8 +41,8 @@ const packageName = (specifier: string): string =>
     .join("/");
 
 const bareImports = (code: string): ReadonlyArray<string> =>
-  [...code.matchAll(/(?:from|import)\s*\(?\s*"([^".][^"]*)"/g)].flatMap(([, specifier]) =>
-    specifier === undefined ? [] : [specifier],
+  [...code.matchAll(/(?<!["\w.])(?:from|import)\s*\(?\s*"([^".][^"]*)"/g)].flatMap(
+    ([, specifier]) => (specifier === undefined ? [] : [specifier]),
   );
 
 const distCode = (): ReadonlyArray<string> =>
