@@ -25,6 +25,7 @@ import { anvilPort, startAnvil } from "./anvil.ts";
 import type { CommitteeSignatureEntry } from "./contracts.ts";
 import {
   COMMITTEE_VERIFIER_ABI,
+  deployCommitteeVerifier,
   encodeCommitteeSignatures,
   ML_DSA_65_PRECOMPILE,
   readArtifact,
@@ -80,36 +81,21 @@ const acceptOnStub = async (rpcUrl: string, input: Uint8Array): Promise<void> =>
 
 const deployChain = async (anvil: Anvil): Promise<Chain> => {
   const stub = await readArtifact("PrecompileStub.sol", "PrecompileStub");
-  const verifier = await readArtifact("CommitteeVerifier.sol", "CommitteeVerifier");
-  if (stub.isErr() || verifier.isErr()) {
-    return expect.fail(
-      `${stub.isErr() ? stub.error : ""} ${verifier.isErr() ? verifier.error : ""}`,
-    );
+  if (stub.isErr()) {
+    return expect.fail(stub.error);
   }
-  const { public: reader, test, wallet } = clients(anvil.rpcUrl);
-  await test.setCode({
+  await clients(anvil.rpcUrl).test.setCode({
     address: ML_DSA_65_PRECOMPILE,
     bytecode: stub.value.deployedBytecode.object,
   });
-  const [account] = await wallet.getAddresses();
-  if (account === undefined) {
-    return expect.fail("anvil has no unlocked account.");
-  }
-  const keyHashes = TEST_NODES.map((node) => keccak256(node.publicKey));
-  const [first, second, third] = keyHashes;
+  const [first, second, third] = TEST_NODES.map((node) => keccak256(node.publicKey));
   if (first === undefined || second === undefined || third === undefined) {
     return expect.fail("The test committee needs 3 keys.");
   }
-  const hash = await wallet.deployContract({
-    account,
-    abi: COMMITTEE_VERIFIER_ABI,
-    bytecode: verifier.value.bytecode.object,
-    args: [[first, second, third]],
-  });
-  const receipt = await reader.waitForTransactionReceipt({ hash });
-  return receipt.contractAddress === null || receipt.contractAddress === undefined
-    ? expect.fail("CommitteeVerifier was not deployed.")
-    : { verifier: receipt.contractAddress, rpcUrl: anvil.rpcUrl };
+  const verifier = await deployCommitteeVerifier(anvil.rpcUrl, [first, second, third]);
+  return verifier.isErr()
+    ? expect.fail(verifier.error)
+    : { verifier: verifier.value, rpcUrl: anvil.rpcUrl };
 };
 
 beforeAll(async () => {
