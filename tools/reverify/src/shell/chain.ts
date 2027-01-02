@@ -8,9 +8,10 @@ import {
   parseAbi,
 } from "viem";
 import type { Address, Hex } from "viem";
-import { ML_DSA_65_PRECOMPILE, precompileInput } from "../committee-check.ts";
+import { ML_DSA_65_PRECOMPILE, RESULT_KIND_CODE } from "@ghostbags/crypto";
+import { precompileInput } from "../committee-check.ts";
 import type { SignatureObservation } from "../committee-check.ts";
-import { POOL_RESULT_ABI } from "../pool-call.ts";
+import { NotAPoolResultCallError, POOL_RESULT_ABI } from "../pool-call.ts";
 import type { PoolCall } from "../pool-call.ts";
 import { POOL_NOTE_EVENTS } from "../pool-logs.ts";
 import type { RawPoolLog } from "../pool-logs.ts";
@@ -19,6 +20,8 @@ export class ChainReadError extends TaggedError("ChainReadError")<{
   message: string;
   cause: unknown;
 }> {}
+
+export type ResultTransactionError = ChainReadError | NotAPoolResultCallError;
 
 export type ResultTransaction = {
   readonly hash: Hex;
@@ -60,8 +63,6 @@ const COMMITTEE_VERIFIER_ABI = parseAbi([
   "function verify(bytes32 digest, bytes signatures) view",
 ]);
 
-const KIND_CODE = { transact: 0, commitShields: 1 } as const;
-
 const READ_ATTEMPTS = 5;
 const RETRY_MS = 500;
 
@@ -79,7 +80,9 @@ const isRevert = (cause: unknown): boolean =>
   cause.walk((inner) => inner instanceof ContractFunctionRevertedError) !== null;
 
 export type ReverifyChain = {
-  readonly resultTransaction: (hash: Hex) => Promise<Result<ResultTransaction, ChainReadError>>;
+  readonly resultTransaction: (
+    hash: Hex,
+  ) => Promise<Result<ResultTransaction, ResultTransactionError>>;
   readonly committeeObservations: (
     transaction: ResultTransaction,
     call: PoolCall,
@@ -93,11 +96,13 @@ const blockRanges = (
   toBlock: bigint,
   size: bigint,
 ): ReadonlyArray<{ readonly from: bigint; readonly to: bigint }> =>
-  Array.from({ length: Number((toBlock - fromBlock) / size) + 1 }, (_, at) => {
-    const from = fromBlock + BigInt(at) * size;
-    const last = from + size - 1n;
-    return { from, to: last > toBlock ? toBlock : last };
-  });
+  toBlock < fromBlock
+    ? []
+    : Array.from({ length: Number((toBlock - fromBlock) / size) + 1 }, (_, at) => {
+        const from = fromBlock + BigInt(at) * size;
+        const last = from + size - 1n;
+        return { from, to: last > toBlock ? toBlock : last };
+      });
 
 const toRawLog = (log: {
   readonly address: Address;
@@ -122,7 +127,9 @@ const toRawLog = (log: {
 
 export const reverifyChain = (rpcUrl: string): ReverifyChain => {
   const client = createPublicClient({ transport: http(rpcUrl, { retryCount: 0 }) });
-  const resultTransaction = (hash: Hex): Promise<Result<ResultTransaction, ChainReadError>> =>
+  const resultTransaction = (
+    hash: Hex,
+  ): Promise<Result<ResultTransaction, ResultTransactionError>> =>
     Result.gen(async function* () {
       const chainId = yield* Result.await(
         readChain("Cannot read the chain ID from the RPC.", () => client.getChainId()),
@@ -137,7 +144,7 @@ export const reverifyChain = (rpcUrl: string): ReverifyChain => {
       );
       if (transaction.to === null) {
         return Result.err(
-          new ChainReadError({
+          new NotAPoolResultCallError({
             message: `The transaction ${hash} deploys a contract. It is not a Pool call.`,
             cause: undefined,
           }),
@@ -234,7 +241,7 @@ export const reverifyChain = (rpcUrl: string): ReverifyChain => {
             address: transaction.pool,
             abi: POOL_RESULT_ABI,
             functionName: "resultDigest",
-            args: [KIND_CODE[call.kind], call.result],
+            args: [RESULT_KIND_CODE[call.kind], call.result],
             blockNumber,
           }),
         ),

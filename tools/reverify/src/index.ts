@@ -12,7 +12,6 @@ export {
   type CommitteeCheck,
   type CommitteeReport,
   committeeReport,
-  ML_DSA_65_PRECOMPILE,
   precompileInput,
   type SignatureObservation,
   type SignatureReport,

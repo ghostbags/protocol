@@ -89,6 +89,27 @@ const blockOf = (name: string, value: string | undefined): Result<bigint, UsageE
     ? Result.ok(BigInt(value))
     : Result.err(usage(`Give --${name} as a block number.`));
 
+const logRangeOf = (value: string | undefined): Result<bigint, UsageError> =>
+  value === undefined
+    ? Result.ok(DEFAULT_LOG_RANGE)
+    : blockOf("log-range", value).andThen((range) =>
+        range >= 1n
+          ? Result.ok(range)
+          : Result.err(usage("Give --log-range as a number of blocks, at least 1.")),
+      );
+
+const toBlockOf = (
+  fromBlock: bigint,
+  value: string | undefined,
+): Result<bigint | undefined, UsageError> =>
+  value === undefined
+    ? Result.ok(undefined)
+    : blockOf("to-block", value).andThen((toBlock) =>
+        toBlock >= fromBlock
+          ? Result.ok(toBlock)
+          : Result.err(usage("Give a --to-block that is not before --from-block.")),
+      );
+
 const sourceOf = (options: Options): Result<ProofSource, UsageError> => {
   const archive = options.archive;
   const path = options["proof-file"];
@@ -120,17 +141,15 @@ const commandOf = (args: ReadonlyArray<string>, env: Env): Result<Command, Usage
         if (target === undefined || !isAddress(target, { strict: false })) {
           return Result.err(usage("Give the Pool address."));
         }
-        const toBlock = options["to-block"];
+        const rpcUrl = yield* rpcOf(options, env);
+        const fromBlock = yield* blockOf("from-block", options["from-block"]);
         return Result.ok({
           name,
-          rpcUrl: yield* rpcOf(options, env),
+          rpcUrl,
           pool: target,
-          fromBlock: yield* blockOf("from-block", options["from-block"]),
-          toBlock: toBlock === undefined ? undefined : yield* blockOf("to-block", toBlock),
-          logRange:
-            options["log-range"] === undefined
-              ? DEFAULT_LOG_RANGE
-              : yield* blockOf("log-range", options["log-range"]),
+          fromBlock,
+          toBlock: yield* toBlockOf(fromBlock, options["to-block"]),
+          logRange: yield* logRangeOf(options["log-range"]),
         });
       }
       default:

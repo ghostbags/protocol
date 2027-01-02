@@ -1,4 +1,7 @@
+import { COMMITTEE_SIZE } from "@ghostbags/crypto";
+import { COMMITTEE_THRESHOLD } from "./committee-check.ts";
 import type { CommitteeReport } from "./committee-check.ts";
+import { proofAgreesWithChain } from "./reverify-proof.ts";
 import type { ProofReport } from "./reverify-proof.ts";
 import type { NotesReport } from "./recompute-notes.ts";
 
@@ -14,7 +17,7 @@ export const proofReportLines = (report: ProofReport, landed: boolean): Readonly
   `STARK proof with the on-chain statement: ${okFail(report.starkValid)}`,
   `re-verify: ${report.valid ? "VALID" : "INVALID"}`,
   `the Pool accepted this result: ${yesNo(landed)}`,
-  `agrees with the chain: ${yesNo(report.valid === landed)}`,
+  `agrees with the chain: ${yesNo(proofAgreesWithChain(report, landed))}`,
 ];
 
 export const committeeReportLines = (report: CommitteeReport): ReadonlyArray<string> => [
@@ -25,7 +28,7 @@ export const committeeReportLines = (report: CommitteeReport): ReadonlyArray<str
       `node ${signature.node}: key hash ${signature.keyHash} ${signature.keyMatches ? "is" : "is NOT"} the on-chain key of node ${signature.node}, ML-DSA-65 precompile ${okFail(signature.precompileValid)}`,
   ),
   `nodes in ascending order: ${okFail(report.nodesAscending)}`,
-  `valid signatures: ${report.validNodes.length} (nodes ${report.validNodes.join(", ") || "none"}), threshold 2 of 3`,
+  `valid signatures: ${report.validNodes.length} (nodes ${report.validNodes.join(", ") || "none"}), threshold ${COMMITTEE_THRESHOLD} of ${COMMITTEE_SIZE}`,
   `committee signatures: ${report.accepted ? "VALID" : "INVALID"}`,
   `the CommitteeVerifier accepts them: ${yesNo(report.committeeVerifierAccepts)}`,
   `the Pool accepted this result: ${yesNo(report.landed)}`,

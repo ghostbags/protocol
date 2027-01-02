@@ -20,6 +20,7 @@ export {
   VectorFileShapeError,
 } from "./vectors/file.ts";
 export {
+  ML_DSA_65_PRECOMPILE,
   parsePrecompileSignatureVectors,
   PRECOMPILE_SIGNATURE_CASES,
   PRECOMPILE_SIGNATURES_SUITE,
@@ -33,6 +34,7 @@ export {
   PROOF_CHAIN_TAG,
   type ProofChain,
   proofChainDomain,
+  RESULT_KIND_CODE,
   RESULT_KINDS,
   resultDigest,
   type ResultKind,

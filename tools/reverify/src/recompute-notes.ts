@@ -2,6 +2,7 @@ import { appendLeaves, EMPTY_NOTE_TREE, noteTreeRoot, shieldCommitment } from "@
 import type { CryptoNotLoadedError, NoteTree } from "@ghostbags/crypto";
 import { Result } from "better-result";
 import type { Hex } from "viem";
+import { unlessNotLoaded } from "./not-loaded.ts";
 import type { CommittedNotes, CommittedShield, PoolLogs, QueuedShield } from "./pool-logs.ts";
 
 export type ShieldCheck = {
@@ -52,22 +53,14 @@ const appendOnChainLeaves = (
   tree: NoteTree,
   commitments: ReadonlyArray<Hex>,
 ): Result<NoteTree | undefined, CryptoNotLoadedError> =>
-  appendLeaves(tree, commitments.map(bare)).match({
-    ok: (next): Result<NoteTree | undefined, CryptoNotLoadedError> => Result.ok(next),
-    err: (error): Result<NoteTree | undefined, CryptoNotLoadedError> =>
-      error._tag === "CryptoNotLoadedError" ? Result.err(error) : Result.ok(undefined),
-  });
+  unlessNotLoaded(appendLeaves(tree, commitments.map(bare)), undefined);
 
 const recomputedCommitment = (
   queued: QueuedShield | undefined,
 ): Result<Hex | undefined, CryptoNotLoadedError> =>
   queued === undefined
     ? Result.ok(undefined)
-    : shieldCommitment(queued).match({
-        ok: (commitment): Result<Hex | undefined, CryptoNotLoadedError> => Result.ok(commitment),
-        err: (error): Result<Hex | undefined, CryptoNotLoadedError> =>
-          error._tag === "CryptoNotLoadedError" ? Result.err(error) : Result.ok(undefined),
-      });
+    : unlessNotLoaded(shieldCommitment(queued), undefined);
 
 const shieldCheck =
   (notes: CommittedNotes, queued: ReadonlyArray<QueuedShield>) =>

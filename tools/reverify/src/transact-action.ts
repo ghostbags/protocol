@@ -3,6 +3,7 @@ import {
   decodeUnshieldData,
   PRIVATE_SEND_ACTION,
   privateSendStatement,
+  transactAction,
   UNSHIELD_ACTION,
   unshieldStatement,
   verifyTransferProof,
@@ -17,9 +18,11 @@ import type {
   UnshieldData,
   UnshieldStatement,
 } from "@ghostbags/crypto";
-import { Result, TaggedError } from "better-result";
-import { decodeAbiParameters, hexToBytes } from "viem";
+import type { Result } from "better-result";
+import { TaggedError } from "better-result";
+import { hexToBytes } from "viem";
 import type { Hex } from "viem";
+import { unlessNotLoaded } from "./not-loaded.ts";
 
 type StarkCheck = (proof: Uint8Array) => Result<boolean, CryptoNotLoadedError>;
 
@@ -38,37 +41,30 @@ export type ActionProof =
     };
 
 export class UnknownActionError extends TaggedError("UnknownActionError")<{
-  action: number | undefined;
   message: string;
+  cause: unknown;
 }> {}
 
 export type ActionProofError = UnknownActionError | TransactDataError | DigestFieldError;
 
-const ACTION_WORD = [{ type: "uint8" }] as const;
-
-const unknownAction = (action: number | undefined): UnknownActionError =>
+const unknownAction = (cause: Readonly<TransactDataError>): UnknownActionError =>
   new UnknownActionError({
-    action,
-    message:
-      action === undefined
-        ? "The transact public data does not start with an action word."
-        : `The transact public data has action ${action}, and this command knows only action ${PRIVATE_SEND_ACTION} (Private send) and action ${UNSHIELD_ACTION} (Unshield).`,
+    message: `${cause.message} This command knows only action ${PRIVATE_SEND_ACTION} (Private send) and action ${UNSHIELD_ACTION} (Unshield).`,
+    cause,
   });
 
-const actionWord = (publicData: Hex): Result<number, UnknownActionError> =>
-  Result.try({
-    try: () => decodeAbiParameters(ACTION_WORD, publicData)[0],
-    catch: () => unknownAction(undefined),
-  });
+const starkValid = <E>(
+  verified: Result<unknown, E | CryptoNotLoadedError>,
+): Result<boolean, CryptoNotLoadedError> =>
+  unlessNotLoaded(
+    verified.map(() => true),
+    false,
+  );
 
 const verifyTransfer =
   (statement: TransferStatement) =>
   (proof: Uint8Array): Result<boolean, CryptoNotLoadedError> =>
-    verifyTransferProof(statement, proof).match({
-      ok: () => Result.ok(true),
-      err: (error) =>
-        error._tag === "InvalidTransferProofError" ? Result.ok(false) : Result.err(error),
-    });
+    starkValid(verifyTransferProof(statement, proof));
 
 const privateSendProof = (
   chain: ProofChain,
@@ -86,19 +82,17 @@ const privateSendProof = (
 const verifyUnshieldWith =
   (chain: ProofChain, data: UnshieldData, statement: UnshieldStatement): StarkCheck =>
   (proof) =>
-    verifyUnshield({
-      ...chain,
-      appId: data.appId,
-      maxAppFeeBps: data.maxAppFeeBps,
-      token: data.token,
-      changeMemo: hexToBytes(data.changeMemo),
-      statement,
-      proof,
-    }).match({
-      ok: () => Result.ok(true),
-      err: (error) =>
-        error._tag === "CryptoNotLoadedError" ? Result.err(error) : Result.ok(false),
-    });
+    starkValid(
+      verifyUnshield({
+        ...chain,
+        appId: data.appId,
+        maxAppFeeBps: data.maxAppFeeBps,
+        token: data.token,
+        changeMemo: hexToBytes(data.changeMemo),
+        statement,
+        proof,
+      }),
+    );
 
 const unshieldProof = (
   chain: ProofChain,
@@ -117,13 +111,17 @@ export const actionProof = (
   chain: ProofChain,
   publicData: Hex,
 ): Result<ActionProof, ActionProofError> =>
-  actionWord(publicData).andThen((action) => {
-    switch (action) {
-      case PRIVATE_SEND_ACTION:
-        return privateSendProof(chain, publicData);
-      case UNSHIELD_ACTION:
-        return unshieldProof(chain, publicData);
-      default:
-        return Result.err(unknownAction(action));
-    }
-  });
+  transactAction(publicData)
+    .mapError(unknownAction)
+    .andThen((action): Result<ActionProof, ActionProofError> => {
+      switch (action) {
+        case "privateSend":
+          return privateSendProof(chain, publicData);
+        case "unshield":
+          return unshieldProof(chain, publicData);
+        default: {
+          const unknown: never = action;
+          return unknown;
+        }
+      }
+    });

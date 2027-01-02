@@ -64,14 +64,15 @@ const asLog = (log: RawPoolLog): Log => ({
   removed: false,
 });
 
+const compareLogs = (left: RawPoolLog, right: RawPoolLog): number => {
+  if (left.blockNumber === right.blockNumber) {
+    return left.logIndex - right.logIndex;
+  }
+  return left.blockNumber < right.blockNumber ? -1 : 1;
+};
+
 const inChainOrder = (logs: ReadonlyArray<RawPoolLog>): ReadonlyArray<RawPoolLog> =>
-  logs.toSorted((left, right) =>
-    left.blockNumber === right.blockNumber
-      ? left.logIndex - right.logIndex
-      : left.blockNumber < right.blockNumber
-        ? -1
-        : 1,
-  );
+  logs.toSorted(compareLogs);
 
 export const decodePoolLogs = (logs: ReadonlyArray<RawPoolLog>): PoolLogs => {
   const events = parseEventLogs({

@@ -2,8 +2,6 @@ import { concat, keccak256 } from "viem";
 import type { Hex } from "viem";
 import type { CommitteeSignature } from "./pool-call.ts";
 
-export const ML_DSA_65_PRECOMPILE: Hex = "0x786C617965720000000000000000000000000100";
-
 export const COMMITTEE_THRESHOLD = 2;
 
 const PRECOMPILE_VALID = BigInt(1);

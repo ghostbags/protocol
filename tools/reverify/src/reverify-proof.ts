@@ -24,6 +24,11 @@ export type ProofReport = {
   readonly valid: boolean;
 };
 
+export const proofAgreesWithChain = (
+  report: Pick<ProofReport, "valid">,
+  landed: boolean,
+): boolean => report.valid || !landed;
+
 export class NotATransactResultError extends TaggedError("NotATransactResultError")<{
   kind: string;
   message: string;

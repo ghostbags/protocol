@@ -9,7 +9,7 @@ import { decodePoolCall, signedResultFields } from "../pool-call.ts";
 import { decodePoolLogs } from "../pool-logs.ts";
 import { recomputeNotes } from "../recompute-notes.ts";
 import { committeeReportLines, notesReportLines, proofReportLines } from "../report-text.ts";
-import { reverifyProof } from "../reverify-proof.ts";
+import { proofAgreesWithChain, reverifyProof } from "../reverify-proof.ts";
 import type { ReverifyChain } from "./chain.ts";
 import { readProof } from "./proof-source.ts";
 import type { ProofSource } from "./proof-source.ts";
@@ -58,7 +58,7 @@ export const proofCommand = (chain: ReverifyChain, hash: Hex, source: ProofSourc
         ...header("Re-verify the proof", hash, transaction.pool, transaction.chainId),
         ...proofReportLines(report, transaction.landed),
       ],
-      agreesWithChain: report.valid === transaction.landed,
+      agreesWithChain: proofAgreesWithChain(report, transaction.landed),
     });
   });
 

@@ -51,9 +51,11 @@ node tools/reverify/src/shell/cli.ts roots <pool address> --from-block <n> [--to
 4. It rebuilds the library statement from `publicData`, the chain ID and the **Pool** address. For a **Private send**: roots, nullifiers, commitments, asset and fee, and the memo hash from the 2 memos (see "Private send memo hash" in [`docs/interfaces.md`](../../docs/interfaces.md)). For an **Unshield**: root, nullifier, amount, fee, asset, change commitment and recipient, and the memo hash from the App ID, the max **App fee**, the token and the change memo (see "Unshield memo hash").
 5. It checks that keccak256 of the proof is the on-chain `proofHash`, that the memo hash in `publicData` is the recomputed one, and that `@orbinum/crypto` 0.3.1 accepts the proof for the statement (`verifyTransfer` for a **Private send**, `verifyUnshield` for an **Unshield**).
 
-To support a new action, add its case to `actionProof` in `src/transact-action.ts`: it decodes the action's public data, rebuilds its statement and gives its STARK check.
+To support a new action, add it to `transactAction` of `@ghostbags/crypto`, and add its case to `actionProof` in `src/transact-action.ts`: it decodes the action's public data, rebuilds its statement and gives its STARK check.
 
 The result is VALID only if all 3 checks pass. One changed byte in the proof fails the hash check and the STARK check.
+
+The command agrees with the chain when the result is VALID, or when the transaction reverted. A `transact` can revert with a valid proof, for example a late copy of a result (`WrongNonce`) or a spent nullifier. The command does not agree with the chain only when the **Pool** accepted a result that is INVALID.
 
 ### signatures
 
@@ -66,7 +68,7 @@ The result is VALID if the digests match, the nodes are in ascending order, ever
 
 ### roots
 
-It reads `ShieldQueued`, `ShieldCommitted` and `NotesCommitted` of the **Pool** in pages of `--log-range` blocks (100 by default; the public testnet RPC serves at most 100 blocks for each `eth_getLogs`). For each `NotesCommitted`, it checks that the first leaf index follows the last one, appends the commitments to the depth-20 tree (see "Note tree" in [`docs/interfaces.md`](../../docs/interfaces.md)) and compares the root with `newRoot`. For each `ShieldCommitted` leaf, it recomputes the commitment from the net amount, asset and hidden owner of its `ShieldQueued` event, and compares the memo. At the end, it compares the root with `currentRoot()` at the last block.
+It reads `ShieldQueued`, `ShieldCommitted` and `NotesCommitted` of the **Pool** in pages of `--log-range` blocks (at least 1, 100 by default; the public testnet RPC serves at most 100 blocks for each `eth_getLogs`). `--to-block` must not be before `--from-block`. For each `NotesCommitted`, it checks that the first leaf index follows the last one, appends the commitments to the depth-20 tree (see "Note tree" in [`docs/interfaces.md`](../../docs/interfaces.md)) and compares the root with `newRoot`. For each `ShieldCommitted` leaf, it recomputes the commitment from the net amount, asset and hidden owner of its `ShieldQueued` event, and compares the memo. At the end, it compares the root with `currentRoot()` at the last block.
 
 Give `--from-block` as the deploy block of the **Pool** (see `contracts/deployments/<chainId>/GhostPool.json`), because the tree starts empty.
 

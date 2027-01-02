@@ -98,12 +98,18 @@ const packFixedBytes = (
     ? Result.ok(hexBody(value).toLowerCase())
     : Result.err(fieldError(field, `exactly ${length} bytes as 0x and then hex`));
 
+export const RESULT_KIND_CODE: Readonly<Record<ResultKind, number>> = {
+  transact: 0,
+  commitShields: 1,
+};
+
+const codeByte = (code: number): string => code.toString(16).padStart(2, "0");
+
 const kindByte = (kind: ResultKind): Result<string, DigestFieldError> => {
   switch (kind) {
     case "transact":
-      return Result.ok("00");
     case "commitShields":
-      return Result.ok("01");
+      return Result.ok(codeByte(RESULT_KIND_CODE[kind]));
     default: {
       const unknown: never = kind;
       return Result.err(
