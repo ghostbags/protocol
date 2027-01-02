@@ -9,12 +9,14 @@ import {Screening} from "../../src/pool/Screening.sol";
 import {ShieldCommits} from "../../src/pool/ShieldCommits.sol";
 import {ShieldMemo} from "../../src/pool/ShieldMemo.sol";
 import {SignedResult} from "../../src/pool/SignedResults.sol";
+import {PrivateSendData, Transact} from "../../src/pool/Transact.sol";
 
 contract CalldataSizeTest is Test {
     uint256 internal constant MAX_CALLDATA = 64_000;
     uint256 internal constant MAX_SCREENING_BATCH = 500;
     uint256 internal constant MAX_COMMIT_BATCH = 64;
     uint256 internal constant DIGEST_LENGTH = 48;
+    uint256 internal constant HANDSHAKE_MEMO_LENGTH = 1317;
 
     function test_TheLargestApprovalBatchStaysUnder64KB() public pure {
         bytes memory data = abi.encodeCall(Screening.approve, (largestScreeningBatch(), screenerSignature()));
@@ -40,6 +42,25 @@ contract CalldataSizeTest is Test {
         SignedResult memory result = signedResult(abi.encode(shieldIds, commitments, memos));
 
         bytes memory data = abi.encodeCall(ShieldCommits.commitShields, (result, committeeSignatures()));
+
+        assertLt(data.length, MAX_CALLDATA);
+    }
+
+    function test_APrivateSendWithTwoHandshakeMemosAndThreeSignaturesStaysUnder64KB() public pure {
+        PrivateSendData memory send;
+        for (uint256 i = 0; i < 2; i++) {
+            send.roots[i] = new bytes(DIGEST_LENGTH);
+            send.nullifiers[i] = new bytes(DIGEST_LENGTH);
+            send.commitments[i] = new bytes(DIGEST_LENGTH);
+            send.memos[i] = new bytes(HANDSHAKE_MEMO_LENGTH);
+        }
+        send.token = address(type(uint160).max);
+        send.asset = type(uint32).max;
+        send.fee = type(uint256).max;
+        send.memoHash = bytes32(type(uint256).max);
+        SignedResult memory result = signedResult(abi.encode(uint8(0), send));
+
+        bytes memory data = abi.encodeCall(Transact.transact, (result, committeeSignatures()));
 
         assertLt(data.length, MAX_CALLDATA);
     }
