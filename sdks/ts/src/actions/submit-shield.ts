@@ -155,6 +155,32 @@ const sendShield = (
     catch: toSendError,
   });
 
+const APPROVAL_READ_ATTEMPTS = 10;
+const APPROVAL_READ_MS = 1000;
+
+const isOldAllowance = (sent: Result<Hash, ShieldRejectedError | ChainError>): boolean =>
+  sent.isErr() &&
+  sent.error._tag === "ShieldRejectedError" &&
+  sent.error.reason === "TokenTransferFailed";
+
+const sendShieldAfter = async (
+  client: GhostClientData,
+  plan: SubmitShieldParameters,
+  account: Address,
+  approval: Hash | undefined,
+): Promise<Result<Hash, ShieldRejectedError | ChainError>> => {
+  let sent = await sendShield(client, plan, account);
+  for (
+    let attempt = 0;
+    approval !== undefined && attempt < APPROVAL_READ_ATTEMPTS && isOldAllowance(sent);
+    attempt++
+  ) {
+    await client.sleep(APPROVAL_READ_MS);
+    sent = await sendShield(client, plan, account);
+  }
+  return sent;
+};
+
 const queuedShield = (
   plan: SubmitShieldParameters,
   receipt: Receipt,
@@ -183,7 +209,7 @@ const submit = async (
   Result.gen(async function* () {
     const account = yield* Result.await(walletAccount(client, plan.account));
     const approval = yield* Result.await(approveIfNeeded(client, plan, account));
-    const hash = yield* Result.await(sendShield(client, plan, account));
+    const hash = yield* Result.await(sendShieldAfter(client, plan, account, approval));
     const receipt = yield* Result.await(waitForReceipt(client, hash));
     return queuedShield(plan, receipt, approval);
   });
