@@ -228,6 +228,20 @@ export {
   noteTreeRoot,
 } from "./tree/note-tree.ts";
 export {
+  appendToFrontier,
+  EMPTY_NOTE_FRONTIER,
+  frontierRoot,
+  type NoteFrontier,
+} from "./tree/note-frontier.ts";
+export {
+  type ChannelNote,
+  channelTagWindow,
+  noteNullifier,
+  openChannelNote,
+  type OpenChannelNoteParameters,
+  type OpenedChannelNote,
+} from "./note/channel-note.ts";
+export {
   EMPTY_SUBTREES_SUITE,
   emptySubtreeVectorFile,
   type EmptySubtreeVector,
