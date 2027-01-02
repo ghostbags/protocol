@@ -20,6 +20,8 @@ A **Verifier node** signs the result digest (see [`docs/interfaces.md`](../../do
 
 The node keeps the last signed nonce, digest and signature in the nonce file, so a restart does not reset it. Keep this file on a disk that lasts as long as the node. If you delete it, the node can sign a second result for a nonce that it signed before. If the node cannot write the file, it does not sign. If it cannot read the file, it does not start.
 
+The **Leader** also keeps each signed result that has not landed in the file `<VERIFIER_NONCE_FILE>.unlanded`, and it deletes the file when the result lands. After a restart it lands that result first. Keep this file on the same disk as the nonce file. If the node cannot read it, the node does not start.
+
 The node writes no client IP address to its logs or its output.
 
 ### Leader and co-signers

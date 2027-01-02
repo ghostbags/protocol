@@ -9,6 +9,7 @@ import { COSIGN_PATH, signCosignRequest } from "./cosign.ts";
 import type { BuildResult, CommitteeResult, ResultBuildError, ResultRequest } from "./result.ts";
 import type { NodeSignature, ResultSigner, SignResultError } from "./signer.ts";
 import { verifyNodeSignature } from "./signer.ts";
+import type { UnlandedStore, UnlandedStoreWriteError } from "./unlanded-store.ts";
 import type { WireCosignRequest } from "./wire.ts";
 import { decodeNodeSignature, encodeCosignRequest } from "./wire.ts";
 
@@ -50,7 +51,8 @@ export type SubmitError =
   | ResultBuildError
   | DigestFieldError
   | NotEnoughSignaturesError
-  | SignResultError;
+  | SignResultError
+  | UnlandedStoreWriteError;
 
 export type SubmitResult = (
   request: ResultRequest,
@@ -64,6 +66,8 @@ export type LeaderDeps = ResultServices & {
   readonly cosignTimeoutMs: number;
   readonly key: NodeKey;
   readonly signer: ResultSigner;
+  readonly unlanded: UnlandedStore;
+  readonly lastUnlanded: CommitteeResult | undefined;
 };
 
 type CosignReply =
@@ -218,14 +222,20 @@ const byNode = (a: NodeSignature, b: NodeSignature): number => a.nodeId - b.node
 
 export const createLeader = (deps: LeaderDeps): SubmitResult => {
   const exclusive = oneAtATime();
-  let unlanded: CommitteeResult | undefined;
+  let unlanded = deps.lastUnlanded;
+
+  const keep = (result: CommitteeResult): Promise<Result<void, UnlandedStoreWriteError>> => {
+    unlanded = result;
+    return deps.unlanded.save(result);
+  };
 
   const land = async (result: CommitteeResult): Promise<Result<void, ResultNotLandedError>> => {
-    unlanded = result;
     const landed = await deps.land(result);
-    if (landed.isOk()) {
-      unlanded = undefined;
+    if (landed.isErr()) {
+      return landed;
     }
+    unlanded = undefined;
+    (await deps.unlanded.clear()).unwrapOr(undefined);
     return landed;
   };
 
@@ -246,9 +256,14 @@ export const createLeader = (deps: LeaderDeps): SubmitResult => {
         digest,
         signatures: [own, ...cosignatures].toSorted(byNode),
       };
+      yield* Result.await(keep(result));
       yield* Result.await(land(result));
       return Result.ok(result);
     });
+
+  if (unlanded !== undefined) {
+    void exclusive(landPrevious);
+  }
 
   return (request) => exclusive(() => run(request));
 };

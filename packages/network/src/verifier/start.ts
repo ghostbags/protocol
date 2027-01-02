@@ -9,10 +9,16 @@ import type { ResultServices, SubmitResult } from "./leader.ts";
 import { createLeader, ResultNotLandedError } from "./leader.ts";
 import type { NonceStoreReadError } from "./nonce-store.ts";
 import { fileNonceStore } from "./nonce-store.ts";
+import type { UnlandedStoreReadError } from "./unlanded-store.ts";
+import { fileUnlandedStore, unlandedFileFor } from "./unlanded-store.ts";
 import { buildNoResults } from "./result.ts";
 import { openResultSigner } from "./signer.ts";
 
-export type VerifierStartError = VerifierConfigError | NonceStoreReadError | ListenError;
+export type VerifierStartError =
+  | VerifierConfigError
+  | NonceStoreReadError
+  | UnlandedStoreReadError
+  | ListenError;
 
 export type RunningVerifier = RunningService & {
   readonly submit: SubmitResult;
@@ -48,7 +54,9 @@ export const startVerifier = (
       signer,
       build: services.build,
     });
-    const submit = createLeader({ ...config, ...services, key, signer });
+    const unlanded = fileUnlandedStore(unlandedFileFor(config.nonceFile));
+    const lastUnlanded = yield* Result.await(unlanded.load());
+    const submit = createLeader({ ...config, ...services, key, signer, unlanded, lastUnlanded });
     const service = yield* Result.await(serveApp(app, config.http));
     return Result.ok({ ...service, submit });
   });

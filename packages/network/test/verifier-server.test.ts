@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { RunningService } from "../src/index.ts";
@@ -93,5 +93,12 @@ describe("startVerifier", () => {
       _tag: "ListenError",
       port: first.port,
     });
+  });
+
+  it("does not start when the file of the unlanded result is bad", async () => {
+    const file = await nonceFile();
+    await writeFile(`${file}.unlanded`, "{}\n");
+    const result = await start({ VERIFIER_NONCE_FILE: file });
+    expect(result.isErr() && result.error._tag).toBe("UnlandedStoreReadError");
   });
 });

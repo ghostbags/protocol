@@ -254,7 +254,7 @@ The **Leader** sends `POST /internal/cosign` to each of the other 2 nodes. The b
 - `fields` are the fields of the signed result digest that the **Leader** built. `chainId` and `nonce` are decimal strings.
 - `leader.signature` is the ML-DSA-65 signature of the **Leader** over the co-sign request message `keccak256("GhostBags.v1.cosign" ‖ digest)`, where `digest` is the signed result digest of `fields` and the tag is 19 ASCII bytes. This message is never a result digest, so this signature cannot count as a result signature.
 
-The co-signer checks, in this order: the body has this form, this node is not the **Leader**, `leader.nodeId` is the **Leader** in its own config, the digest of `fields` can be computed, and `leader.signature` is valid for the committee public key of the **Leader**. Then it recomputes the result from `request` and its own view of the chain. It signs only if its own digest is the same, and only under the nonce rule above.
+The co-signer checks, in this order: the body is not larger than the internal body limit (2 MiB by default), the body has this form, this node is not the **Leader**, `leader.nodeId` is the **Leader** in its own config, the digest of `fields` can be computed, and `leader.signature` is valid for the committee public key of the **Leader**. Then it recomputes the result from `request` and its own view of the chain. It signs only if its own digest is the same, and only under the nonce rule above.
 
 A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest": "0x…", "signature": "0x…" }`, where `signature` is over `digest`. The **Leader** checks this signature with the committee public key of that node before it uses it. A refusal has an error body:
 
@@ -264,6 +264,7 @@ A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest
 | 403    | `NotLeader`          | `leader.nodeId` is not the **Leader** in the config of this node |
 | 403    | `BadLeaderSignature` | `leader.signature` is not valid for the key of the **Leader**    |
 | 409    | `NotCosigner`        | This node is the **Leader**, so it does not co-sign              |
+| 413    | `TooLarge`           | The body is larger than the internal body limit                  |
 | 409    | `NonceAlreadySigned` | This node signed a different result for this nonce               |
 | 409    | `StaleNonce`         | This node signed a higher nonce                                  |
 | 422    | `CannotRecompute`    | This node cannot build a result from `request`                   |
@@ -271,3 +272,5 @@ A signed reply has status 200 and the body `{ "nodeId": 2, "nonce": "7", "digest
 | 503    | `Unavailable`        | This node cannot store its signed nonce, so it does not sign     |
 
 The result that the **Leader** hands over has 2 or 3 signatures, in ascending node order, the order that `CommitteeVerifier` needs.
+
+The **Leader** writes each signed result to the file `<VERIFIER_NONCE_FILE>.unlanded` before it sends the result on, and it deletes the file when the result lands. When the **Leader** starts and this file holds a result, it lands that result before it builds a new one. So a restart between the signature and the landing does not stop the **Committee** at that nonce.

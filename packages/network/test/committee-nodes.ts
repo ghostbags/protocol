@@ -62,13 +62,14 @@ const startNode = async (
   urls: readonly [string, string, string],
   options: CommitteeOptions,
   services: ResultServices,
+  file?: string,
 ): Promise<RunningVerifier> => {
   const node = TEST_NODES[nodeId - 1] ?? expect.fail(`No test node ${nodeId}`);
   const result = await startVerifier(
     verifierEnv(node, {
       VERIFIER_LEADER_ID: String(options.leaderId ?? 1),
       VERIFIER_NODE_URLS: urls.join(","),
-      VERIFIER_NONCE_FILE: await nonceFile(),
+      VERIFIER_NONCE_FILE: file ?? (await nonceFile()),
       VERIFIER_COSIGN_TIMEOUT_MS: String(options.timeoutMs ?? 2000),
     }),
     services,
@@ -107,9 +108,16 @@ export const startCommittee = async (options: CommitteeOptions = {}) => {
     }
   }
   const [url1 = UNUSED_URL, url2 = UNUSED_URL, url3 = UNUSED_URL] = urls;
-  const leader = await startNode(leaderId, [url1, url2, url3], options, servicesOf(leaderId));
+  const leaderFile = await nonceFile();
+  const startLeader = (services: ResultServices): Promise<RunningVerifier> =>
+    startNode(leaderId, [url1, url2, url3], options, services, leaderFile);
+  const leader = await startLeader(servicesOf(leaderId));
   nodes[leaderId] = leader;
-  return { leader, nodes, pool };
+  const restartLeader = async (land?: ResultServices["land"]): Promise<RunningVerifier> => {
+    await leader.close();
+    return startLeader({ build: servicesOf(leaderId).build, land: land ?? landOn(pool) });
+  };
+  return { leader, nodes, pool, restartLeader };
 };
 
 export const listen = async (server: Readonly<Server>): Promise<string> => {

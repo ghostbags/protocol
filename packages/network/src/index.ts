@@ -20,6 +20,11 @@ export {
   type SignedNonce,
 } from "./verifier/nonce-store.ts";
 export {
+  type UnlandedStore,
+  UnlandedStoreReadError,
+  UnlandedStoreWriteError,
+} from "./verifier/unlanded-store.ts";
+export {
   type NodeSignature,
   NonceAlreadySignedError,
   openResultSigner,

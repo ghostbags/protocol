@@ -36,6 +36,11 @@ const allValid = (result: CommitteeResult): boolean =>
     ),
   );
 
+const notYet: ResultServices["land"] = (result) =>
+  Promise.resolve(
+    Result.err(new ResultNotLandedError({ nonce: result.fields.nonce, message: "not yet" })),
+  );
+
 describe("the Leader and its co-signers", () => {
   it("produce a result with 3 signatures when all 3 nodes run", async () => {
     const { leader } = await startCommittee();
@@ -158,5 +163,17 @@ describe("the Leader and its co-signers", () => {
     const second = await committed(leader, "shield-2");
     expect(landed).toEqual([0n, 1n]);
     expect(second.fields.nonce).toBe(1n);
+  });
+
+  it("land, after a restart of the Leader, a result it signed but could not land", async () => {
+    const pool = fakePool();
+    const { leader, restartLeader } = await startCommittee({ pool, land: notYet });
+    const first = await leader.submit(valueRequest("shield-1"));
+    expect(first.isErr() && first.error._tag).toBe("ResultNotLandedError");
+    const restarted = await restartLeader();
+    await expect.poll(() => pool.state().nonce).toBe(1n);
+    const second = await committed(restarted, "shield-2");
+    expect(second.fields.nonce).toBe(1n);
+    expect(second.fields.oldRoot).toBe(fieldsFor(GENESIS, "shield-1").newRoot);
   });
 });
