@@ -276,6 +276,29 @@ The script checks each proof against `proofHash`.
 
 The first 2 vectors are the same **Private send** for 2 different **Pool** addresses. The TypeScript test makes each proof again, checks `proofHash` and the statement, verifies the proof with the library, and checks that the proof of the first vector does not verify with the statement of the second.
 
+## Suite `shield-notes`
+
+Notes that a **Bag** makes for a **Shield**, with `@orbinum/crypto` 0.3.1. [`interfaces.md`](interfaces.md) gives the shield memo format.
+
+| Field           | Bytes | Value                                                                                           |
+| --------------- | ----- | ----------------------------------------------------------------------------------------------- |
+| `name`          |       | A unique sentence                                                                               |
+| `bagSeed`       | 32    | The **Bag seed**. It is a public test seed.                                                     |
+| `owner`         | 48    | The owner of account 0, 96 hex characters with no `0x` (the library form)                       |
+| `selfChannel`   | 32    | The self channel of account 0, 64 hex characters with no `0x`                                   |
+| `asset`         |       | The asset number of the token, a JSON number                                                    |
+| `value`         |       | The net amount of the note in base units, a decimal string                                      |
+| `messageNumber` |       | The message number of the tagged memo in the self channel, a JSON number from 1                 |
+| `blinding`      | 48    | The blinding of the note, 96 hex characters with no `0x`                                        |
+| `hiddenOwner`   | 48    | `hiddenOwner(owner, blinding)`, the value that `GhostPool.shield` takes                         |
+| `memo`          | 101   | The tagged memo: `0x11 ‖ memoTag ‖ ciphertext`. It opens to `{ value, asset, blinding }`.       |
+| `memoTag`       | 16    | The tag of message `messageNumber` in the self channel                                          |
+| `commitment`    | 48    | `commitmentFromHidden(value, asset, hiddenOwner)`, the commitment of the **Note**, with no `0x` |
+
+The first vector is a **Shield** of 0.1 with a **Protocol fee** of 0.10% and an **App fee** of 0.30%, so its `value` is 99,600. The second has a blinding with the largest canonical word (`0x7effffff`, little-endian).
+
+The TypeScript test opens each memo and computes each hidden owner and commitment with `@orbinum/crypto`. The Foundry test `contracts/test/pool/GhostPoolShield.t.sol` shields with the `hiddenOwner` and `memo` of the first vector. Read the file in Solidity with `contracts/test/utils/ShieldNoteVectors.sol`.
+
 ## Precompile stub for local chains
 
 Local chains do not have the X Layer precompiles. Contract tests put a stub at the 2 precompile addresses. The stub:

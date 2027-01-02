@@ -52,8 +52,12 @@ export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-see
 export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
 export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
 export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts";
+export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.ts";
+export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { ProverWorkerError } from "./errors/prover-worker-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
+export { ShieldFailedError } from "./errors/shield-failed-error.ts";
+export { ShieldRejectedError } from "./errors/shield-rejected-error.ts";
 export { TransferProveError } from "./errors/transfer-prove-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";

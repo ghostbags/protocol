@@ -6,7 +6,7 @@ export const FIELD_MODULUS = 0x7f_00_00_01;
 
 export const DIGEST_BYTES = 48;
 
-const DIGEST_WORDS = 12;
+export const DIGEST_WORDS = 12;
 
 const DIGEST_PATTERN = /^[0-9a-f]{96}$/;
 

@@ -129,10 +129,22 @@ import {
   workerProver,
 } from "@ghostbags/sdk";
 import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
-import { ghostActions, prepareRegisterApp, provePrivateSend } from "@ghostbags/sdk/actions";
-import type { ProvePrivateSendErrorType } from "@ghostbags/sdk/actions";
+import {
+  ghostActions,
+  prepareRegisterApp,
+  prepareShield,
+  provePrivateSend,
+  submitShield,
+} from "@ghostbags/sdk/actions";
+import type {
+  PrepareRegisterAppErrorType,
+  PrepareShieldErrorType,
+  ProvePrivateSendErrorType,
+  RegisterAppPlan,
+  ShieldPlan,
+  SubmitShieldErrorType,
+} from "@ghostbags/sdk/actions";
 import { serveProver } from "@ghostbags/sdk/prover-worker";
-import type { PrepareRegisterAppErrorType, RegisterAppPlan } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 
 const client = createGhostClient({
@@ -176,6 +188,21 @@ export const proveFailure = (error: ProvePrivateSendErrorType): string => error.
 
 export const serveInWorker = (): void => serveProver(self);
 
+export const shield = async (bag: Bag): Promise<bigint> => {
+  const shieldPlan: ShieldPlan = await prepareShield(client, {
+    bag,
+    token: "0x0000000000000000000000000000000000000002",
+    amount: 100_000n,
+  });
+  const fees: bigint = shieldPlan.protocolFee + shieldPlan.appFee;
+  return fees >= 0n ? (await client.submitShield(shieldPlan)).shieldId : 0n;
+};
+
+export const resubmit = (shieldPlan: ShieldPlan) => submitShield(client, shieldPlan);
+
+export const shieldFailure = (error: PrepareShieldErrorType | SubmitShieldErrorType): string =>
+  error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
@@ -201,8 +228,12 @@ export const tagOf = (error: unknown): string => {
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
     case "InvalidPrivateSendError":
+    case "InvalidShieldAmountError":
+    case "NoWalletAccountError":
     case "ProverWorkerError":
     case "RpcRequestError":
+    case "ShieldFailedError":
+    case "ShieldRejectedError":
     case "TransferProveError":
     case "ValueNotConservedError":
     case "WalletRejectedError":

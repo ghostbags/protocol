@@ -1,0 +1,102 @@
+const shieldQuote = {
+  type: "tuple",
+  components: [
+    { name: "asset", type: "uint32" },
+    { name: "protocolFeeBps", type: "uint16" },
+    { name: "appFeeBps", type: "uint16" },
+    { name: "protocolFee", type: "uint256" },
+    { name: "appFee", type: "uint256" },
+    { name: "netAmount", type: "uint256" },
+  ],
+} as const;
+
+export const ghostPoolAbi = [
+  {
+    type: "function",
+    name: "shield",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+      { name: "hiddenOwner", type: "bytes" },
+      { name: "appId", type: "uint256" },
+      { name: "maxAppFeeBps", type: "uint16" },
+      { name: "memo", type: "bytes" },
+    ],
+    outputs: [{ name: "shieldId", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "quoteShield",
+    stateMutability: "view",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+      { name: "appId", type: "uint256" },
+    ],
+    outputs: [{ name: "quote", ...shieldQuote }],
+  },
+  {
+    type: "event",
+    name: "ShieldQueued",
+    anonymous: false,
+    inputs: [
+      { name: "shieldId", type: "uint256", indexed: true },
+      { name: "depositor", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+      { name: "appId", type: "uint256", indexed: false },
+      { name: "quote", indexed: false, ...shieldQuote },
+      { name: "hiddenOwner", type: "bytes", indexed: false },
+      { name: "memo", type: "bytes", indexed: false },
+    ],
+  },
+  { type: "error", name: "ShieldsPaused", inputs: [] },
+  { type: "error", name: "TokenNotApproved", inputs: [{ name: "token", type: "address" }] },
+  {
+    type: "error",
+    name: "ShieldTooSmall",
+    inputs: [
+      { name: "amount", type: "uint256" },
+      { name: "minShield", type: "uint256" },
+    ],
+  },
+  {
+    type: "error",
+    name: "ShieldTooLarge",
+    inputs: [
+      { name: "amount", type: "uint256" },
+      { name: "maxShield", type: "uint256" },
+    ],
+  },
+  {
+    type: "error",
+    name: "PoolCapExceeded",
+    inputs: [
+      { name: "totalValue", type: "uint256" },
+      { name: "amount", type: "uint256" },
+      { name: "poolCap", type: "uint256" },
+    ],
+  },
+  {
+    type: "error",
+    name: "AppFeeTooHigh",
+    inputs: [
+      { name: "appFeeBps", type: "uint16" },
+      { name: "maxAppFeeBps", type: "uint16" },
+    ],
+  },
+  { type: "error", name: "InvalidHiddenOwner", inputs: [] },
+  { type: "error", name: "InvalidMemoLength", inputs: [{ name: "length", type: "uint256" }] },
+  { type: "error", name: "InvalidMemoFormat", inputs: [{ name: "format", type: "bytes1" }] },
+  { type: "error", name: "TokenTransferFailed", inputs: [{ name: "token", type: "address" }] },
+  {
+    type: "error",
+    name: "TokenAmountMismatch",
+    inputs: [
+      { name: "amount", type: "uint256" },
+      { name: "received", type: "uint256" },
+    ],
+  },
+  { type: "error", name: "UnknownApp", inputs: [{ name: "appId", type: "uint256" }] },
+] as const;

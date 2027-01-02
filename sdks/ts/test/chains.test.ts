@@ -17,13 +17,16 @@ describe("chains", () => {
     expect(xLayerTestnet.testnet).toBe(true);
   });
 
-  it("has the GhostPass of the testnet deployments file", () => {
+  it.each([
+    ["GhostPass", xLayerTestnet.contracts.ghostPass],
+    ["GhostPool", xLayerTestnet.contracts.ghostPool],
+  ] as const)("has the %s of the testnet deployments file", (contract, chainContract) => {
     const deployment = readFileSync(
-      new URL("../../../contracts/deployments/1952/GhostPass.json", import.meta.url),
+      new URL(`../../../contracts/deployments/1952/${contract}.json`, import.meta.url),
       "utf8",
     );
 
-    expect(JSON.stringify(xLayerTestnet.contracts.ghostPass)).toBe(
+    expect(JSON.stringify(chainContract)).toBe(
       JSON.stringify({
         address: /"address": "(0x[0-9a-fA-F]{40})"/.exec(deployment)?.[1],
         blockCreated: Number(/"blockNumber": (\d+)/.exec(deployment)?.[1]),

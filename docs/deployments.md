@@ -68,6 +68,19 @@ contracts/deploy.sh testnet DeployCommitteeVerifier
 
 Commit the config file with the deployments file. Anyone can check a stored key with `cast call <CommitteeVerifier> "keyHash(uint8)(bytes32)" <node>`.
 
+## GhostPool
+
+`DeployGhostPool` deploys `FixedPoolSettings` and `GhostPool`. It reads the addresses of `GhostPass` and `CommitteeVerifier` from the deployments files of the chain, so deploy them first. The token list is USDG (asset 1) and USD₮0 (asset 2) on mainnet, and the test token (asset 1) on testnet and on a local chain. The script refuses a token that does not have 6 decimals. The caps and the **Protocol fee** are constants in the script (see [`interfaces.md`](interfaces.md)), so every deploy has them.
+
+On testnet and on a local chain, deploy the test token first. `TestToken` is an ERC-20 with 6 decimals (`gbUSD`). Only the deployer can mint it. `DeployTestToken` refuses mainnet.
+
+```sh
+contracts/deploy.sh testnet DeployTestToken
+contracts/deploy.sh testnet DeployGhostPool
+```
+
+Mint test tokens with the deployer key, for example `cast send <TestToken> "mint(address,uint256)" <account> 10000000`.
+
 ## Deployments files
 
 An example of the layout (the real files are in `contracts/deployments/`):
@@ -77,6 +90,7 @@ contracts/deployments/
   1952/
     Sample.json
     GhostPass.json
+    GhostPool.json
 ```
 
 There is one folder for each chain id, and one file for each contract, named `<ContractName>.json`. A file is the last deployment of that contract on that chain:

@@ -29,6 +29,9 @@ import {
   RESULT_DIGEST_CASES,
   RESULT_DIGESTS_SUITE,
   resultDigestVectorFile,
+  SHIELD_NOTE_CASES,
+  SHIELD_NOTES_SUITE,
+  shieldNoteVectorFile,
   TRANSFER_PROOF_CASES,
   TRANSFER_PROOFS_SUITE,
   transferProofVectorFile,
@@ -75,6 +78,10 @@ const files = [
   {
     name: `${RESULT_DIGESTS_SUITE}.json`,
     text: formatVectorFile(resultDigestVectorFile(RESULT_DIGEST_CASES)),
+  },
+  {
+    name: `${SHIELD_NOTES_SUITE}.json`,
+    text: formatVectorFile(shieldNoteVectorFile(SHIELD_NOTE_CASES)),
   },
   {
     name: `${TRANSFER_PROOFS_SUITE}.json`,

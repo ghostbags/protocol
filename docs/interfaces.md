@@ -196,6 +196,101 @@ In code:
 - TypeScript (`@ghostbags/crypto`): `ghostAddressOf(keyBundle)`, `parseGhostAddress(address)`, `toOrbinumAddress(ghostAddress)`, `fromOrbinumAddress(orbinumAddress)`, `parseKeyBundle(keyBundle)`, `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleAddressHash(keyBundle)` and `keyBundleCommitment(keyBundle)`. `openBag(seed)` gives the **Bag** with its `ghostAddress` and `keyBundle`.
 - Solidity (`contracts/src/lib/BundleCommitment.sol`): `BundleCommitment.commitment(keyBundle)`.
 
+## Shield
+
+A user shields tokens with `GhostPool.shield(token, amount, hiddenOwner, appId, maxAppFeeBps, memo)`. The **Pool** takes `amount` base units of `token` from the sender with `transferFrom` (the sender approves the **Pool** first), records the **Protocol fee** and **App fee** rates of that moment, and puts the **Shield** in the **Shield queue**. It returns the new shield ID. The first shield ID is 1.
+
+| Parameter      | Type      | Value                                                                                                          |
+| -------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `token`        | `address` | An **Approved token**                                                                                          |
+| `amount`       | `uint256` | The amount in base units, before fees                                                                          |
+| `hiddenOwner`  | `bytes`   | 48 bytes: `hiddenOwner(owner, blinding)` of `@orbinum/crypto`, the owner of the **Bag** with a random blinding |
+| `appId`        | `uint256` | The App ID of the **App**, or 0 for no **App**                                                                 |
+| `maxAppFeeBps` | `uint16`  | The highest **App fee** in basis points that the user accepts                                                  |
+| `memo`         | `bytes`   | 101 bytes: the tagged memo of the note (see below)                                                             |
+
+`shield` checks, in this order:
+
+1. New shields are not paused, else `ShieldsPaused()`.
+2. `token` is an **Approved token**, else `TokenNotApproved(token)`.
+3. `amount` is at least the minimum, else `ShieldTooSmall(amount, minShield)`.
+4. `amount` is at most the per-shield cap, else `ShieldTooLarge(amount, maxShield)`.
+5. `totalValue + amount` is at most the pool cap, else `PoolCapExceeded(totalValue, amount, poolCap)`. `totalValue` is the sum of the amounts that the **Pool** holds.
+6. The **App fee** is the `feeBps` of the App in `GhostPass`, or 0 when `appId` is 0. An unknown App reverts with `UnknownApp(appId)` from `GhostPass`.
+7. The **App fee** is at most `maxAppFeeBps`, else `AppFeeTooHigh(appFeeBps, maxAppFeeBps)`.
+8. `hiddenOwner` is 48 bytes, and each of its 12 little-endian 32-bit words is smaller than the KoalaBear prime 2,130,706,433, else `InvalidHiddenOwner()`.
+9. `memo` is 101 bytes, else `InvalidMemoLength(length)`, and its first byte is `0x11`, else `InvalidMemoFormat(format)`. The **Pool** checks nothing else in the memo.
+10. The token transfer succeeds, else `TokenTransferFailed(token)`, and the **Pool** balance grows by exactly `amount`, else `TokenAmountMismatch(amount, received)`. So a token that takes a fee on transfers cannot shield.
+
+The fees round down:
+
+```
+protocolFee = amount × protocolFeeBps / 10000
+appFee      = amount × appFeeBps / 10000
+netAmount   = amount − protocolFee − appFee
+```
+
+The **Shield** keeps the 2 rates. A fee change after `shield` does not change them.
+
+### Shield memo
+
+The memo is a tagged memo of `@orbinum/crypto` (`sealTagged`) in the self channel of the **Bag** (`selfChannel(bagSeed, 0)`). It holds the note `{ value: netAmount, asset, blinding }`, with the same blinding as `hiddenOwner`. A restore from the **Bag seed** opens it with `openTagged`, so the **Bag** finds the **Note** again.
+
+```
+memo = 0x11 ‖ tag (16 bytes) ‖ ciphertext (84 bytes)
+```
+
+The self channel numbers its messages from 1. The key and the tag of a message come from the channel and the number, so a **Bag** must never use a number twice. The SDK reads the memos of all `ShieldQueued` events of the **Pool** and takes the first number whose tag no memo has. Two shields of one **Bag** that are prepared at the same time can get the same number, so prepare the next shield after the last one is in a block.
+
+The note commitment of the **Shield** is `commitmentFromHidden(netAmount, asset, hiddenOwner)`. The **Committee** computes it from the event.
+
+### Shield event and reads
+
+```solidity
+event ShieldQueued(
+    uint256 indexed shieldId,
+    address indexed depositor,
+    address indexed token,
+    uint256 amount,
+    uint256 appId,
+    ShieldQuote quote,
+    bytes hiddenOwner,
+    bytes memo
+);
+
+struct ShieldQuote {
+    uint32 asset;
+    uint16 protocolFeeBps;
+    uint16 appFeeBps;
+    uint256 protocolFee;
+    uint256 appFee;
+    uint256 netAmount;
+}
+```
+
+| Function                                       | Value                                                                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quoteShield(token, amount, appId)`            | The `ShieldQuote` that `shield` would record now. It makes checks 1 to 6 with the same errors.                                                                                |
+| `getShield(shieldId)`                          | `Shield { depositor, queuedAt, status, protocolFeeBps, appFeeBps, token, amount, asset, appId }`. `status` 1 is queued. An unknown ID reverts with `UnknownShield(shieldId)`. |
+| `shieldCount()`                                | The number of shields                                                                                                                                                         |
+| `totalValue()`                                 | The sum of the amounts that the **Pool** holds, in base units                                                                                                                 |
+| `settings()`, `ghostPass()`, `proofVerifier()` | The addresses of the pool settings, `GhostPass` and the `IProofVerifier`                                                                                                      |
+
+### Pool settings
+
+`GhostPool` reads all its settings with one call for each shield: `IPoolSettings.poolSettings(token)` returns `PoolSettings { shieldsPaused, asset, protocolFeeBps, minShield, maxShield, poolCap }`. `asset` is 0 for a token that is not approved.
+
+Today the settings contract is `FixedPoolSettings`. It takes all values at deploy, and nobody can change them. It gives the asset numbers 1, 2, … in the order of the token list. It refuses a minimum of 0, a minimum above the per-shield cap, a per-shield cap above the pool cap, a **Protocol fee** above 100 basis points, an empty token list, a token address with no code and a token that is in the list 2 times.
+
+All **Approved tokens** are USD stablecoins with 6 decimals, so the caps in base units are USD × 10^6 and `totalValue` is in USD × 10^6 for all tokens together. The deploy script refuses a token with other decimals. Each deploy uses these values:
+
+| Setting          | Base units    | Value     |
+| ---------------- | ------------- | --------- |
+| `minShield`      | 100,000       | 0.1       |
+| `maxShield`      | 100,000,000   | 100       |
+| `poolCap`        | 5,000,000,000 | 5,000 USD |
+| `protocolFeeBps` | 10            | 0.10%     |
+
 ## Code
 
 | Format               | TypeScript (`@ghostbags/crypto`)                                                                                                                 | Solidity (`contracts/src/`)                                                                     |
@@ -208,6 +303,7 @@ In code:
 | App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
 | Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           |                                                                                                 |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
+| Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
 
 In TypeScript, `kind` is the string `"transact"` or `"commitShields"`, and `chainId` and `nonce` are `bigint` values. The functions return a `Result`. An input with a bad field gives a `DigestFieldError`, and its `field` names the field. For example, a root that is not 48 bytes, or a number that is not from 0 to 2^256 - 1. A `pool` address must be lowercase or have a correct EIP-55 checksum.
 
