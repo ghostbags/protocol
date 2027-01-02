@@ -431,10 +431,21 @@ const bundleReply = (bundles: ReadonlyArray<Bag>, ghostAddress: string): Respons
     : Response.json({ ghostAddress, keyBundle: bag.keyBundle });
 };
 
+export type IndexerFailure = (path: string) => boolean;
+
+const noIndexerFailure: IndexerFailure = () => false;
+
 export const indexerFetch =
-  (pool: FakePool, bundles: ReadonlyArray<Bag> = []): Fetch =>
+  (
+    pool: FakePool,
+    bundles: ReadonlyArray<Bag> = [],
+    fails: IndexerFailure = noIndexerFailure,
+  ): Fetch =>
   async (input) => {
     const url = new URL(String(input));
+    if (fails(url.pathname)) {
+      return Response.json({ error: "Unavailable", message: "lagging" }, { status: 503 });
+    }
     if (url.pathname === SHIELD_MEMOS_PATH) {
       return shieldMemosReply(pool, url.searchParams.get("from") ?? "1");
     }
@@ -519,6 +530,7 @@ export type TestClientOptions = {
   readonly clock?: TestClock;
   readonly bundles?: ReadonlyArray<Bag>;
   readonly rpcFails?: RpcFailure;
+  readonly indexerFails?: IndexerFailure;
 };
 
 export const counterRandom = () => {
@@ -540,7 +552,7 @@ export const testClient = (
   return createGhostClient({
     chain: testChain,
     transport: rpcOf(pool, bundles, options.rpcFails).transport,
-    indexer: http(INDEXER_URL, { fetch: indexerFetch(pool, bundles) }),
+    indexer: http(INDEXER_URL, { fetch: indexerFetch(pool, bundles, options.indexerFails) }),
     verifiers: fallback(
       fetches.map((fetch, at) => http(NODE_URLS[at] ?? "https://node.example", { fetch })),
     ),

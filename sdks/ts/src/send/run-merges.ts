@@ -46,6 +46,11 @@ export type RunMergesError =
 
 type FoundNote = { readonly note: BagNote; readonly state: BagState };
 
+const TRANSIENT_READ_ERRORS: ReadonlySet<string> = new Set([
+  "IndexerUnavailableError",
+  "RpcRequestError",
+]);
+
 export const readAgainUntil = async <T, E extends { readonly _tag: string }>(
   client: GhostClientData,
   deadline: number,
@@ -53,7 +58,11 @@ export const readAgainUntil = async <T, E extends { readonly _tag: string }>(
 ): Promise<Result<T, E>> => {
   for (;;) {
     const result = await read();
-    if (result.isOk() || result.error._tag !== "RpcRequestError" || client.now() >= deadline) {
+    if (
+      result.isOk() ||
+      !TRANSIENT_READ_ERRORS.has(result.error._tag) ||
+      client.now() >= deadline
+    ) {
       return result;
     }
     await client.sleep(PROOF_POLL_MS);
