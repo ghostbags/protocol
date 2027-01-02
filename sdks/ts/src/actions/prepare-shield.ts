@@ -2,6 +2,7 @@ import { nextMessageNumber, randomBlinding, sealShieldNote } from "@ghostbags/cr
 import type { Bag, CryptoNotLoadedError } from "@ghostbags/crypto";
 import { panic, Result } from "better-result";
 import type { Hex } from "viem";
+import type { BagState } from "../bag/bag-state.ts";
 import type { Address, ChainContract } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { toPublicClient } from "../client/viem-clients.ts";
@@ -18,6 +19,7 @@ import { throwOnError } from "../shell/throw-on-error.ts";
 
 export type PrepareShieldParameters = {
   readonly bag: Bag;
+  readonly state?: BagState;
   readonly token: Address;
   readonly amount: bigint;
   readonly account?: Address;
@@ -106,7 +108,11 @@ const prepare = async (
     const appId = client.appId ?? 0;
     const quote = yield* Result.await(quoteShield(client, pool, parameters, appId));
     const usedTags = yield* Result.await(shieldMemoTags(client, pool));
-    const messageNumber = yield* nextMessageNumber(parameters.bag.selfChannel, usedTags);
+    const messageNumber = yield* nextMessageNumber(
+      parameters.bag.selfChannel,
+      usedTags,
+      parameters.state?.channels.self.nextMessage ?? 1,
+    );
     const shielded = yield* sealShieldNote({
       bag: parameters.bag,
       asset: quote.asset,
