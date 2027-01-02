@@ -3,17 +3,26 @@ set -eu
 
 main=/app/packages/network/src/main.ts
 
-if [ "${ROLE:-}" = relayer ]; then
-  if [ -z "${RELAYER_KEY_LOCK_FILE:-}" ]; then
-    echo "relayer: Set the environment variable RELAYER_KEY_LOCK_FILE to the lock file of the relayer key." >&2
+run_with_key_lock() {
+  role=$1
+  key=$2
+  lock_variable=$3
+  lock_file=$4
+  if [ -z "$lock_file" ]; then
+    echo "$role: Set the environment variable $lock_variable to the lock file of the $key." >&2
     exit 1
   fi
-  exec 9>>"$RELAYER_KEY_LOCK_FILE"
+  exec 9>>"$lock_file"
   if ! flock --exclusive --nonblock 9; then
-    echo "relayer: another process holds the lock on the relayer key. Waiting for it."
+    echo "$role: another process holds the lock on the $key. Waiting for it."
     flock --exclusive 9
   fi
   exec node "$main"
-fi
+}
+
+case "${ROLE:-}" in
+  relayer) run_with_key_lock relayer "relayer key" RELAYER_KEY_LOCK_FILE "${RELAYER_KEY_LOCK_FILE:-}" ;;
+  screener) run_with_key_lock screener "screener sender key" SCREENER_KEY_LOCK_FILE "${SCREENER_KEY_LOCK_FILE:-}" ;;
+esac
 
 exec node "$main"

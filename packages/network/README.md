@@ -203,23 +203,24 @@ The sanctions list and how the **Screener** reads it are in [`docs/interfaces.md
 
 ### Screener environment
 
-| Variable                   | Required | Value                                                                                                                                       |
-| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SCREENER_MLDSA_KEY`       | yes      | The 32-byte ML-DSA-65 seed of the **Screener**, as `0x` and 64 hex digits. The **Screener** makes its key pair with `ml_dsa65.keygen(seed)` |
-| `SCREENER_SENDER_KEY`      | yes      | The secp256k1 private key of the account that sends the batches and pays the gas, as `0x` and 64 hex digits                                 |
-| `SCREENER_POOL_ADDRESS`    | yes      | The address of the **Pool** contract                                                                                                        |
-| `SCREENER_SANCTIONS_URL`   | no       | The `http` or `https` URL of the sanctions list: an OFAC SDN XML file or a JSON list of addresses. The default is the OFAC `SDN.XML` file   |
-| `SCREENER_DENY_LIST`       | no       | More addresses to reject, split by commas                                                                                                   |
-| `SCREENER_LIST_REFRESH_MS` | no       | How often the **Screener** loads the sanctions list again, in milliseconds, from 60000 to 86400000. The default is `3600000` (1 hour)       |
-| `SCREENER_POLL_MS`         | no       | The wait between 2 rounds, in milliseconds, from 1 to 600000. The default is `5000`                                                         |
-| `SCREENER_MAX_BATCH`       | no       | The most shields in one batch, from 1 to 500. The default is `50`                                                                           |
-| `RPC_URL`                  | yes      | The `http` or `https` RPC URL of the chain                                                                                                  |
-| `PORT`                     | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                      |
-| `HOST`                     | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                            |
+| Variable                   | Required   | Value                                                                                                                                                    |
+| -------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCREENER_MLDSA_KEY`       | yes        | The 32-byte ML-DSA-65 seed of the **Screener**, as `0x` and 64 hex digits. The **Screener** makes its key pair with `ml_dsa65.keygen(seed)`              |
+| `SCREENER_SENDER_KEY`      | yes        | The secp256k1 private key of the account that sends the batches and pays the gas, as `0x` and 64 hex digits                                              |
+| `SCREENER_POOL_ADDRESS`    | yes        | The address of the **Pool** contract                                                                                                                     |
+| `SCREENER_SANCTIONS_URL`   | no         | The `http` or `https` URL of the sanctions list: an OFAC SDN XML file or a JSON list of addresses. The default is the OFAC `SDN.XML` file                |
+| `SCREENER_DENY_LIST`       | no         | More addresses to reject, split by commas                                                                                                                |
+| `SCREENER_LIST_REFRESH_MS` | no         | How often the **Screener** loads the sanctions list again, in milliseconds, from 60000 to 86400000. The default is `3600000` (1 hour)                    |
+| `SCREENER_POLL_MS`         | no         | The wait between 2 rounds, in milliseconds, from 1 to 600000. The default is `5000`                                                                      |
+| `SCREENER_MAX_BATCH`       | no         | The most shields in one batch, from 1 to 500. The default is `50`                                                                                        |
+| `RPC_URL`                  | yes        | The `http` or `https` RPC URL of the chain                                                                                                               |
+| `PORT`                     | yes        | The TCP port of the HTTP server. `0` takes a free port                                                                                                   |
+| `HOST`                     | no         | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                         |
+| `SCREENER_KEY_LOCK_FILE`   | image only | The lock file of the sender key. The container image locks it before it starts the **Screener**. See [Screener in a container](#screener-in-a-container) |
 
 For X Layer testnet, use `TESTNET_SCREENER_MLDSA_KEY` as `SCREENER_MLDSA_KEY`. Its key hash is in `contracts/config/screener/1952.json`. `approve` and `reject` accept any sender, so the sender key can be any funded account. Never put a key in a file that is in git or in a log.
 
-Only one process may send with a sender key at a time. As with the **Relayer**, run the whole **Screener** process under `flock` on the lock file of its sender key, and use the same lock file for every other command that sends with that key.
+Only one process may send with a sender key at a time. As with the **Relayer**, run the whole **Screener** process under `flock` on the lock file of its sender key, and use the same lock file for every other command that sends with that key. The container image does this for you (see [Screener in a container](#screener-in-a-container)).
 
 ### Screener routes
 
@@ -244,11 +245,12 @@ One image runs every service: `ghcr.io/ghostbags/network`. It is built for `linu
 | `<commit SHA>` | One commit on `main`, by its full 40-digit SHA |
 | `1.2.3`, `1.2` | A release, from the git tag `v1.2.3`           |
 
-| `ROLE`     | Service                                  | Environment                                 |
-| ---------- | ---------------------------------------- | ------------------------------------------- |
-| `indexer`  | The **Indexer**                          | [Indexer environment](#environment-1)       |
-| `relayer`  | The **Relayer**, under a lock on its key | [Relayer environment](#relayer-environment) |
-| `verifier` | A **Verifier node**                      | [Verifier node environment](#environment)   |
+| `ROLE`     | Service                                          | Environment                                   |
+| ---------- | ------------------------------------------------ | --------------------------------------------- |
+| `indexer`  | The **Indexer**                                  | [Indexer environment](#environment-1)         |
+| `relayer`  | The **Relayer**, under a lock on its key         | [Relayer environment](#relayer-environment)   |
+| `screener` | The **Screener**, under a lock on its sender key | [Screener environment](#screener-environment) |
+| `verifier` | A **Verifier node**                              | [Verifier node environment](#environment)     |
 
 An unknown or missing `ROLE` stops the container with exit code 1 and a message that lists the roles. A bad value in the config of the service does the same, and the message names the variable but never shows its value. The first line on the standard output is `<role>: listening on port <port>`. On `SIGTERM` or `SIGINT` the service closes its server and writes `<role>: stopped`.
 
@@ -269,6 +271,10 @@ Keep the nonce file (`VERIFIER_NONCE_FILE`, for example `/data/nonce.json`) on a
 
 For `ROLE=relayer`, the image takes an exclusive `flock` on `RELAYER_KEY_LOCK_FILE` before it starts the relayer, and the relayer process holds the lock until it stops. The relayer does not start without `RELAYER_KEY_LOCK_FILE`. If another process holds the lock, the container writes one line and waits until the lock is free. Put the lock file on a folder that you mount from the host (for example `/locks`), and use the same file for every other process that sends with the key, in containers and on the host. So a second relayer with the same key waits as a standby, and it starts when the first one stops.
 
+### Screener in a container
+
+For `ROLE=screener`, the image does the same with `SCREENER_KEY_LOCK_FILE`, the lock file of the sender key (`SCREENER_SENDER_KEY`). The **Screener** does not start without `SCREENER_KEY_LOCK_FILE`. Use the same file for every other process that sends with the sender key. A second **Screener** with the same sender key waits as a standby.
+
 ### Client IP
 
 `CLIENT_IP_HEADER` tells a **Verifier node** where to read the client IP for its per-IP rate limit (`clientIp` in `src/shared/client-ip.ts`). Without `CLIENT_IP_HEADER`, the client IP is the socket address. Behind a CDN or a proxy, set `CLIENT_IP_HEADER` to the header that it adds, for example `CF-Connecting-IP`. The node takes the last address in the header, because the nearest proxy adds its address at the end of a list such as `X-Forwarded-For`. If a request does not have the header, the node uses the socket address. Set the header only when every request comes through the proxy, because a client can send any header. The node never writes a client IP to its logs or its output.
@@ -279,7 +285,7 @@ The **Pending feed** sends the comment `: keep-alive` every 15 seconds when no r
 
 ### Compose example
 
-[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer** and an **Indexer** on one host. Each service reads its env files from [`env/`](env):
+[`docker-compose.example.yml`](docker-compose.example.yml) runs the 3 **Verifier nodes**, a **Relayer**, a **Screener** and an **Indexer** on one host. Each service reads its env files from [`env/`](env):
 
 ```sh
 cd packages/network
@@ -292,9 +298,9 @@ Then fill in the keys in `env/*.env`. git ignores these files. Never put a key i
 
 - `env/verifier.env`: the values that are the same on the 3 nodes. For X Layer testnet, make `VERIFIER_COMMITTEE_PUBLIC_KEYS` from the committee config with `jq -r '[.nodes[].publicKey] | join(",")' contracts/config/committee/1952.json`.
 - `env/verifier-1.env` to `env/verifier-3.env`: the node ID and the ML-DSA-65 seed of each node.
-- `env/relayer.env` and `env/indexer.env`: the **Relayer** and the **Indexer**. The examples have the testnet addresses from `contracts/deployments/1952/`.
+- `env/relayer.env`, `env/screener.env` and `env/indexer.env`: the **Relayer**, the **Screener** and the **Indexer**. The examples have the testnet addresses from `contracts/deployments/1952/`.
 
-The services publish their ports on `127.0.0.1` only (`8081` to `8085`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT` and `INDEXER_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` for the folder of the relayer key lock (the default is `./locks`). The folder must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
+The services publish their ports on `127.0.0.1` only (`8081` to `8086`). Set `VERIFIER_1_PORT`, `VERIFIER_2_PORT`, `VERIFIER_3_PORT`, `RELAYER_PORT`, `INDEXER_PORT` and `SCREENER_PORT` to change them, `NETWORK_IMAGE` to use another image, and `RELAYER_LOCK_DIR` and `SCREENER_LOCK_DIR` for the folders of the key locks (the default is `./locks`). The folders must be writable for uid 1000. In production, run each **Verifier node** on its own host, with its own operator.
 
 ### Build and test the image
 

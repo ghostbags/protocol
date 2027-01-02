@@ -3,6 +3,7 @@ import type { Env } from "./shared/env.ts";
 import type { RunningService } from "./shared/http.ts";
 import { startIndexer } from "./indexer/start.ts";
 import { startRelayer } from "./relayer/start.ts";
+import { startScreener } from "./screener/start.ts";
 import { startVerifier } from "./verifier/start.ts";
 
 export type ServiceStartFailure = {
@@ -17,6 +18,7 @@ export type RoleRegistry = Readonly<Record<string, RoleStart>>;
 export const ROLES = {
   indexer: (env) => startIndexer(env),
   relayer: (env) => startRelayer(env),
+  screener: (env) => startScreener(env),
   verifier: (env) => startVerifier(env),
 } as const satisfies RoleRegistry;
 

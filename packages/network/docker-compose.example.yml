@@ -41,6 +41,14 @@ services:
       verifier-1: { condition: service_healthy }
       verifier-2: { condition: service_healthy }
 
+  screener:
+    <<: *network-service
+    environment:
+      ROLE: screener
+    env_file: [env/screener.env]
+    volumes: ["${SCREENER_LOCK_DIR:-./locks}:/locks"]
+    ports: ["127.0.0.1:${SCREENER_PORT:-8086}:8080"]
+
   indexer:
     <<: *network-service
     environment:
