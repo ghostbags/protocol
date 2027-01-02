@@ -19,16 +19,6 @@ export type {
   TokenAsset,
 } from "./bag/bag-state.ts";
 export type { BagSeedStorage } from "./bag/bag-seed-storage.ts";
-export { exportViewKey } from "./view/export-view-key.ts";
-export type { ExportViewKeyErrorType } from "./view/export-view-key.ts";
-export type {
-  ReceivedViewNote,
-  SentViewNote,
-  ViewNote,
-  ViewNoteFields,
-  ViewSpentStatus,
-  ViewState,
-} from "./view/view-state.ts";
 export { createBagSeed } from "./bag/create-bag-seed.ts";
 export type { CreateBagSeedParameters } from "./bag/create-bag-seed.ts";
 export { loadBagSeed } from "./bag/load-bag-seed.ts";
@@ -136,6 +126,13 @@ export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongAppKeyError } from "./errors/wrong-app-key-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";
 export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
+export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
+export type {
+  AppKey,
+  AppKeySignature,
+  DeriveAppKeyErrorType,
+  SignWithAppKeyErrorType,
+} from "./keys/app-key.ts";
 export { loadCrypto } from "./shell/load-crypto.ts";
 export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";
 export { localProver } from "./prover/local-prover.ts";
@@ -155,10 +152,13 @@ export type {
   HttpTransport,
   ServiceTransport,
 } from "./transports/types.ts";
-export { deriveAppKey, signWithAppKey } from "./keys/app-key.ts";
+export { exportViewKey } from "./view/export-view-key.ts";
+export type { ExportViewKeyErrorType } from "./view/export-view-key.ts";
 export type {
-  AppKey,
-  AppKeySignature,
-  DeriveAppKeyErrorType,
-  SignWithAppKeyErrorType,
-} from "./keys/app-key.ts";
+  ReceivedViewNote,
+  SentViewNote,
+  ViewNote,
+  ViewNoteFields,
+  ViewSpentStatus,
+  ViewState,
+} from "./view/view-state.ts";
