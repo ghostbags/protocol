@@ -86,3 +86,22 @@ export {
 export { NO_RESULT_SERVICES, type RunningVerifier } from "./verifier/start.ts";
 export { cosignRequestMessage, COSIGN_REQUEST_TAG, signCosignRequest } from "./verifier/cosign.ts";
 export { SIGNATURE_THRESHOLD } from "./verifier/config.ts";
+export {
+  addBundleLogs,
+  bundleCount,
+  type BundleIndex,
+  BundleNotFoundError,
+  type BundleRecord,
+  type BundleRegisteredLog,
+  EMPTY_BUNDLE_INDEX,
+  findBundle,
+  type FindBundleError,
+} from "./indexer/bundles.ts";
+export {
+  BUNDLE_PATH,
+  type BundleRouteDeps,
+  encodeBundle,
+  type WireBundle,
+} from "./indexer/bundle-route.ts";
+export { type IndexerHealth } from "./indexer/health.ts";
+export { createIndexerApp, type IndexerAppDeps } from "./indexer/app.ts";
