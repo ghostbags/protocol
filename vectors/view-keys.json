@@ -1,0 +1,161 @@
+{
+  "format": "ghostbags-test-vectors",
+  "version": 1,
+  "suite": "view-keys",
+  "description": "View keys of Bags. A View key is the text \"gbview1.\" and then the bytes below in URL-safe base64 with no padding. Bytes, big-endian: chainId (8), pool (20), owner (48, a digest), self channel key (32), self channel next message (4), inbound count (4) and for each inbound channel: channel key (32), next message (4), openedAt leaf index (4); outbound count (4) and for each outbound channel: status (1: 0 = pending, 1 = open), receiver owner (48), channel key (32), outgoing index (4) and, if open, next message (4) and openedAt leaf index (4); note count (4) and for each note: commitment (48) and nullifier (48), with nullifier = nullifier(commitment, spendingKey) of @orbinum/crypto 0.3.1. Message counters are at least 1. owner = owner(spendingKey(bagSeed, 0)) and the self channel key = selfChannel(bagSeed, 0). A reader refuses a wrong prefix or base64 (\"format\"), another version (\"version\"), too few or too many bytes (\"length\"), and a non-canonical digest, a counter of 0 or an unknown status (\"field\").",
+  "vectors": [
+    {
+      "name": "a new Bag with seed 0x03 on testnet, with no payment channels and no notes",
+      "valid": true,
+      "bagSeed": "0x0303030303030303030303030303030303030303030303030303030303030303",
+      "viewKey": {
+        "chainId": 1952,
+        "pool": "0xe87221708b5e35155f189e7939305b63cec8c9c3",
+        "owner": "02cba649c26eb550ca8b4566b8d584022c9dbc675791b727b919b20d605cf26f1070222f6e4ae76f7c71bf72c6dac204",
+        "selfChannel": "94a6b4d68aaa71997b87ad9140d95d1c469be2af92c8623e473b91ca0e74c558",
+        "channels": {
+          "self": {
+            "nextMessage": 1
+          },
+          "inbound": [],
+          "outbound": []
+        },
+        "notes": []
+      },
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAAAQAAAAAAAAAAAAAAAA"
+    },
+    {
+      "name": "Bag seed 0x03 after payments: self channel at message 4, one inbound channel from Bag seed 0x7f, an open outbound channel to Bag seed 0x7f, a pending outbound channel to Bag seed 0x42, and 3 notes",
+      "valid": true,
+      "bagSeed": "0x0303030303030303030303030303030303030303030303030303030303030303",
+      "viewKey": {
+        "chainId": 1952,
+        "pool": "0xe87221708b5e35155f189e7939305b63cec8c9c3",
+        "owner": "02cba649c26eb550ca8b4566b8d584022c9dbc675791b727b919b20d605cf26f1070222f6e4ae76f7c71bf72c6dac204",
+        "selfChannel": "94a6b4d68aaa71997b87ad9140d95d1c469be2af92c8623e473b91ca0e74c558",
+        "channels": {
+          "self": {
+            "nextMessage": 4
+          },
+          "inbound": [
+            {
+              "channel": "0x962e13db9055339fa8d5e7e09fd0cce87e3d1281d2c80349eef71cb4e3bc791e",
+              "nextMessage": 2,
+              "openedAt": 3
+            }
+          ],
+          "outbound": [
+            {
+              "status": "open",
+              "receiver": "5417be16e6f3cf470757eb022bb6503031a1a507ef928e025771f732da9deb72cb228619ae65c85ea3f45e720d283977",
+              "channel": "0xd728216e73cf3654156b19708af2f61dd04c6b31c07546376dc13851ef0688c7",
+              "outgoingIndex": 0,
+              "nextMessage": 3,
+              "openedAt": 1
+            },
+            {
+              "status": "pending",
+              "receiver": "1d7bf2593045f44b7496da47f9b6db7cfa11fb1a40f4e34a213f7d37940dc764405276258a714d290b291245fe3ee942",
+              "channel": "0xd9e07eace5aa001ff05b97e73909ea223d8d70a509f4df13e1f805a7deee01a0",
+              "outgoingIndex": 1
+            }
+          ]
+        },
+        "notes": [
+          {
+            "commitment": "0xd8e1e9325aa91508f70e7b287362e201623aca5c003e6217183c7c763fc4eb1ea40dad3917c0006c86fdab0b5b15fd0c",
+            "nullifier": "0xa565ce10a62aa837db6e68355fc4c34e2ac78f362ebd611ca6cb600002fffc65f77db6559ebd1871e1576b35fa03b546"
+          },
+          {
+            "commitment": "0x5defda2bbbaa33096c7eb67dfe761f25bacaca2adde29c1d9e7373686d1ba41f025e353f6d725511d6fb76294b93c93c",
+            "nullifier": "0x4cc18771e768b004968fdd51220f0f08d84ddf35935d5079ebeb2005d87eff317cffe5281adfa90505f54964576dc479"
+          },
+          {
+            "commitment": "0xbd496f780fb78b111394e842f8cea30bc5a5de1aa6fa175de762313894c7264e8cb2ef5204f38e2f26d24b2e45c35837",
+            "nullifier": "0xfedc6821590af554e800362c8e914d44d12feb493eec742344186d51d41dd7090963bc5453a8542bc574bb7c75877044"
+          }
+        ]
+      },
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE"
+    },
+    {
+      "name": "Bag seed 0x7f on chain 196 with one note and no payment channels",
+      "valid": true,
+      "bagSeed": "0x7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+      "viewKey": {
+        "chainId": 196,
+        "pool": "0x00000000000000000000000000000000000000b0",
+        "owner": "5417be16e6f3cf470757eb022bb6503031a1a507ef928e025771f732da9deb72cb228619ae65c85ea3f45e720d283977",
+        "selfChannel": "ee63649630bb7a1fa17faabd66bd972c8dd9b32b0921f6d2b87bf60234baac2a",
+        "channels": {
+          "self": {
+            "nextMessage": 2
+          },
+          "inbound": [],
+          "outbound": []
+        },
+        "notes": [
+          {
+            "commitment": "0x028b97782527925e1d622c1612f9021cc820b710f89edd0a9d9ffc3639754d62bc81b34b80c54a347b9c8447fd4a335d",
+            "nullifier": "0x3058be73096cf518c2ce515dcc728275b490442a6b1af979d2f1e26c50352a7bdc071761ef57d75c234d7014dfb5af6f"
+          }
+        ]
+      },
+      "text": "gbview1.AAAAAAAAAMQAAAAAAAAAAAAAAAAAAAAAAAAAsFQXvhbm889HB1frAiu2UDAxoaUH75KOAldx9zLanetyyyKGGa5lyF6j9F5yDSg5d-5jZJYwu3ofoX-qvWa9lyyN2bMrCSH20rh79gI0uqwqAAAAAgAAAAAAAAAAAAAAAQKLl3glJ5JeHWIsFhL5AhzIILcQ-J7dCp2f_DY5dU1ivIGzS4DFSjR7nIRH_UozXTBYvnMJbPUYws5RXcxygnW0kEQqaxr5edLx4mxQNSp73AcXYe9X11wjTXAU37Wvbw"
+    },
+    {
+      "name": "a string with the prefix gbvk1. instead of gbview1.",
+      "valid": false,
+      "text": "gbvk1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE",
+      "reason": "format"
+    },
+    {
+      "name": "a View key with a + character, which is not URL-safe base64",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3+A",
+      "reason": "format"
+    },
+    {
+      "name": "a View key with padding at the end",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE=",
+      "reason": "format"
+    },
+    {
+      "name": "a View key of version 2",
+      "valid": false,
+      "text": "gbview2.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE",
+      "reason": "version"
+    },
+    {
+      "name": "a View key with its last byte cut off",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3A",
+      "reason": "length"
+    },
+    {
+      "name": "a View key with one more byte after its last note",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BEAA",
+      "reason": "length"
+    },
+    {
+      "name": "a View key whose owner is not a canonical digest (first word 0xffffffff)",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJw______CbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE",
+      "reason": "field"
+    },
+    {
+      "name": "a View key whose self channel counter is 0",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAAAAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgFUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE",
+      "reason": "field"
+    },
+    {
+      "name": "a View key with outbound channel status 2",
+      "valid": false,
+      "text": "gbview1.AAAAAAAAB6DociFwi141FV8Ynnk5MFtjzsjJwwLLpknCbrVQyotFZrjVhAIsnbxnV5G3J7kZsg1gXPJvEHAiL25K5298cb9yxtrCBJSmtNaKqnGZe4etkUDZXRxGm-KvkshiPkc7kcoOdMVYAAAABAAAAAGWLhPbkFUzn6jV5-Cf0Mzofj0SgdLIA0nu9xy047x5HgAAAAIAAAADAAAAAgJUF74W5vPPRwdX6wIrtlAwMaGlB--SjgJXcfcy2p3rcssihhmuZcheo_Recg0oOXfXKCFuc882VBVrGXCK8vYd0ExrMcB1RjdtwThR7waIxwAAAAAAAAADAAAAAQAde_JZMEX0S3SW2kf5ttt8-hH7GkD040ohP303lA3HZEBSdiWKcU0pCykSRf4-6ULZ4H6s5aoAH_Bbl-c5CeoiPY1wpQn03xPh-AWn3u4BoAAAAAEAAAAD2OHpMlqpFQj3Dnsoc2LiAWI6ylwAPmIXGDx8dj_E6x6kDa05F8AAbIb9qwtbFf0MpWXOEKYqqDfbbmg1X8TDTirHjzYuvWEcpstgAAL__GX3fbZVnr0YceFXazX6A7VGXe_aK7uqMwlsfrZ9_nYfJbrKyird4pwdnnNzaG0bpB8CXjU_bXJVEdb7dilLk8k8TMGHcedosASWj91RIg8PCNhN3zWTXVB56-sgBdh-_zF8_-UoGt-pBQX1SWRXbcR5vUlveA-3ixETlOhC-M6jC8Wl3hqm-hdd52IxOJTHJk6Msu9SBPOOLybSSy5Fw1g3_txoIVkK9VToADYsjpFNRNEv60k-7HQjRBhtUdQd1wkJY7xUU6hUK8V0u3x1h3BE",
+      "reason": "field"
+    }
+  ]
+}

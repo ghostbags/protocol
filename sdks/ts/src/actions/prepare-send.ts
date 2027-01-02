@@ -7,6 +7,7 @@ import type { BagNote, BagState } from "../bag/bag-state.ts";
 import { checkBagState } from "../bag/check-bag-state.ts";
 import { planMerges } from "../bag/plan-merges.ts";
 import type { Merge, MergeInput, MergePlan } from "../bag/plan-merges.ts";
+import { checkSpendingKey } from "../bag/check-spending-key.ts";
 import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
@@ -14,6 +15,7 @@ import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.t
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import { InsufficientBalanceError } from "../errors/insufficient-balance-error.ts";
 import { InvalidSendAmountError } from "../errors/invalid-send-amount-error.ts";
+import type { NoSpendingKeyError } from "../errors/no-spending-key-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import type { VerifierUnavailableError } from "../errors/verifier-unavailable-error.ts";
@@ -81,6 +83,7 @@ type PrepareSendBaseError =
   | CryptoNotLoadedError
   | InsufficientBalanceError
   | InvalidSendAmountError
+  | NoSpendingKeyError
   | ServiceNotConfiguredError
   | SpendPathsError
   | VerifierUnavailableError;
@@ -261,7 +264,8 @@ export const prepareSendWith =
     parameters: PrepareSendParameters,
   ): Promise<Result<SendPlan, PrepareSendBaseError | E>> =>
     Result.gen(async function* () {
-      const { bag, token } = parameters;
+      const { token } = parameters;
+      const bag = yield* checkSpendingKey(parameters.bag, "send");
       const amount = yield* checkAmount(parameters.amount);
       const pool = yield* ghostPoolContract(client);
       yield* indexerOf(client);

@@ -22,10 +22,10 @@ const mismatch = (
     message: `The Bag state has ${field} ${found}, but this ${expected.action} is for ${field} ${wanted}. ${expected.hint}`,
   });
 
-export const checkBagState = (
-  state: BagState,
+export const checkBagState = <State extends Pick<BagState, "chainId" | "pool" | "owner">>(
+  state: State,
   expected: BagStateOwner,
-): Result<BagState, BagStateMismatchError> => {
+): Result<State, BagStateMismatchError> => {
   if (state.chainId !== expected.chainId) {
     return Result.err(
       mismatch(expected, "chainId", String(state.chainId), String(expected.chainId)),

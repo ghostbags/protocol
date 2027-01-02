@@ -157,6 +157,7 @@ export {
   BAG_ACCOUNT,
   BAG_SECRET_FIELDS,
   CryptoNotLoadedError,
+  isSpendingKeyOf,
   openBag,
   type OpenBagError,
 } from "./bag/open-bag.ts";
@@ -481,3 +482,31 @@ export {
   unshieldProofVector,
   unshieldProofVectorFile,
 } from "./vectors/unshield-proofs.ts";
+export {
+  CHANNEL_KEY_BYTES,
+  decodeViewKey,
+  encodeViewKey,
+  InvalidViewKeyError,
+  type InvalidViewKeyReason,
+  VIEW_KEY_PREFIX,
+  VIEW_KEY_VERSION,
+  type ViewKey,
+  type ViewKeyChannels,
+  type ViewKeyInboundChannel,
+  type ViewKeyNote,
+  type ViewKeyOpenOutboundChannel,
+  type ViewKeyOutboundChannel,
+  type ViewKeyPendingOutboundChannel,
+} from "./view-key/view-key.ts";
+export {
+  type InvalidViewKeyVector,
+  isViewKeyVector,
+  parseViewKeyVectors,
+  type ValidViewKeyVector,
+  VIEW_KEY_CASES,
+  VIEW_KEYS_SUITE,
+  type ViewKeyCase,
+  type ViewKeyVector,
+  viewKeyVectorFile,
+} from "./vectors/view-keys.ts";
+export { openHandshakeNote, type OpenHandshakeNoteParameters } from "./note/handshake-note.ts";

@@ -12,7 +12,9 @@ import type { BagNote, BagState, SelfChannelState, ShieldMemoCursor } from "../b
 import { checkBagState } from "../bag/check-bag-state.ts";
 import { planMerges } from "../bag/plan-merges.ts";
 import type { Merge, MergeInput } from "../bag/plan-merges.ts";
+import { checkSpendingKey } from "../bag/check-spending-key.ts";
 import type { Address } from "../chains/types.ts";
+import type { NoSpendingKeyError } from "../errors/no-spending-key-error.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
 import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
@@ -98,6 +100,7 @@ export type PrepareUnshieldErrorType =
   | InsufficientBalanceError
   | InvalidAppFeeError
   | InvalidUnshieldError
+  | NoSpendingKeyError
   | NotePathError
   | NoteTooSmallError
   | QueuedSelfTagsError
@@ -267,6 +270,7 @@ const prepare = async (
   parameters: PrepareUnshieldParameters,
 ): Promise<Result<UnshieldPlan, PrepareUnshieldErrorType>> =>
   Result.gen(async function* () {
+    yield* checkSpendingKey(parameters.bag, "unshield");
     const amount = yield* checkAmount(parameters.amount);
     const recipient = yield* checkRecipient(parameters.recipient);
     const pool = yield* ghostPoolContract(client);

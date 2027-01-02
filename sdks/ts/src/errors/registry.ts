@@ -36,8 +36,10 @@ import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
 import { InvalidSendAmountError } from "./invalid-send-amount-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { InvalidUnshieldError } from "./invalid-unshield-error.ts";
+import { InvalidViewKeyError } from "./invalid-view-key-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { MergedNoteNotFoundError } from "./merged-note-not-found-error.ts";
+import { NoSpendingKeyError } from "./no-spending-key-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { NoteNotInTreeError } from "./note-not-in-tree-error.ts";
 import { NoteTooSmallError } from "./note-too-small-error.ts";
@@ -62,6 +64,7 @@ import { UnshieldProveError } from "./unshield-prove-error.ts";
 import { UnshieldRejectedError } from "./unshield-rejected-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { VerifierUnavailableError } from "./verifier-unavailable-error.ts";
+import { ViewKeyMismatchError } from "./view-key-mismatch-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
 import { WrongAppKeyError } from "./wrong-app-key-error.ts";
 import { WrongPasswordError } from "./wrong-password-error.ts";
@@ -105,8 +108,10 @@ export const GHOST_BAGS_ERRORS = {
   InvalidSendAmountError,
   InvalidShieldAmountError,
   InvalidUnshieldError,
+  InvalidViewKeyError,
   KeyBundleMismatchError,
   MergedNoteNotFoundError,
+  NoSpendingKeyError,
   NoWalletAccountError,
   NoteNotInTreeError,
   NoteTooSmallError,
@@ -131,6 +136,7 @@ export const GHOST_BAGS_ERRORS = {
   UnshieldRejectedError,
   ValueNotConservedError,
   VerifierUnavailableError,
+  ViewKeyMismatchError,
   WalletRejectedError,
   WrongAppKeyError,
   WrongPasswordError,

@@ -1,6 +1,7 @@
 import { PROVER_ENTROPY_BYTES, transferWitness } from "@ghostbags/crypto";
 import type {
   Bag,
+  CryptoNotLoadedError,
   InvalidPrivateSendError,
   NewNote,
   PrivateSendMemos,
@@ -10,6 +11,8 @@ import type {
 } from "@ghostbags/crypto";
 import { Result } from "better-result";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
+import { checkSpendingKey } from "../bag/check-spending-key.ts";
+import type { NoSpendingKeyError } from "../errors/no-spending-key-error.ts";
 import { ghostPoolAddress } from "../contracts/ghost-pool-address.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import { runProver } from "../prover/run-prover.ts";
@@ -29,7 +32,9 @@ export type ProvePrivateSendReturnType = TransferProof;
 
 export type ProvePrivateSendErrorType =
   | ContractNotDeployedError
+  | CryptoNotLoadedError
   | InvalidPrivateSendError
+  | NoSpendingKeyError
   | RunProverError
   | ValueNotConservedError;
 
@@ -38,6 +43,7 @@ export const provePrivateSendResult = async (
   parameters: ProvePrivateSendParameters,
 ): Promise<Result<TransferProof, ProvePrivateSendErrorType>> =>
   Result.gen(async function* () {
+    yield* checkSpendingKey(parameters.bag, "make a private send proof");
     const pool = yield* ghostPoolAddress(client);
     const witness = yield* transferWitness({
       chainId: BigInt(client.chain.id),
