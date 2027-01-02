@@ -176,7 +176,9 @@ With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the
 
 Then it marks the 2 nullifiers spent, adds the 2 commitments as leaves and emits one `NotesCommitted` with `data.commitments`, `data.memos` and `result.newRoot` (the commitments and `newRoot` must be canonical digests). It stores `result.newRoot` as the current root, adds 1 to the nonce and pays `data.fee` of `data.token` to `msg.sender`: the sender of the transaction gets the **Network fee**. The fee leaves the **Pool**, so `totalValue()` goes down by `data.fee`. The **Pool** does not recompute `newRoot` or check the proof: the **Committee** signs them, and anyone can check them from the public data.
 
-A **Pause** stops new **Shields** only. `transact` works during a **Pause**, so users can always move and spend their **Notes**.
+A **Pause** stops new **Shields** only. `transact` works during a **Pause**, so users can always move and spend their **Notes**. The asset check of step 6 uses `assetOf(token)`, the asset that the token got when it was listed, so `transact` also works for a token that the **Admin** removed.
+
+A **Private send** with 2 handshake memos (1317 bytes each) and 3 signatures has less than 64,000 bytes of calldata (about 21,000), so it stays under the 64 KB limit of a transaction. `contracts/test/pool/CalldataSize.t.sol` checks this size.
 
 The transaction shows only hashes, encrypted memos and the fee: the roots, the nullifiers and the commitments are digests, and the memos are encrypted. The sender, the receiver and the amounts of a **Private send** are not in it. The token transfer of the **Network fee** to the relayer is the only token transfer.
 
@@ -642,7 +644,7 @@ A `Cancel` removes a scheduled change at once (`ActionCancelled(actionId, nonce)
 
 The checks, in order: the nonce is not used (else `NonceAlreadyUsed(nonce)`); for `schedule`, the action has a timelock (else `NotTimelocked(action)`) and its data is valid; the signature is valid (else `InvalidSignature()`). Data that is not valid reverts with the same errors as the deploy: `InvalidLimits(minShield, maxShield, poolCap)`, `ProtocolFeeTooHigh(fee, 100)`, `InvalidToken(token)` (approve a token with no code, or remove a token that is not in the list), `InvalidKeyHash(node)`, `DuplicateKeyHash(node)` and `InvalidScreenerKeyHash()`. `InvalidLimits` also covers a per-shield cap above `MAX_SHIELD_CEILING` or a pool cap above `POOL_CAP_CEILING`, so no change can turn a cap off. `execute` of a `SetToken` approval checks the decimals of the token again, and reverts with `InvalidTokenDecimals(token)` if they are not 6.
 
-A token that is approved the first time gets the next asset number. A removed token keeps its asset number (`assetOf(token)`) and stays in `tokens()`, but `poolSettings(token).asset` is 0, so the **Pool** refuses new shields of it.
+A token that is approved the first time gets the next asset number. A removed token keeps its asset number (`assetOf(token)`) and stays in `tokens()`, but `poolSettings(token).asset` is 0, so the **Pool** refuses new shields of it. A removal blocks only new shields. `transact` and the **Verifier nodes** check the token with `assetOf(token)`, so the **Notes** of a removed token can still be sent and merged, and approved **Shields** of it still commit.
 
 | Read                                              | Value                                                                        |
 | ------------------------------------------------- | ---------------------------------------------------------------------------- |

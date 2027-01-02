@@ -40,7 +40,7 @@ abstract contract Transact is ShieldQueue, SignedResults {
         checkAsset(data.token, data.asset);
         checkMemoHash(data.memoHash, data.memos);
         acceptSignatures(ResultKind.Transact, result, signatures);
-        commitNotes(list(data.commitments), list(data.memos), result.newRoot);
+        commitNotes(pairToArray(data.commitments), pairToArray(data.memos), result.newRoot);
         payNetworkFee(data.token, data.fee);
     }
 
@@ -69,7 +69,7 @@ abstract contract Transact is ShieldQueue, SignedResults {
     }
 
     function checkAsset(address token, uint32 asset) private view {
-        uint32 expected = settings.poolSettings(token).asset;
+        uint32 expected = settings.assetOf(token);
         if (expected == 0 || asset != expected) revert WrongAsset(token, asset, expected);
     }
 
@@ -84,7 +84,7 @@ abstract contract Transact is ShieldQueue, SignedResults {
         if (!SafeTransfer.transfer(token, msg.sender, fee)) revert TokenTransferFailed(token);
     }
 
-    function list(bytes[2] memory pair) private pure returns (bytes[] memory items) {
+    function pairToArray(bytes[2] memory pair) private pure returns (bytes[] memory items) {
         items = new bytes[](2);
         items[0] = pair[0];
         items[1] = pair[1];

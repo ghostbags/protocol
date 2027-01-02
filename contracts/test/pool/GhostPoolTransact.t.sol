@@ -272,6 +272,25 @@ contract GhostPoolTransactTest is Test {
         assertEq(token.balanceOf(relayer), vector(0).fee);
     }
 
+    function test_APrivateSendOfARemovedTokenStillLands() public {
+        PoolSettings memory removed = settings.poolSettings(address(token));
+        removed.asset = 0;
+        vm.mockCall(
+            address(settings), abi.encodeCall(IPoolSettings.poolSettings, (address(token))), abi.encode(removed)
+        );
+        vm.expectRevert(abi.encodeWithSelector(ShieldQueue.TokenNotApproved.selector, address(token)));
+        vm.prank(depositor);
+        pool.shield(address(token), SHIELD_AMOUNT, vector(0).commitments[0], 0, 0, vector(0).memos[0]);
+
+        SignedResult memory result = sendOf(vector(0));
+        bytes memory signatures = signAll(result);
+        vm.prank(relayer);
+        pool.transact(result, signatures);
+
+        assertTrue(pool.nullifierSpent(vector(0).nullifiers[0]));
+        assertEq(token.balanceOf(relayer), vector(0).fee);
+    }
+
     function test_ThePoolHashesEachMemoForTheMemoHash() public view {
         for (uint256 i = 0; i < vectorCount(); i++) {
             TransferProofVector memory each = vector(i);
