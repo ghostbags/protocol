@@ -1,4 +1,17 @@
 export {
+  APP_KEY_HKDF_SALT,
+  type AppKey,
+  appKeyLabel,
+  type AppKeySignature,
+  deriveAppKey,
+  type DeriveAppKeyError,
+  InvalidAppKeyError,
+  InvalidAppKeyIndexError,
+  InvalidBagSeedError,
+  MAX_APP_KEY_INDEX,
+  signWithAppKey,
+} from "./keys/app-key.ts";
+export {
   formatVectorFile,
   type Hex,
   type VectorFile,
@@ -34,3 +47,10 @@ export {
   type ResultDigestVector,
   resultDigestVectorFile,
 } from "./vectors/result-digests.ts";
+export {
+  APP_KEY_CASES,
+  APP_KEYS_SUITE,
+  type AppKeyVector,
+  appKeyVectorFile,
+  parseAppKeyVectors,
+} from "./vectors/app-keys.ts";
