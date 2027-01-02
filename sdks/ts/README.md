@@ -16,12 +16,12 @@ npm install --save-exact @ghostbags/sdk
 
 ## Entry points
 
-| Import                         | Contents                                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ghostbags/sdk`               | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, the App key helpers `deriveAppKey` and `signWithAppKey`, and the errors |
-| `@ghostbags/sdk/actions`       | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                       |
-| `@ghostbags/sdk/chains`        | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                         |
-| `@ghostbags/sdk/prover-worker` | `serveProver`, which runs the prover in a Web Worker                                                                                                          |
+| Import                         | Contents                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ghostbags/sdk`               | `createGhostClient`, the transports `http`, `custom` and `fallback`, the Bag helpers, `parseAmount` and `formatAmount`, the App key helpers `deriveAppKey` and `signWithAppKey`, the account key helpers `deriveAccountKey` and `signWithAccountKey`, the provers `localProver` and `workerProver`, `loadCrypto`, and the errors |
+| `@ghostbags/sdk/actions`       | The actions, each one a plain function `action(client, parameters)`, and `ghostActions`                                                                                                                                                                                                                                          |
+| `@ghostbags/sdk/chains`        | `xLayer` (chain 196) and `xLayerTestnet` (chain 1952)                                                                                                                                                                                                                                                                            |
+| `@ghostbags/sdk/prover-worker` | `serveProver`, which runs the prover in a Web Worker                                                                                                                                                                                                                                                                             |
 
 Each action is a separate export. A bundler removes the actions that your app does not import.
 
