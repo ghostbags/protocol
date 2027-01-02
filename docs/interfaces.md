@@ -180,7 +180,7 @@ struct PrivateSendData {
 
 The first 32 bytes of `publicData` are `action`, and the next 32 bytes are `0x…40`, the offset of `data`. Other actions (for example an **Unshield**) use other values of `action` and their own struct.
 
-With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement of the proof: the memo hash comes from the chain ID, the **Pool** and the 2 memos (see "Private send memo hash"), and the other fields come from `data`. Then the proof from the **Proof archive** must verify with `verifyTransfer` of `@orbinum/crypto` 0.3.1.
+With `publicData`, the chain ID and the **Pool** address, anyone can rebuild the library statement of the proof: the memo hash comes from the chain ID, the **Pool** and the 2 memos (see "Private send memo hash"), and the other fields come from `data`. Then the proof from the **Proof archive** must verify with `verifyTransfer` of `@orbinum/crypto` 0.3.1. The `proof` command of [`tools/reverify`](../tools/reverify/README.md) does this for a `transact` transaction, for a **Private send** and for an **Unshield**.
 
 ### What the Pool checks in transact
 
@@ -368,6 +368,8 @@ The rules, in the order that `CommitteeVerifier` checks them:
 All entries must be valid. A third entry that is not valid makes the call revert, also when 2 entries are valid. `GhostAdmin` keeps the 3 key hashes different and not zero, so 2 valid entries always come from 2 different keys.
 
 On X Layer testnet, a call with 2 signatures uses about 452,000 gas, and most of it is for the 10.5 KB of calldata. A call with 3 signatures uses about 666,000 gas.
+
+The `signatures` command of [`tools/reverify`](../tools/reverify/README.md) checks each signature of a landed result with the precompile, at the block of the transaction.
 
 ## App registration digest
 
@@ -722,7 +724,7 @@ commitment = commitmentFromHidden(quote.netAmount, quote.asset, hiddenOwner)
 
 Then the **Pool** adds 1 to the nonce, marks each **Shield** committed, emits `ShieldCommitted(shieldId, leafIndex)` for each one and then one `NotesCommitted` event (see [Committed notes](#committed-notes)), and stores `newRoot`. The funds do not move: the net amounts stayed in the **Pool** at the **Approval**, and `totalValue` does not change. A committed **Shield** cannot get a **Refund** (`ShieldNotRefundable(shieldId, 5)`).
 
-The **Pool** trusts the **Committee** for the commitments and `newRoot`, because Poseidon1 has no EVM version. The nonce and the signed `oldRoot` make sure that only one result lands for each nonce, and that results follow each other with no gap.
+The **Pool** trusts the **Committee** for the commitments and `newRoot`, because Poseidon1 has no EVM version. The `roots` command of [`tools/reverify`](../tools/reverify/README.md) recomputes them from the **Pool** logs. The nonce and the signed `oldRoot` make sure that only one result lands for each nonce, and that results follow each other with no gap.
 
 ### Reads and events
 
