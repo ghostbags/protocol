@@ -65,7 +65,7 @@ export type SubmitUnshieldErrorType =
 
 const prove = (
   client: GhostClientData,
-  parameters: SubmitUnshieldParameters,
+  plan: SubmitUnshieldParameters,
 ): Result<UnshieldProof, SubmitUnshieldErrorType> => {
   if (client.prover.type !== "local") {
     return Result.err(
@@ -75,7 +75,6 @@ const prove = (
       }),
     );
   }
-  const plan = parameters;
   const { bag } = plan;
   return unshieldWitness({
     chainId: BigInt(plan.chainId),
@@ -168,15 +167,14 @@ const noStatus = (): void => undefined;
 
 const submit = async (
   client: GhostClientData,
-  parameters: SubmitUnshieldParameters,
+  plan: SubmitUnshieldParameters,
 ): Promise<Result<SubmitUnshieldReturnType, SubmitUnshieldErrorType>> =>
   Result.gen(async function* () {
-    const plan = parameters;
-    const onStatus = parameters.onStatus ?? noStatus;
-    const timeoutMs = parameters.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS;
+    const onStatus = plan.onStatus ?? noStatus;
+    const timeoutMs = plan.timeoutMs ?? DEFAULT_PROOF_TIMEOUT_MS;
     const verifiers = yield* verifiersOf(client);
     onStatus({ status: "proving" });
-    const proved = checkChange(plan, yield* prove(client, parameters));
+    const proved = checkChange(plan, yield* prove(client, plan));
     const fromBlock = yield* Result.await(latestBlock(client));
     const errors = unshieldErrors(proved.proofHash, timeoutMs);
     const watch: ProofWatch = {
