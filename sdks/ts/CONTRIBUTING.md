@@ -12,6 +12,7 @@ Read the SDK rules in the repository README first. This file tells you where the
 | `src/actions/ghost-actions.ts` | `ghostActions`, which `client.extend(ghostActions)` uses to add every action as a method  |
 | `src/chains/index.ts`          | The `@ghostbags/sdk/chains` entry point                                                   |
 | `src/chains/<chain-name>.ts`   | One chain, with its RPC URL, explorer and contract addresses                              |
+| `src/amounts/`                 | `parseAmount` and `formatAmount`, which convert decimal text and base units               |
 | `src/client/`                  | `createGhostClient` and the client types                                                  |
 | `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                          |
 | `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                |

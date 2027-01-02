@@ -1,9 +1,15 @@
+export { formatAmount } from "./amounts/format-amount.ts";
+export type { FormatAmountErrorType } from "./amounts/format-amount.ts";
+export { parseAmount } from "./amounts/parse-amount.ts";
+export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
 export { createGhostClient } from "./client/create-ghost-client.ts";
 export type {
   GhostClient,
   GhostClientConfig,
   GhostClientData,
 } from "./client/create-ghost-client.ts";
+export { InvalidAmountTextError } from "./errors/invalid-amount-text-error.ts";
+export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";

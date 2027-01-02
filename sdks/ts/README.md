@@ -47,6 +47,20 @@ const withMethods = client.extend(ghostActions);
 - `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
 
+## Amounts
+
+Amounts are `bigint` values in base units. `parseAmount` reads decimal text, and `formatAmount` writes it. Both use 6 decimals by default, the decimals of the Ghost Bags tokens. Pass the decimals of another token as the second argument.
+
+```ts
+import { formatAmount, parseAmount } from "@ghostbags/sdk";
+
+parseAmount("40.5"); // 40500000n
+formatAmount(40_500_000n); // "40.5"
+parseAmount("1.5", 18); // 1500000000000000000n
+```
+
+`parseAmount` accepts only digits with an optional `.` and fraction, for example `"40"` or `"0.5"`. It throws `InvalidAmountTextError` for other text and for more fraction digits than the token has. Both helpers throw `InvalidDecimalsError` when the decimals are not a whole number from 0 to 255.
+
 ## Errors
 
 An action that fails rejects with a Ghost Bags error. Each error is an `Error` subclass with a `_tag` field. `isGhostBagsError` narrows an unknown error, so a `switch` on `_tag` needs no cast.

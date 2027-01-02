@@ -12,3 +12,15 @@ export const throwOnError =
     }
     return result.value;
   };
+
+export const throwOnErrorSync =
+  <Parameters extends ReadonlyArray<unknown>, Value, Failure extends GhostBagsError>(
+    helper: (...parameters: Parameters) => Result<Value, Failure>,
+  ) =>
+  (...parameters: Parameters): Value => {
+    const result = helper(...parameters);
+    if (result.isErr()) {
+      throw result.error;
+    }
+    return result.value;
+  };

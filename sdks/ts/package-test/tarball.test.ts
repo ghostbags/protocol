@@ -99,6 +99,8 @@ export const tagOf = (error: unknown): string => {
     return "other";
   }
   switch (error._tag) {
+    case "InvalidAmountTextError":
+    case "InvalidDecimalsError":
     case "RpcRequestError":
     case "WalletRejectedError":
       return error._tag;
