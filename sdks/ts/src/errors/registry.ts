@@ -30,11 +30,16 @@ import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
+import { RefundFailedError } from "./refund-failed-error.ts";
+import { RefundNotAvailableError } from "./refund-not-available-error.ts";
+import { RefundRejectedError } from "./refund-rejected-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
 import { ServiceNotConfiguredError } from "./service-not-configured-error.ts";
 import { ShieldFailedError } from "./shield-failed-error.ts";
+import { ShieldNotFoundError } from "./shield-not-found-error.ts";
 import { ShieldRejectedError } from "./shield-rejected-error.ts";
 import { TransferProveError } from "./transfer-prove-error.ts";
+import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
 import { WrongPasswordError } from "./wrong-password-error.ts";
@@ -72,11 +77,16 @@ export const GHOST_BAGS_ERRORS = {
   KeyBundleMismatchError,
   NoWalletAccountError,
   ProverWorkerError,
+  RefundFailedError,
+  RefundNotAvailableError,
+  RefundRejectedError,
   RpcRequestError,
   ServiceNotConfiguredError,
   ShieldFailedError,
+  ShieldNotFoundError,
   ShieldRejectedError,
   TransferProveError,
+  UnknownShieldStatusError,
   ValueNotConservedError,
   WalletRejectedError,
   WrongPasswordError,

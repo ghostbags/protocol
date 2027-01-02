@@ -1,0 +1,67 @@
+<?xml version="1.0" standalone="yes"?>
+<sdnList xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/XML">
+  <publshInformation>
+    <Publish_Date>12/18/2026</Publish_Date>
+    <Record_Count>2</Record_Count>
+  </publshInformation>
+  <sdnEntry>
+    <uid>24003</uid>
+    <firstName>Behzad</firstName>
+    <lastName>MESRI</lastName>
+    <sdnType>Individual</sdnType>
+    <idList>
+      <id>
+        <uid>126094</uid>
+        <idType>Gender</idType>
+        <idNumber>Male</idNumber>
+      </id>
+      <id>
+        <uid>196516</uid>
+        <idType>Digital Currency Address - XBT</idType>
+        <idNumber>12aNKp2iDKuhEde2YfPdd4DFGenRUTKupL</idNumber>
+      </id>
+      <id>
+        <uid>196530</uid>
+        <idType>Digital Currency Address - ETH</idType>
+        <idNumber>0x252a8bd2319d8a555b872990601221b3a2053bce</idNumber>
+      </id>
+      <id>
+        <uid>196531</uid>
+        <idType>Digital Currency Address - ETH</idType>
+        <idNumber>0x1CAb8177ACe78b1B6B1c393371F4f2dCAE40CbEB</idNumber>
+      </id>
+    </idList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>50000</uid>
+    <lastName>SAMPLE EXCHANGE</lastName>
+    <sdnType>Entity</sdnType>
+    <idList>
+      <id>
+        <uid>231741</uid>
+        <idType>Digital Currency Address - USDT</idType>
+        <idNumber>TA3941uFAvmVibSkQ6fMJXxmaSNovX86mz</idNumber>
+      </id>
+      <id>
+        <uid>580811</uid>
+        <idType>Digital Currency Address - ARB</idType>
+        <idNumber>0x4f47bc496083c727c5fbe3ce9cdf2b0f6496270c</idNumber>
+      </id>
+      <id>
+        <uid>580816</uid>
+        <idType>Digital Currency Address - BSC</idType>
+        <idNumber>0x4f47bc496083c727c5fbe3ce9cdf2b0f6496270c</idNumber>
+      </id>
+      <id>
+        <uid>580820</uid>
+        <idType>Digital Currency Address - USDC</idType>
+        <idNumber>0x38735f03b30fbc022ddd06abed01f0ca823c6a94</idNumber>
+      </id>
+      <id>
+        <uid>580821</uid>
+        <idType>Registration Number</idType>
+        <idNumber>0x000000000000000000000000000000000000dEaD</idNumber>
+      </id>
+    </idList>
+  </sdnEntry>
+</sdnList>

@@ -1,5 +1,12 @@
 export { getBundle } from "./get-bundle.ts";
 export type { GetBundleErrorType, GetBundleParameters, GetBundleReturnType } from "./get-bundle.ts";
+export { getShieldStatus } from "./get-shield-status.ts";
+export type {
+  GetShieldStatusErrorType,
+  GetShieldStatusParameters,
+  GetShieldStatusReturnType,
+  ShieldStatus,
+} from "./get-shield-status.ts";
 export { ghostActions } from "./ghost-actions.ts";
 export type { GhostActions } from "./ghost-actions.ts";
 export { MAX_APP_FEE_BPS, prepareRegisterApp } from "./prepare-register-app.ts";
@@ -16,6 +23,13 @@ export type {
   PrepareRegisterBundleReturnType,
   RegisterBundlePlan,
 } from "./prepare-register-bundle.ts";
+export { prepareRefund } from "./prepare-refund.ts";
+export type {
+  PrepareRefundErrorType,
+  PrepareRefundParameters,
+  PrepareRefundReturnType,
+  RefundPlan,
+} from "./prepare-refund.ts";
 export { prepareShield } from "./prepare-shield.ts";
 export type {
   PrepareShieldErrorType,
@@ -41,6 +55,12 @@ export type {
   SubmitRegisterBundleParameters,
   SubmitRegisterBundleReturnType,
 } from "./submit-register-bundle.ts";
+export { submitRefund } from "./submit-refund.ts";
+export type {
+  SubmitRefundErrorType,
+  SubmitRefundParameters,
+  SubmitRefundReturnType,
+} from "./submit-refund.ts";
 export { submitShield } from "./submit-shield.ts";
 export type {
   SubmitShieldErrorType,

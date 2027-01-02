@@ -17,8 +17,11 @@ import {
 import type { Address, Hex } from "viem";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
+  getShieldStatus,
+  prepareRefund,
   prepareRegisterApp,
   prepareShield,
+  submitRefund,
   submitRegisterApp,
   submitShield,
 } from "../src/actions/index.ts";
@@ -49,6 +52,7 @@ const REFUND_DELAY = 86_400;
 const poolAbi = parseAbi([
   "function getShield(uint256 shieldId) view returns ((address depositor, uint40 queuedAt, uint8 status, uint16 protocolFeeBps, uint16 appFeeBps, address token, uint64 amount, uint32 asset, uint256 appId))",
 ]);
+const shieldCountAbi = parseAbi(["function shieldCount() view returns (uint256)"]);
 const tokenAbi = parseAbi([
   "function mint(address to, uint256 amount)",
   "function balanceOf(address account) view returns (uint256)",
@@ -291,6 +295,17 @@ describe("shield into the queue on a local chain", () => {
     expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
   });
 
+  it("shows a queued Shield as waiting and an unknown shield id as not found", async () => {
+    const { client } = setup();
+
+    await expect(getShieldStatus(client, { shieldId: 1n })).resolves.toStrictEqual({
+      shieldId: 1n,
+      status: "waiting",
+    });
+    const error = await rejectionOf(() => getShieldStatus(client, { shieldId: 99n }));
+    expect(error).toMatchObject({ _tag: "ShieldNotFoundError", shieldId: 99n });
+  });
+
   it("refuses an amount below the minimum before any transaction", async () => {
     const { client, token, holder, bag } = setup();
     const sent = await publicClient.getTransactionCount({ address: holder });
@@ -311,5 +326,59 @@ describe("shield into the queue on a local chain", () => {
     );
 
     expect(error).toMatchObject({ _tag: "ShieldRejectedError", reason: "TokenNotApproved" });
+  });
+
+  it("refuses a Refund before the refund delay, with the time it opens", async () => {
+    const { client, pool, token, holder, bag } = setup();
+    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD, account: holder });
+    const { shieldId } = await submitShield(client, plan);
+    const queued = await publicClient.readContract({
+      address: pool,
+      abi: poolAbi,
+      functionName: "getShield",
+      args: [shieldId],
+    });
+
+    const error = await rejectionOf(() => prepareRefund(client, { shieldId, account: holder }));
+
+    expect(error).toMatchObject({
+      _tag: "RefundNotAvailableError",
+      shieldId,
+      availableAt: BigInt(queued.queuedAt) + BigInt(REFUND_DELAY),
+    });
+  });
+
+  it("refunds the whole Shield to the depositor after the refund delay", async () => {
+    const { client, pool, token, holder } = setup();
+    const shieldId = await publicClient.readContract({
+      address: pool,
+      abi: shieldCountAbi,
+      functionName: "shieldCount",
+    });
+    const before = await publicClient.readContract({
+      address: token,
+      abi: tokenAbi,
+      functionName: "balanceOf",
+      args: [holder],
+    });
+    await testClient.increaseTime({ seconds: REFUND_DELAY });
+    await testClient.mine({ blocks: 1 });
+
+    const plan = await prepareRefund(client, { shieldId, account: holder });
+    const refunded = await submitRefund(client, plan);
+
+    expect(plan).toMatchObject({ shieldId, account: holder, token, amount: MIN_SHIELD });
+    expect(refunded).toMatchObject({ shieldId, amount: MIN_SHIELD });
+    await expect(
+      publicClient.readContract({
+        address: token,
+        abi: tokenAbi,
+        functionName: "balanceOf",
+        args: [holder],
+      }),
+    ).resolves.toBe(before + MIN_SHIELD);
+    await expect(getShieldStatus(client, { shieldId })).resolves.toMatchObject({
+      status: "refunded",
+    });
   });
 });

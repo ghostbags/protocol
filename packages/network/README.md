@@ -8,6 +8,7 @@ The network services of Ghost Bags: the **Verifier node**, the screener, the rel
 | `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route      |
 | `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route    |
 | `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                 |
+| `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes             |
 | `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                          |
 | `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                            |
 
@@ -177,9 +178,59 @@ flock /path/to/relayer-key.lock <command that starts the relayer>
 
 `GET /health` gives `{ "service": "relayer", "status": "ok", "address": "0x…", "feeds": [{ "connected": true }, { "connected": true }], "sent": 2, "lastLandedNonce": "1" }`. `status` is `degraded` when no feed is connected.
 
+## Screener
+
+The **Screener** decides the **Shields** in the **Shield queue** of one **Pool**. Each round, every `SCREENER_POLL_MS`, it:
+
+1. reads `shieldCount()` and `getShield(id)` for each shield from the first one that still waits;
+2. rejects each waiting **Shield** whose depositor is on the sanctions list, and approves the others;
+3. puts the **Rejects** in batches, and the **Approvals** in one batch for each token and App, each batch with at most `SCREENER_MAX_BATCH` shields;
+4. signs each batch with its ML-DSA-65 key (one signature for the whole batch) and sends `approve(batch, signature)` or `reject(batch, signature)` from its sender account.
+
+- It decides each **Shield** once. It does not send a decision again for a **Shield** that it has decided, also when the chain still shows it as waiting for a short time. If a send fails, it tries the batch again in the next round.
+- It runs one round at a time. It decides nothing in a round without a sanctions list, or when it cannot read the chain.
+- At start, it reads the chain ID and the `screenerKeyHash` of the **Pool** settings. It does not start when its key is not the key of the **Pool** (`ScreenerKeyMismatchError`), so it never sends a batch that the **Pool** must refuse.
+- Before it sends, viem estimates the gas. A batch that the **Pool** refuses fails there, costs no gas, and the log line names the revert (for example `ShieldNotQueued`).
+- It keeps its decisions in memory. After a restart it reads the chain again from shield 1, and it decides only the **Shields** that still wait.
+
+The sanctions list and how the **Screener** reads it are in [`docs/interfaces.md`](../../docs/interfaces.md) ("Sanctions list").
+
+### Screener environment
+
+| Variable                   | Required | Value                                                                                                                                       |
+| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCREENER_MLDSA_KEY`       | yes      | The 32-byte ML-DSA-65 seed of the **Screener**, as `0x` and 64 hex digits. The **Screener** makes its key pair with `ml_dsa65.keygen(seed)` |
+| `SCREENER_SENDER_KEY`      | yes      | The secp256k1 private key of the account that sends the batches and pays the gas, as `0x` and 64 hex digits                                 |
+| `SCREENER_POOL_ADDRESS`    | yes      | The address of the **Pool** contract                                                                                                        |
+| `SCREENER_SANCTIONS_URL`   | no       | The `http` or `https` URL of the sanctions list: an OFAC SDN XML file or a JSON list of addresses. The default is the OFAC `SDN.XML` file   |
+| `SCREENER_DENY_LIST`       | no       | More addresses to reject, split by commas                                                                                                   |
+| `SCREENER_LIST_REFRESH_MS` | no       | How often the **Screener** loads the sanctions list again, in milliseconds, from 60000 to 86400000. The default is `3600000` (1 hour)       |
+| `SCREENER_POLL_MS`         | no       | The wait between 2 rounds, in milliseconds, from 1 to 600000. The default is `5000`                                                         |
+| `SCREENER_MAX_BATCH`       | no       | The most shields in one batch, from 1 to 500. The default is `50`                                                                           |
+| `RPC_URL`                  | yes      | The `http` or `https` RPC URL of the chain                                                                                                  |
+| `PORT`                     | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                      |
+| `HOST`                     | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                            |
+
+For X Layer testnet, use `TESTNET_SCREENER_MLDSA_KEY` as `SCREENER_MLDSA_KEY`. Its key hash is in `contracts/config/screener/1952.json`. `approve` and `reject` accept any sender, so the sender key can be any funded account. Never put a key in a file that is in git or in a log.
+
+Only one process may send with a sender key at a time. As with the **Relayer**, run the whole **Screener** process under `flock` on the lock file of its sender key, and use the same lock file for every other command that sends with that key.
+
+### Screener routes
+
+| Route                           | Response                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /screen/status/{shieldId}` | `{ "shieldId": "3", "status": "rejected", "transactionHash": "0x…" }`: the status on the chain and the decision transaction of this **Screener** |
+| `GET /health`                   | `{ "service": "screener", "status": "ok", "address": "0x…", "sanctionsList": { "addresses": 127, "updatedAt": "…" }, "shieldCount": "4" }`       |
+
+The formats and error codes are in [`docs/interfaces.md`](../../docs/interfaces.md) ("Screener routes").
+
+### Screener start
+
+`startScreener(env)` reads the config, checks its key against the **Pool**, loads the sanctions list, starts the HTTP server and then the rounds. It returns a `Result` with the port, the `screener` and a `close` function, or the error that stopped the start. Each sent or failed batch is one line on the standard output, with the decision, the shield IDs and the transaction hash. The **Screener** never writes its keys or the RPC URL. An error about the sanctions list names only the origin and the path of its URL, so a token in the query or the user info of `SCREENER_SANCTIONS_URL` stays out of the log.
+
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The screener tests deploy `GhostPool` with the key hash of a test **Screener** key, shield from 3 accounts and check that one **Approval** batch with one signature approves the 2 clean **Shields**, that a **Reject** batch rejects the listed one, and that its depositor gets a **Refund** at once. They also start the **Screener** from the environment. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
 
 `vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 

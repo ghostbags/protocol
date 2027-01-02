@@ -99,4 +99,69 @@ export const ghostPoolAbi = [
     ],
   },
   { type: "error", name: "UnknownApp", inputs: [{ name: "appId", type: "uint256" }] },
+  {
+    type: "function",
+    name: "getShield",
+    stateMutability: "view",
+    inputs: [{ name: "shieldId", type: "uint256" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "depositor", type: "address" },
+          { name: "queuedAt", type: "uint40" },
+          { name: "status", type: "uint8" },
+          { name: "protocolFeeBps", type: "uint16" },
+          { name: "appFeeBps", type: "uint16" },
+          { name: "token", type: "address" },
+          { name: "amount", type: "uint64" },
+          { name: "asset", type: "uint32" },
+          { name: "appId", type: "uint256" },
+        ],
+      },
+    ],
+  },
+  { type: "error", name: "UnknownShield", inputs: [{ name: "shieldId", type: "uint256" }] },
+  {
+    type: "function",
+    name: "refund",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "shieldId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    type: "event",
+    name: "ShieldRefunded",
+    inputs: [
+      { name: "shieldId", type: "uint256", indexed: true },
+      { name: "depositor", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "error",
+    name: "NotDepositor",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "caller", type: "address" },
+    ],
+  },
+  {
+    type: "error",
+    name: "RefundNotAvailable",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "availableAt", type: "uint256" },
+    ],
+  },
+  {
+    type: "error",
+    name: "ShieldNotRefundable",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "status", type: "uint8" },
+    ],
+  },
 ] as const;

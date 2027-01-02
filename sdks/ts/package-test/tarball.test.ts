@@ -131,6 +131,7 @@ import {
 import type { Bag, BagSeedStorage, TransferProof } from "@ghostbags/sdk";
 import {
   getBundle,
+  getShieldStatus,
   ghostActions,
   prepareRegisterApp,
   prepareShield,
@@ -139,6 +140,7 @@ import {
 } from "@ghostbags/sdk/actions";
 import type {
   GetBundleErrorType,
+  GetShieldStatusErrorType,
   PrepareRegisterAppErrorType,
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
@@ -213,6 +215,14 @@ export const registerOwnBundle = async (bag: Bag): Promise<bigint> =>
 
 export const bundleFailure = (error: GetBundleErrorType): string => error._tag;
 
+export const shieldStatus = async (shieldId: bigint): Promise<string> =>
+  (await getShieldStatus(client, { shieldId })).status;
+
+export const ownShieldStatus = async (shieldId: bigint): Promise<string> =>
+  (await client.getShieldStatus({ shieldId })).status;
+
+export const shieldStatusFailure = (error: GetShieldStatusErrorType): string => error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
@@ -250,11 +260,16 @@ export const tagOf = (error: unknown): string => {
     case "KeyBundleMismatchError":
     case "NoWalletAccountError":
     case "ProverWorkerError":
+    case "RefundFailedError":
+    case "RefundNotAvailableError":
+    case "RefundRejectedError":
     case "RpcRequestError":
     case "ServiceNotConfiguredError":
     case "ShieldFailedError":
+    case "ShieldNotFoundError":
     case "ShieldRejectedError":
     case "TransferProveError":
+    case "UnknownShieldStatusError":
     case "ValueNotConservedError":
     case "WalletRejectedError":
     case "WrongPasswordError":

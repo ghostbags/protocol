@@ -64,11 +64,16 @@ export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.t
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { ProverWorkerError } from "./errors/prover-worker-error.ts";
+export { RefundFailedError } from "./errors/refund-failed-error.ts";
+export { RefundNotAvailableError } from "./errors/refund-not-available-error.ts";
+export { RefundRejectedError } from "./errors/refund-rejected-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
 export { ServiceNotConfiguredError } from "./errors/service-not-configured-error.ts";
 export { ShieldFailedError } from "./errors/shield-failed-error.ts";
+export { ShieldNotFoundError } from "./errors/shield-not-found-error.ts";
 export { ShieldRejectedError } from "./errors/shield-rejected-error.ts";
 export { TransferProveError } from "./errors/transfer-prove-error.ts";
+export { UnknownShieldStatusError } from "./errors/unknown-shield-status-error.ts";
 export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";

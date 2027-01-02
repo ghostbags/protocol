@@ -257,3 +257,87 @@ export {
   shieldLogReader,
   type ShieldLogReader,
 } from "./indexer/shield-logs.ts";
+export {
+  isSanctioned,
+  parseSanctionsList,
+  type SanctionsList,
+  SanctionsListFormatError,
+  withDenyList,
+} from "./screener/sanctions-list.ts";
+export { planBatches, type QueuedShield, type ScreeningPlan } from "./screener/batches.ts";
+export {
+  type BatchSignerDeps,
+  batchSigner,
+  encodeScreenerSignature,
+  type ScreenerKey,
+  screenerKeyFromSeed,
+  type SignScreeningBatch,
+} from "./screener/signer.ts";
+export {
+  type ReadShieldError,
+  type ScreenedShield,
+  type ScreeningPoolReader,
+  ScreeningRevertedError,
+  ScreeningSendError,
+  type ScreeningSent,
+  type ScreeningTxError,
+  type SendScreeningBatch,
+  SHIELD_STATES,
+  type ShieldState,
+  UnknownShieldError,
+} from "./screener/pool.ts";
+export {
+  createScreener,
+  type Decided,
+  type RoundReport,
+  type Screener,
+  type ScreenerDeps,
+  type ScreeningOutcome,
+} from "./screener/screener.ts";
+export {
+  type FetchText,
+  type LoadedSanctionsList,
+  loadSanctionsList,
+  type LoadSanctionsListError,
+  SanctionsListFetchError,
+  type SanctionsSource,
+  sanctionsSource,
+  type SanctionsSourceDeps,
+} from "./screener/sanctions-source.ts";
+export {
+  createScreenerApp,
+  parseShieldId,
+  SCREEN_STATUS_PATH,
+  type ScreenerAppDeps,
+  type ScreenerHealth,
+  screenerHealth,
+  type WireShieldStatus,
+} from "./screener/app.ts";
+export {
+  DEFAULT_LIST_REFRESH_MS,
+  DEFAULT_MAX_BATCH,
+  DEFAULT_SANCTIONS_URL,
+  DEFAULT_SCREENER_POLL_MS,
+  loadScreenerConfig,
+  MAX_BATCH_LIMIT,
+  SCREENER_ENV,
+  type ScreenerConfig,
+} from "./screener/config.ts";
+export {
+  checkScreenerKey,
+  type PoolScreening,
+  screeningPoolReader,
+  readPoolScreening,
+  revertName,
+  ScreenerKeyMismatchError,
+  SCREENING_POOL_ABI,
+  SCREENING_SETTINGS_ABI,
+} from "./screener/chain.ts";
+export { type BatchSenderDeps, batchSender } from "./screener/send.ts";
+export {
+  logScreeningOutcome,
+  type RunningScreener,
+  type ScreenerStartDeps,
+  type ScreenerStartError,
+  startScreener,
+} from "./screener/start.ts";
