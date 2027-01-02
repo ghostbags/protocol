@@ -7,6 +7,12 @@ export type {
   PrepareRegisterAppReturnType,
   RegisterAppPlan,
 } from "./prepare-register-app.ts";
+export { provePrivateSend } from "./prove-private-send.ts";
+export type {
+  ProvePrivateSendErrorType,
+  ProvePrivateSendParameters,
+  ProvePrivateSendReturnType,
+} from "./prove-private-send.ts";
 export { submitRegisterApp } from "./submit-register-app.ts";
 export type {
   SubmitRegisterAppErrorType,

@@ -17,6 +17,16 @@ export { parseAmount } from "./amounts/parse-amount.ts";
 export type { ParseAmountErrorType } from "./amounts/parse-amount.ts";
 export { saveBagSeed } from "./bag/save-bag-seed.ts";
 export type { SaveBagSeedErrorType, SaveBagSeedParameters } from "./bag/save-bag-seed.ts";
+export type {
+  Bag,
+  MerklePath,
+  MerklePathStep,
+  NewNote,
+  PrivateSendMemos,
+  SpentNote,
+  TransferProof,
+  TransferStatement,
+} from "@ghostbags/crypto";
 export { createGhostClient } from "./client/create-ghost-client.ts";
 export type {
   GhostClient,
@@ -42,13 +52,21 @@ export { InvalidDecimalsError } from "./errors/invalid-decimals-error.ts";
 export { InvalidEncryptedBagSeedError } from "./errors/invalid-encrypted-bag-seed-error.ts";
 export { InvalidMnemonicError } from "./errors/invalid-mnemonic-error.ts";
 export { InvalidPasswordError } from "./errors/invalid-password-error.ts";
+export { InvalidPrivateSendError } from "./errors/invalid-private-send-error.ts";
+export { ProverWorkerError } from "./errors/prover-worker-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
+export { TransferProveError } from "./errors/transfer-prove-error.ts";
+export { ValueNotConservedError } from "./errors/value-not-conserved-error.ts";
 export { WalletRejectedError } from "./errors/wallet-rejected-error.ts";
 export { WrongPasswordError } from "./errors/wrong-password-error.ts";
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export type { GhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { loadCrypto } from "./shell/load-crypto.ts";
 export type { LoadCryptoErrorType, LoadCryptoParameters } from "./shell/load-crypto.ts";
+export { localProver } from "./prover/local-prover.ts";
+export type { LocalProver, Prover, ProverWorker, WorkerProver } from "./prover/types.ts";
+export { workerProver } from "./prover/worker-prover.ts";
+export type { WorkerProverOptions } from "./prover/worker-prover.ts";
 export { custom } from "./transports/custom.ts";
 export { fallback } from "./transports/fallback.ts";
 export { http } from "./transports/http.ts";
