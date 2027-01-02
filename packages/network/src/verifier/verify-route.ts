@@ -324,6 +324,10 @@ const handleVerify = async (
       return rateLimited(decision.retryAfterMs);
     }
   }
+  const transact = deps.transact;
+  if (transact === undefined) {
+    return NOT_CONFIGURED;
+  }
   const body = await readBody();
   if (body.isErr()) {
     return body.error;
@@ -342,12 +346,9 @@ const handleVerify = async (
       return NOT_LEADER_FORWARD;
     }
   }
-  if (deps.transact === undefined) {
-    return NOT_CONFIGURED;
-  }
   return deps.nodeId === deps.leaderId
-    ? leaderVerify(deps, deps.transact, request.value, proofHash)
-    : cosignerVerify(deps, deps.transact, request.value, proofHash);
+    ? leaderVerify(deps, transact, request.value, proofHash)
+    : cosignerVerify(deps, transact, request.value, proofHash);
 };
 
 const PROOF_HASH = /^0x[0-9a-fA-F]{64}$/;
