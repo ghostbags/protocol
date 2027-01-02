@@ -13,7 +13,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/chain/**"],
+          exclude: ["test/chain/**", "test/storage/**"],
         },
       },
       {
@@ -21,6 +21,13 @@ export default defineConfig({
           name: "chain",
           include: ["test/chain/**/*.test.ts"],
           fileParallelism: false,
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: "storage",
+          include: ["test/storage/**/*.test.ts"],
           testTimeout: 30_000,
         },
       },

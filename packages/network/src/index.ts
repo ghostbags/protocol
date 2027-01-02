@@ -499,8 +499,6 @@ export { type ArchiveAppDeps, createArchiveApp } from "./archive/app.ts";
 export { directoryStore } from "./archive/directory-store.ts";
 export {
   ARCHIVE_COPY_HEADER,
-  PROOF_CACHE_CONTROL,
-  PROOF_CONTENT_TYPE,
   maxUploadBodyBytes,
   PROOF_PATH,
   type ProofRouteDeps,
@@ -529,8 +527,17 @@ export {
   type ReadProofError,
 } from "./archive/read-proof.ts";
 export {
+  PROOF_CACHE_CONTROL,
+  PROOF_CONTENT_TYPE,
+  PROOF_KEY_PREFIX,
   type ProofStore,
   ProofStoreError,
   proofKey,
   type StoreOperation,
 } from "./archive/store.ts";
+export {
+  PROOF_OBJECT_HEADERS,
+  S3_RETRIES,
+  type S3StoreConfig,
+  s3Store,
+} from "./archive/s3-store.ts";

@@ -6,6 +6,7 @@ import type { Hex } from "viem";
 import type { Committee } from "../verifier/config.ts";
 import { readProof } from "./read-proof.ts";
 import type { ProofStore } from "./store.ts";
+import { PROOF_CACHE_CONTROL, PROOF_CONTENT_TYPE } from "./store.ts";
 import { allStored, storeProof } from "./store-proof.ts";
 import type { CopyWrite } from "./store-proof.ts";
 import { checkUpload } from "./upload.ts";
@@ -13,8 +14,6 @@ import type { UploadError } from "./upload.ts";
 
 export const PROOF_PATH = "/proof/:proofHash";
 export const ARCHIVE_COPY_HEADER = "x-ghostbags-archive-copy";
-export const PROOF_CACHE_CONTROL = "public, max-age=31536000, immutable";
-export const PROOF_CONTENT_TYPE = "application/octet-stream";
 
 export type ProofRouteDeps = {
   readonly copies: ReadonlyArray<ProofStore>;

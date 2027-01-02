@@ -19,6 +19,8 @@ export type ProofStore = {
 };
 
 export const PROOF_KEY_PREFIX = "proof";
+export const PROOF_CONTENT_TYPE = "application/octet-stream";
+export const PROOF_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export const proofKey = (proofHash: Hex): string =>
   `${PROOF_KEY_PREFIX}/${proofHash.toLowerCase()}`;
