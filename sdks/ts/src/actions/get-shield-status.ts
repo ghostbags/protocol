@@ -12,7 +12,7 @@ import type { ChainError } from "../errors/to-chain-error.ts";
 import { UnknownShieldStatusError } from "../errors/unknown-shield-status-error.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 
-export type ShieldStatus = "waiting" | "approved" | "rejected" | "refunded";
+export type ShieldStatus = "waiting" | "approved" | "rejected" | "refunded" | "committed";
 
 export type GetShieldStatusParameters = {
   readonly shieldId: bigint;
@@ -35,6 +35,7 @@ const STATUS_BY_CODE: ReadonlyArray<ShieldStatus | undefined> = [
   "approved",
   "rejected",
   "refunded",
+  "committed",
 ];
 
 const notFound = (shieldId: bigint): ShieldNotFoundError =>

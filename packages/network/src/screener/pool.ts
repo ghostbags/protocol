@@ -4,7 +4,7 @@ import type { Hex } from "viem";
 import type { ChainReadError } from "../indexer/log-follower.ts";
 import type { QueuedShield, ScreeningPlan } from "./batches.ts";
 
-export const SHIELD_STATES = ["waiting", "approved", "rejected", "refunded"] as const;
+export const SHIELD_STATES = ["waiting", "approved", "rejected", "refunded", "committed"] as const;
 
 export type ShieldState = (typeof SHIELD_STATES)[number];
 

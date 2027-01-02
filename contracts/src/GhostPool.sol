@@ -6,9 +6,10 @@ import {IProofVerifier} from "./IProofVerifier.sol";
 import {PoolBase} from "./pool/PoolBase.sol";
 import {IPoolSettings} from "./pool/PoolSettings.sol";
 import {Screening} from "./pool/Screening.sol";
+import {ShieldCommits} from "./pool/ShieldCommits.sol";
 import {ShieldQueue} from "./pool/ShieldQueue.sol";
 
-contract GhostPool is ShieldQueue, Screening {
+contract GhostPool is ShieldQueue, Screening, ShieldCommits {
     constructor(IPoolSettings settings_, GhostPass ghostPass_, IProofVerifier proofVerifier_)
         PoolBase(settings_, ghostPass_, proofVerifier_)
     {}

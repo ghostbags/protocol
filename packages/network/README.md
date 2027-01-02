@@ -2,17 +2,17 @@
 
 The network services of Ghost Bags: the **Verifier node**, the screener, the relayer, the indexer and the proof archive. Each service has its own folder in `src/`. Code that more than one service uses is in `src/shared/` (environment parsing, the HTTP server and its error responses).
 
-| Folder          | Contents                                                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server. `crypto-library.ts` loads the `@orbinum/crypto` WASM module |
-| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route      |
-| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed** and the health route    |
-| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                 |
-| `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes             |
-| `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                |
-| `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                  |
-| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                          |
-| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                            |
+| Folder          | Contents                                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/`   | `env.ts` reads typed values from the environment. `http.ts` makes the app and the server. `crypto-library.ts` loads the `@orbinum/crypto` WASM module                                              |
+| `src/indexer/`  | The **Indexer**: config, the chain log follower, the bundle index and route, the note index with the notes and path routes, and the health route                                                   |
+| `src/verifier/` | The **Verifier node**: config, the result signer with its nonce file, the **Leader**, the co-sign route, the **Pending feed**, the health route, and the **Pool** view and `commitShields` results |
+| `src/relayer/`  | The **Relayer**: config, the feed client, the rule that sends each result once, the chain sender and the health route                                                                              |
+| `src/screener/` | The **Screener**: config, the sanctions list, the batch plan, the batch signer, the chain reader and sender, the status and health routes                                                          |
+| `src/roles.ts`  | The list of roles that the container image can start. `ROLE` picks one                                                                                                                             |
+| `src/main.ts`   | The entry point of the image: it starts the `ROLE` service and stops it on `SIGTERM`                                                                                                               |
+| `test/`         | Unit tests and HTTP tests (`vp run @ghostbags/network#test`)                                                                                                                                       |
+| `test/chain/`   | Tests on a local chain with anvil (`vp run @ghostbags/network#test:chain`)                                                                                                                         |
 
 ## Verifier node
 
@@ -59,6 +59,12 @@ All config comes from the environment. The node does not start if a value is mis
 | `PORT`                           | yes      | The TCP port of the HTTP server. `0` takes a free port                                                                                                                                                  |
 | `HOST`                           | no       | The address that the server listens on. The default is `127.0.0.1`. Set `0.0.0.0` in a container                                                                                                        |
 | `CLIENT_IP_HEADER`               | no       | The request header that holds the client IP for the rate limit, for example `CF-Connecting-IP`. Without it, the node uses the socket address. See [Client IP](#client-ip)                               |
+| `VERIFIER_POOL_ADDRESS`          | no       | The address of the **Pool**. Set it with `VERIFIER_POOL_FROM_BLOCK`, or set neither. Without a **Pool**, the node builds no results. See [Shield commits](#shield-commits)                              |
+| `VERIFIER_POOL_FROM_BLOCK`       | no       | The block where the node starts to read the **Pool** logs: the deploy block of the **Pool**                                                                                                             |
+| `VERIFIER_LOG_RANGE`             | no       | The most blocks in one log request, from 1 to 100000. The default is `100` (the limit of the X Layer testnet RPC)                                                                                       |
+| `VERIFIER_POLL_MS`               | no       | How often the node reads new **Pool** logs, and how often the **Leader** looks for approved **Shields**, in milliseconds. The default is `2000`                                                         |
+| `VERIFIER_COMMIT_BATCH`          | no       | The most **Shields** in one `commitShields` result, from 1 to 64. The default is `16`                                                                                                                   |
+| `VERIFIER_LAND_TIMEOUT_MS`       | no       | How long the **Leader** waits until a result is on the chain, in milliseconds. The default is `60000`. After that, it waits again before it builds the next result                                      |
 
 For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_MLDSA_KEY`) as `VERIFIER_MLDSA_KEY`. Never put a seed in a file that is in git or in a log.
 
@@ -80,6 +86,19 @@ An unknown route gives status 404 and `{ "error": "NotFound", "message": "..." }
 `services` has 2 functions. `build(request)` builds the result for a request from the chain state. The **Leader** and the co-signers call the same `build`, so a co-signer recomputes the result on its own. `land(result)` hands a signed result over and returns when it is on the chain. Without `services`, the node builds no results and refuses every co-sign request.
 
 `submit(request)` on the **Leader** builds the result, collects the signatures, lands the result and returns it with its signatures in node order. On another node, `submit` returns `NotLeaderNodeError`.
+
+The container image starts the node with `startPoolVerifier(env)`. It reads the **Pool** variables. When they are set, it starts the **Pool** view and passes the services of [Shield commits](#shield-commits) to `startVerifier`. Without them, it calls `startVerifier(env)` with no services.
+
+### Shield commits
+
+When `VERIFIER_POOL_ADDRESS` is set, each node reads the `ShieldQueued`, `ShieldApproved`, `ShieldCommitted` and `NotesCommitted` logs of the **Pool** and keeps a view of it in memory: the public data of each **Shield**, its state (waiting, approved or committed) and the note tree. After a restart, it reads the logs again from `VERIFIER_POOL_FROM_BLOCK`.
+
+- Every `VERIFIER_POLL_MS`, the **Leader** takes up to `VERIFIER_COMMIT_BATCH` approved **Shields** that are not notes yet, in ID order, and submits the request `{ "kind": "commitShields", "input": { "shieldIds": ["1", "2"] } }`.
+- `build` reads the **Pool** nonce and the current root at one block. It refuses when its view of the note tree does not have this root yet (the node has not read the last logs), or when a **Shield** is not approved in its view. Then it computes the note commitment of each **Shield** (`commitmentFromHidden(netAmount, asset, hiddenOwner)`) and the new root. A co-signer runs the same `build` on its own view, so it signs only a result that it recomputes from the chain.
+- `land` waits until the **Pool** nonce is higher than the nonce of the result. The **Relayer** sends the result.
+- The node builds no `transact` results yet.
+
+The format of the result is in [`docs/interfaces.md`](../../docs/interfaces.md#commit-shields).
 
 ### Pending feed
 
@@ -151,7 +170,7 @@ The **Relayer** reads the **Pending feed** of 2 nodes and sends each signed resu
 - It sends only results for the **Pool** in `RELAYER_POOL_ADDRESS`.
 - Before it sends, viem estimates the gas. A result that the chain would refuse fails there, and costs no gas.
 
-Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. The **Pool** does not have these 2 functions yet, so for now `poolCall` returns `NoPoolFunctionError` for both kinds, and the relayer sends nothing. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
+Which **Pool** function gets a result is in `src/relayer/calls.ts`. `poolCall` maps each result kind to the **Pool** function for it: a `commitShields` result goes to `commitShields(result, signatures)` and a `transact` result to `transact(result, signatures)`. `commitShields` pays no fee. The **Pool** has no `transact` yet, so for now `poolCall` returns `NoPoolFunctionError` for a `transact` result, and the relayer does not send it. The chain tests use their own `ResultCall`, which sends each result to `CommitteeVerifier.verify(digest, signatures)` to check the signatures on a chain.
 
 ### Relayer environment
 
@@ -317,7 +336,7 @@ Add one line to `ROLES` in `src/roles.ts`, in name order: the role name and a fu
 
 ## Local chain tests
 
-`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The screener tests deploy `GhostPool` with the key hash of a test **Screener** key, shield from 3 accounts and check that one **Approval** batch with one signature approves the 2 clean **Shields**, that a **Reject** batch rejects the listed one, and that its depositor gets a **Refund** at once. They also start the **Screener** from the environment. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
+`test:chain` builds the contracts with Foundry, starts anvil on `ANVIL_PORT`, puts the test precompile stub at the ML-DSA-65 precompile address and deploys `CommitteeVerifier`. The stub accepts a signature only after the test checks it with `xlayer-pqc`, so the test checks real ML-DSA-65 signatures. It also starts 3 local nodes and checks that their result passes `CommitteeVerifier` with 3 signatures, and with 2 signatures when node 2 is stopped. Another test deploys `GhostDirectory`, starts the **Indexer** and checks that it serves each registered bundle. The relayer tests start a relayer on 2 feeds, send the results to `CommitteeVerifier.verify` and count the transactions of the relayer account: one for each result, also when one feed is down, and none for a result that `CommitteeVerifier` refuses. The screener tests deploy `GhostPool` with the key hash of a test **Screener** key, shield from 3 accounts and check that one **Approval** batch with one signature approves the 2 clean **Shields**, that a **Reject** batch rejects the listed one, and that its depositor gets a **Refund** at once. They also start the **Screener** from the environment. The shield commit test deploys `GhostPool` with a `CommitteeVerifier`, starts 3 nodes with `startPoolVerifier`, a relayer and an **Indexer**, and approves **Shields**. It checks that the notes land through `commitShields` with the next nonce each time, that the **Indexer** root is the chain root, that the commitments and the root come again from the public logs alone, and that a late copy of a landed result reverts with `WrongNonce`. The test files run one after the other, and each one starts its own anvil on the same `ANVIL_PORT`.
 
 `vp run` passes `ANVIL_PORT` to the task only with `--no-cache`.
 

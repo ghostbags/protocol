@@ -37,6 +37,7 @@ const STATE_BY_CODE: ReadonlyArray<ShieldState | undefined> = [
   "approved",
   "rejected",
   "refunded",
+  "committed",
 ];
 
 export const revertName = (cause: unknown): string | undefined => {

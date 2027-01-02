@@ -7,14 +7,14 @@ import type { RelayerStartError } from "./relayer/start.ts";
 import { startRelayer } from "./relayer/start.ts";
 import type { ScreenerStartError } from "./screener/start.ts";
 import { startScreener } from "./screener/start.ts";
-import type { VerifierStartError } from "./verifier/start.ts";
-import { startVerifier } from "./verifier/start.ts";
+import type { PoolVerifierStartError } from "./verifier/start-pool.ts";
+import { startPoolVerifier } from "./verifier/start-pool.ts";
 
 export type ServiceStartError =
   | IndexerStartError
   | RelayerStartError
   | ScreenerStartError
-  | VerifierStartError;
+  | PoolVerifierStartError;
 
 export type RoleStart = (env: Env) => Promise<Result<RunningService, ServiceStartError>>;
 
@@ -24,7 +24,7 @@ export const ROLES = {
   indexer: (env) => startIndexer(env),
   relayer: (env) => startRelayer(env),
   screener: (env) => startScreener(env),
-  verifier: (env) => startVerifier(env),
+  verifier: (env) => startPoolVerifier(env),
 } as const satisfies RoleRegistry;
 
 export const ROLE_ENV = "ROLE";

@@ -164,7 +164,13 @@ export {
   COMMITTEE_SIGNATURES_ABI,
   encodeCommitteeSignatures,
 } from "./shared/committee-signatures.ts";
-export { type ChainCall, NoPoolFunctionError, poolCall, type ResultCall } from "./relayer/calls.ts";
+export {
+  type ChainCall,
+  NoPoolFunctionError,
+  poolCall,
+  POOL_RESULT_ABI,
+  type ResultCall,
+} from "./relayer/calls.ts";
 export {
   createRelayer,
   type ReceiveOutcome,
@@ -364,3 +370,53 @@ export {
   readClientIpSource,
 } from "./shared/client-ip.ts";
 export { createServiceApp } from "./shared/http.ts";
+export {
+  addPoolLogs,
+  emptyPoolView,
+  findShield,
+  type PoolLog,
+  type PoolNotesLog,
+  type PoolView,
+  type ShieldEntry,
+  type ShieldQueuedLog,
+  type ShieldState as PoolShieldState,
+  type ShieldStepLog,
+  shieldsToCommit,
+} from "./verifier/pool-view.ts";
+export {
+  buildCommitShields,
+  type CommitShieldsDeps,
+  commitShieldsRequest,
+  parseCommitShieldsInput,
+  type PoolState,
+} from "./verifier/commit-shields.ts";
+export { poolResultServices, type PoolServicesDeps, type Sleep } from "./verifier/pool-services.ts";
+export {
+  POOL_STATE_ABI,
+  POOL_VIEW_EVENTS,
+  type PoolChain,
+  poolChain,
+  toPoolLogs,
+} from "./verifier/pool-chain.ts";
+export {
+  DEFAULT_COMMIT_BATCH,
+  DEFAULT_LAND_TIMEOUT_MS,
+  loadVerifierPoolConfig,
+  MAX_COMMIT_BATCH,
+  MAX_LAND_TIMEOUT_MS,
+  type VerifierPoolConfig,
+  VERIFIER_POOL_ENV,
+} from "./verifier/pool-config.ts";
+export {
+  type CommitOutcome,
+  type ShieldCommitter,
+  type ShieldCommitterDeps,
+  startShieldCommitter,
+} from "./verifier/shield-committer.ts";
+export {
+  LOG_POOL_EVENTS,
+  type PoolVerifierDeps,
+  type PoolVerifierStartError,
+  type RunningPoolVerifier,
+  startPoolVerifier,
+} from "./verifier/start-pool.ts";
