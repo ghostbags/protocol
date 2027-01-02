@@ -8,17 +8,26 @@ import type { Committee } from "../verifier/config.ts";
 import type { CommitteeResult, ResultRequest } from "../verifier/result.ts";
 import { decodeVerifyRequest } from "../verifier/transact.ts";
 import type { WireProofUpload } from "./upload.ts";
+import type { QueuedUpload, UploadQueue } from "./upload-queue.ts";
 
 export const ARCHIVE_URL_ENV = "VERIFIER_ARCHIVE_URL";
 export const ARCHIVE_ATTEMPTS = 3;
 export const ARCHIVE_RETRY_MS = 1000;
 export const ARCHIVE_TIMEOUT_MS = 10_000;
+export const ARCHIVE_QUEUE_RETRY_MS = 30_000;
 
 export type ArchiveOutcome =
   | { readonly status: "archived"; readonly proofHash: Hex }
+  | { readonly status: "queued"; readonly proofHash: Hex; readonly reason: string }
+  | { readonly status: "refused"; readonly proofHash: Hex; readonly reason: string }
   | { readonly status: "failed"; readonly proofHash: Hex; readonly reason: string };
 
 export type OnSigned = (request: ResultRequest, result: CommitteeResult) => void;
+
+export type Archiver = {
+  readonly onSigned: OnSigned;
+  readonly retryQueued: () => Promise<void>;
+};
 
 export type ArchiveClientDeps = {
   readonly url: string;
@@ -28,6 +37,7 @@ export type ArchiveClientDeps = {
   readonly timeoutMs: number;
   readonly sleep: (ms: number) => Promise<void>;
   readonly onOutcome: (outcome: ArchiveOutcome) => void;
+  readonly queue: UploadQueue;
 };
 
 export const readArchiveUrl = (env: Env): Result<string | undefined, EnvError> =>
@@ -68,53 +78,126 @@ const putUpload = async (
     err: () => ({ status: "retry", reason: "the archive did not answer" }),
   });
 
+type Sent =
+  | { readonly status: "stored" }
+  | { readonly status: "refused"; readonly reason: string }
+  | { readonly status: "unavailable"; readonly reason: string };
+
 const sendUpload = async (
   deps: ArchiveClientDeps,
-  proofHash: Hex,
-  upload: WireProofUpload,
-): Promise<ArchiveOutcome> => {
+  queued: QueuedUpload,
+  attempts: number,
+): Promise<Sent> => {
   let reason = "no attempt was made";
-  for (let attempt = 1; attempt <= deps.attempts; attempt++) {
-    const sent = await putUpload(deps, proofHash, upload);
-    if (sent.status === "stored") {
-      return { status: "archived", proofHash };
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const sent = await putUpload(deps, queued.proofHash, queued.upload);
+    if (sent.status !== "retry") {
+      return sent;
     }
     reason = sent.reason;
-    if (sent.status === "refused") {
-      break;
-    }
-    if (attempt < deps.attempts) {
+    if (attempt < attempts) {
       await deps.sleep(deps.retryMs * attempt);
     }
   }
-  return { status: "failed", proofHash, reason };
+  return { status: "unavailable", reason };
 };
 
-export const archiveSignedProofs =
-  (deps: ArchiveClientDeps): OnSigned =>
-  (request, result) => {
-    if (request.kind !== "transact") {
-      return;
+const settle = async (
+  deps: ArchiveClientDeps,
+  queued: QueuedUpload,
+  kept: boolean,
+  sent: Sent,
+): Promise<ArchiveOutcome> => {
+  const { proofHash } = queued;
+  switch (sent.status) {
+    case "stored":
+      await deps.queue.remove(proofHash);
+      return { status: "archived", proofHash };
+    case "refused":
+      await deps.queue.remove(proofHash);
+      return { status: "refused", proofHash, reason: sent.reason };
+    case "unavailable":
+      return kept
+        ? { status: "queued", proofHash, reason: sent.reason }
+        : { status: "failed", proofHash, reason: sent.reason };
+    default: {
+      const unreachable: never = sent;
+      return unreachable;
     }
-    const decoded = decodeVerifyRequest(request.input);
-    if (decoded.isErr()) {
-      return;
-    }
-    const upload: WireProofUpload = {
-      proof: decoded.value.proof,
-      result: encodePendingResult(toPendingResult(deps.committee, result)),
-    };
-    void sendUpload(deps, result.fields.proofHash, upload).then(deps.onOutcome);
+  }
+};
+
+const queuedUpload = (
+  deps: ArchiveClientDeps,
+  request: ResultRequest,
+  result: CommitteeResult,
+): QueuedUpload | undefined => {
+  if (request.kind !== "transact") {
+    return undefined;
+  }
+  return decodeVerifyRequest(request.input).match({
+    ok: (decoded) => ({
+      proofHash: result.fields.proofHash,
+      upload: {
+        proof: decoded.proof,
+        result: encodePendingResult(toPendingResult(deps.committee, result)),
+      },
+    }),
+    err: () => undefined,
+  });
+};
+
+export const archiveSignedProofs = (deps: ArchiveClientDeps): Archiver => {
+  const inFlight = new Set<Hex>();
+
+  const upload = async (queued: QueuedUpload, kept: boolean, attempts: number) => {
+    inFlight.add(queued.proofHash);
+    const sent = await sendUpload(deps, queued, attempts);
+    const outcome = await settle(deps, queued, kept, sent);
+    inFlight.delete(queued.proofHash);
+    deps.onOutcome(outcome);
   };
+
+  const archiveNew = async (queued: QueuedUpload): Promise<void> => {
+    const kept = await deps.queue.add(queued);
+    await upload(queued, kept.isOk(), deps.attempts);
+  };
+
+  const retryQueued = async (): Promise<void> => {
+    const listed = await deps.queue.list();
+    const waiting = listed.unwrapOr([]).filter((queued) => !inFlight.has(queued.proofHash));
+    for (const queued of waiting) {
+      await upload(queued, true, 1);
+    }
+  };
+
+  return {
+    onSigned: (request, result) => {
+      const queued = queuedUpload(deps, request, result);
+      if (queued !== undefined) {
+        void archiveNew(queued);
+      }
+    },
+    retryQueued,
+  };
+};
 
 export const logArchiveOutcome = (outcome: ArchiveOutcome): void => {
   switch (outcome.status) {
     case "archived":
       console.info(`verifier: stored proof ${outcome.proofHash} in the archive`);
       return;
+    case "queued":
+      console.error(
+        `verifier: the archive did not store proof ${outcome.proofHash} yet (${outcome.reason}). It tries again.`,
+      );
+      return;
+    case "refused":
+      console.error(`verifier: the archive refused proof ${outcome.proofHash}: ${outcome.reason}`);
+      return;
     case "failed":
       console.error(
-        `verifier: the archive did not store proof ${outcome.proofHash}: ${outcome.reason}`,
+        `verifier: the archive did not store proof ${outcome.proofHash} and the node could not queue it: ${outcome.reason}`,
       );
       return;
     default: {

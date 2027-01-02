@@ -565,14 +565,23 @@ export {
 export { type ArchiveStartError, startArchive } from "./archive/start.ts";
 export {
   ARCHIVE_ATTEMPTS,
+  ARCHIVE_QUEUE_RETRY_MS,
   ARCHIVE_RETRY_MS,
   ARCHIVE_TIMEOUT_MS,
   ARCHIVE_URL_ENV,
   type ArchiveClientDeps,
   type ArchiveOutcome,
+  type Archiver,
   archiveSignedProofs,
   logArchiveOutcome,
   type OnSigned,
   readArchiveUrl,
 } from "./archive/archive-client.ts";
+export {
+  fileUploadQueue,
+  memoryUploadQueue,
+  type QueuedUpload,
+  type UploadQueue,
+  UploadQueueError,
+} from "./archive/upload-queue.ts";
 export { type LogLine, loggedStore } from "./archive/logged-store.ts";

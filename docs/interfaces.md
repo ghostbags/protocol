@@ -1013,7 +1013,7 @@ The archive recomputes the signed result digest from `fields` and checks each si
 | 422    | `NotTransact`          | `kind` is not `transact`. A `commitShields` result has no STARK proof                                            |
 | 503    | `CopiesUnavailable`    | A copy did not store the proof. `copies` in the body has `"status": "failed"` for it. Send the proof again later |
 
-The **Leader** sends each signed `transact` proof to its archive (`VERIFIER_ARCHIVE_URL`) right after the **Committee** signs it.
+The **Leader** sends each signed `transact` proof to its archive (`VERIFIER_ARCHIVE_URL`) right after the **Committee** signs it. It keeps the upload on its disk and sends it again until the archive answers 200, so a proof that gets `CopiesUnavailable` or no answer reaches both copies later.
 
 ## Relayer routes
 

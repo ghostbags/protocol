@@ -3,11 +3,14 @@ import {
   archiveSignedProofs,
   readArchiveUrl,
   ARCHIVE_ATTEMPTS,
+  ARCHIVE_QUEUE_RETRY_MS,
   ARCHIVE_RETRY_MS,
   ARCHIVE_TIMEOUT_MS,
+  ARCHIVE_URL_ENV,
   logArchiveOutcome,
 } from "../archive/archive-client.ts";
-import type { OnSigned } from "../archive/archive-client.ts";
+import type { Archiver } from "../archive/archive-client.ts";
+import { fileUploadQueue, uploadQueueFolderFor } from "../archive/upload-queue.ts";
 import type { Env, EnvError } from "../shared/env.ts";
 import type { ListenError, RunningService } from "../shared/http.ts";
 import { serveApp } from "../shared/http.ts";
@@ -95,18 +98,38 @@ const trackProofStatus =
     return landed;
   };
 
-const archiveHook = (committee: Committee, url: string | undefined): OnSigned | undefined =>
-  url === undefined
-    ? undefined
-    : archiveSignedProofs({
-        url,
-        committee,
-        attempts: ARCHIVE_ATTEMPTS,
-        retryMs: ARCHIVE_RETRY_MS,
-        timeoutMs: ARCHIVE_TIMEOUT_MS,
-        sleep,
-        onOutcome: logArchiveOutcome,
-      });
+const startArchiver = (committee: Committee, url: string, nonceFile: string): Archiver =>
+  archiveSignedProofs({
+    url,
+    committee,
+    attempts: ARCHIVE_ATTEMPTS,
+    retryMs: ARCHIVE_RETRY_MS,
+    timeoutMs: ARCHIVE_TIMEOUT_MS,
+    sleep,
+    onOutcome: logArchiveOutcome,
+    queue: fileUploadQueue(uploadQueueFolderFor(nonceFile)),
+  });
+
+const retryOnTimer = (archiver: Archiver | undefined): (() => void) => {
+  if (archiver === undefined) {
+    return () => undefined;
+  }
+  void archiver.retryQueued();
+  const timer = setInterval(() => {
+    void archiver.retryQueued();
+  }, ARCHIVE_QUEUE_RETRY_MS);
+  return () => {
+    clearInterval(timer);
+  };
+};
+
+export const warnWithoutArchive = (config: VerifierConfig, url: string | undefined): void => {
+  if (url === undefined && config.nodeId === config.leaderId) {
+    console.warn(
+      `verifier: ${ARCHIVE_URL_ENV} is not set, so this Leader stores no proof in the Proof archive.`,
+    );
+  }
+};
 
 export const startVerifier = (
   env: Env,
@@ -128,7 +151,12 @@ export const startVerifier = (
       statuses,
       publishThenLand(config, feed, services.land),
     );
-    const onSigned = archiveHook(config.committee, archiveUrl);
+    warnWithoutArchive(config, archiveUrl);
+    const archiver =
+      archiveUrl === undefined
+        ? undefined
+        : startArchiver(config.committee, archiveUrl, config.nonceFile);
+    const onSigned = archiver?.onSigned;
     const unlanded = fileUnlandedStore(unlandedFileFor(config.nonceFile));
     const lastUnlanded = yield* Result.await(unlanded.load());
     const submit = createLeader({
@@ -171,5 +199,13 @@ export const startVerifier = (
       },
     });
     const service = yield* Result.await(serveApp(app, config.http));
-    return Result.ok({ ...service, submit });
+    const stopRetries = retryOnTimer(archiver);
+    return Result.ok({
+      ...service,
+      submit,
+      close: async () => {
+        stopRetries();
+        await service.close();
+      },
+    });
   });
