@@ -6,6 +6,7 @@ import { checkBagSeed } from "../keys/app-key.ts";
 import type { InvalidBagSeedError } from "../keys/app-key.ts";
 import { isHex } from "../vectors/file.ts";
 import type { Hex } from "../vectors/file.ts";
+import { randomExactly } from "./bag-seed.ts";
 import type { RandomBytes } from "./bag-seed.ts";
 
 export const ENCRYPTED_BAG_SEED_FORMAT = "ghostbags-encrypted-bag-seed";
@@ -57,11 +58,13 @@ export class InvalidSeedStoreKdfError extends TaggedError("InvalidSeedStoreKdfEr
 
 export class WrongPasswordError extends TaggedError("WrongPasswordError")<{
   message: string;
+  cause?: unknown;
 }> {}
 
 export class InvalidEncryptedBagSeedError extends TaggedError("InvalidEncryptedBagSeedError")<{
   field: string;
   message: string;
+  cause?: unknown;
 }> {}
 
 export type EncryptBagSeedParameters = {
@@ -81,7 +84,10 @@ export type DecryptBagSeedParameters = {
   readonly password: string;
 };
 
-export type DecryptBagSeedError = InvalidPasswordError | WrongPasswordError;
+export type DecryptBagSeedError =
+  | InvalidPasswordError
+  | InvalidEncryptedBagSeedError
+  | WrongPasswordError;
 
 const ASSOCIATED_DATA = new TextEncoder().encode(
   `${ENCRYPTED_BAG_SEED_FORMAT}/${ENCRYPTED_BAG_SEED_VERSION}`,
@@ -146,13 +152,6 @@ const sealSeed = (key: Uint8Array, nonce: Uint8Array, seed: Uint8Array): Uint8Ar
     err: (error) => panic("XChaCha20-Poly1305 failed with a 32-byte key.", error.cause),
   });
 
-const randomValue = (randomBytes: RandomBytes, length: number, name: string): Uint8Array => {
-  const bytes = randomBytes(length);
-  return bytes.length === length
-    ? Uint8Array.from(bytes)
-    : panic(`The random source gave ${bytes.length} bytes for the ${name}, not ${length}.`);
-};
-
 export const encryptBagSeed = async (
   parameters: EncryptBagSeedParameters,
 ): Promise<Result<EncryptedBagSeed, EncryptBagSeedError>> =>
@@ -160,8 +159,8 @@ export const encryptBagSeed = async (
     const seed = yield* checkBagSeed(parameters.seed);
     const password = yield* passwordBytes(parameters.password);
     const cost = yield* checkKdfCost(parameters.kdf ?? DEFAULT_SEED_STORE_KDF);
-    const salt = randomValue(parameters.randomBytes, SEED_STORE_SALT_LENGTH, "Argon2id salt");
-    const nonce = randomValue(parameters.randomBytes, SEED_STORE_NONCE_LENGTH, "nonce");
+    const salt = randomExactly(parameters.randomBytes, SEED_STORE_SALT_LENGTH, "the Argon2id salt");
+    const nonce = randomExactly(parameters.randomBytes, SEED_STORE_NONCE_LENGTH, "the nonce");
     const key = await deriveKey(password, salt, cost);
     return Result.ok({
       format: ENCRYPTED_BAG_SEED_FORMAT,
@@ -179,10 +178,11 @@ export const encryptBagSeed = async (
     } as const);
   });
 
-const wrongPassword = (): WrongPasswordError =>
+const wrongPassword = (cause: unknown): WrongPasswordError =>
   new WrongPasswordError({
     message:
       "The bag seed cannot be decrypted. The password is wrong, or the stored bag seed was changed. Try the password again, or restore the bag from its 24-word backup.",
+    cause,
   });
 
 const openSeed = (
@@ -197,23 +197,14 @@ const openSeed = (
     catch: wrongPassword,
   });
 
-export const decryptBagSeed = async (
-  parameters: DecryptBagSeedParameters,
-): Promise<Result<Uint8Array, DecryptBagSeedError>> =>
-  Result.gen(async function* () {
-    const password = yield* passwordBytes(parameters.password);
-    const { kdf } = parameters.encrypted;
-    const key = await deriveKey(password, hexToBytes(kdf.salt), kdf);
-    return openSeed(key, parameters.encrypted);
-  });
-
 export const formatEncryptedBagSeed = (encrypted: EncryptedBagSeed): string =>
   JSON.stringify(encrypted);
 
-const fieldError = (field: string): InvalidEncryptedBagSeedError =>
+const fieldError = (field: string, cause?: unknown): InvalidEncryptedBagSeedError =>
   new InvalidEncryptedBagSeedError({
     field,
     message: `The stored bag seed has a bad "${field}", so it cannot be read. Restore the bag from its 24-word backup.`,
+    cause,
   });
 
 type Fields = ReadonlyMap<string, unknown>;
@@ -312,5 +303,15 @@ export const parseEncryptedBagSeed = (
 ): Result<EncryptedBagSeed, InvalidEncryptedBagSeedError> =>
   Result.try({
     try: (): ParsedJson => ({ value: JSON.parse(text) }),
-    catch: () => fieldError("$"),
+    catch: (cause) => fieldError("$", cause),
   }).andThen(({ value }) => checkEnvelope(value));
+
+export const decryptBagSeed = async (
+  parameters: DecryptBagSeedParameters,
+): Promise<Result<Uint8Array, DecryptBagSeedError>> =>
+  Result.gen(async function* () {
+    const password = yield* passwordBytes(parameters.password);
+    const kdf = yield* checkKdf(parameters.encrypted.kdf);
+    const key = await deriveKey(password, hexToBytes(kdf.salt), kdf);
+    return openSeed(key, parameters.encrypted);
+  });

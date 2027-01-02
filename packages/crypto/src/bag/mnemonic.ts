@@ -13,6 +13,7 @@ export class InvalidMnemonicError extends TaggedError("InvalidMnemonicError")<{
   wordCount: number;
   position?: number;
   message: string;
+  cause?: unknown;
 }> {}
 
 const ENGLISH_WORDS: ReadonlySet<string> = new Set(wordlist);
@@ -53,18 +54,19 @@ const checkWordList = (
       );
 };
 
-const checksumError = (words: ReadonlyArray<string>): InvalidMnemonicError =>
+const checksumError = (words: ReadonlyArray<string>, cause: unknown): InvalidMnemonicError =>
   new InvalidMnemonicError({
     reason: "checksum",
     wordCount: words.length,
     message:
       "The checksum of the bag backup is wrong, so one or more words are wrong or in the wrong order. Check each word.",
+    cause,
   });
 
 const decodeWords = (words: ReadonlyArray<string>): Result<Uint8Array, InvalidMnemonicError> =>
   Result.try({
     try: () => mnemonicToEntropy(words.join(" "), wordlist),
-    catch: () => checksumError(words),
+    catch: (cause) => checksumError(words, cause),
   });
 
 export const bagSeedToMnemonic = (seed: Uint8Array): Result<string, InvalidBagSeedError> =>

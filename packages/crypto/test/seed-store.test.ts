@@ -56,6 +56,20 @@ describe("encryptBagSeed and decryptBagSeed", () => {
     expect(await decryptError(changed)).toMatchObject({ _tag: "WrongPasswordError" });
   });
 
+  it.each([
+    ["iterations", { iterations: 0 }],
+    ["parallelism", { parallelism: 17 }],
+    ["memoryKiB", { memoryKiB: 4 }],
+  ])("refuse a stored bag seed with a bad Argon2id %s", async (field, cost) => {
+    const encrypted = await encrypt();
+    const changed = { ...encrypted, kdf: { ...encrypted.kdf, ...cost } };
+
+    expect(await decryptError(changed)).toMatchObject({
+      _tag: "InvalidEncryptedBagSeedError",
+      field: `kdf.${field}`,
+    });
+  });
+
   it("read the same password in composed and decomposed Unicode form", async () => {
     const encrypted = await encrypt("caf\u00e9 au lait");
 

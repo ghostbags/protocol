@@ -36,7 +36,7 @@ export type BagSeedCase = {
   readonly nonce: Uint8Array;
 };
 
-const isDigest = (value: unknown, hexLength: number): value is string =>
+const isLowerHex = (value: unknown, hexLength: number): value is string =>
   typeof value === "string" && new RegExp(`^[0-9a-f]{${hexLength}}$`).test(value);
 
 const isEncrypted = (value: unknown): value is EncryptedBagSeed =>
@@ -54,11 +54,11 @@ export const isBagSeedVector = (item: unknown): item is BagSeedVector =>
   "account" in item &&
   item.account === BAG_ACCOUNT &&
   "spendingKey" in item &&
-  isDigest(item.spendingKey, 96) &&
+  isLowerHex(item.spendingKey, 96) &&
   "owner" in item &&
-  isDigest(item.owner, 96) &&
+  isLowerHex(item.owner, 96) &&
   "selfChannel" in item &&
-  isDigest(item.selfChannel, 64) &&
+  isLowerHex(item.selfChannel, 64) &&
   "keyBundle" in item &&
   isHex(item.keyBundle) &&
   "password" in item &&
