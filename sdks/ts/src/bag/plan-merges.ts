@@ -33,15 +33,22 @@ const INPUTS: Readonly<Record<MergeAction, number>> = { send: 2, unshield: 1 };
 const sumOf = (notes: ReadonlyArray<BagNote>): bigint =>
   notes.reduce((total, note) => total + note.value, 0n);
 
+const compareBigint = (a: bigint, b: bigint): number => {
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
+};
+
 const largestFirst = (a: BagNote, b: BagNote): number =>
-  a.value === b.value ? a.leafIndex - b.leafIndex : a.value > b.value ? -1 : 1;
+  compareBigint(b.value, a.value) || a.leafIndex - b.leafIndex;
 
 const fromNote = (note: BagNote): MergeInput => ({ source: "note", note });
 
 const smallestFirst = (a: BagNote, b: BagNote): number => largestFirst(b, a);
 
 const bySum = (a: ReadonlyArray<BagNote>, b: ReadonlyArray<BagNote>): number =>
-  sumOf(a) === sumOf(b) ? 0 : sumOf(a) < sumOf(b) ? -1 : 1;
+  compareBigint(sumOf(a), sumOf(b));
 
 const smallestPair = (
   notes: ReadonlyArray<BagNote>,
