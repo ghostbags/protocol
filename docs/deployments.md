@@ -20,6 +20,8 @@ export TESTNET_DEPLOYER_KEY=...
 contracts/deploy.sh testnet DeploySample
 ```
 
+`Sample` (`contracts/src/Sample.sol` and `DeploySample`) is a tooling sample. It tests the deploy, record and verify steps, and it is not part of the protocol.
+
 `contracts/deploy.sh <local|testnet|mainnet> <DeployScript>` does these steps:
 
 1. It checks that the deployer key of the network is set, and that the RPC reports the chain id of the network.
@@ -40,7 +42,7 @@ The optional RPC variables `XLAYER_TESTNET_RPC` and `XLAYER_MAINNET_RPC` replace
 
 ### Testnet from CI
 
-The `Deploy to testnet` workflow (`.github/workflows/deploy-testnet.yml`) runs `contracts/deploy.sh testnet <script>` when a maintainer starts it by hand (`workflow_dispatch`). It reads the key from the `TESTNET_DEPLOYER_KEY` repository secret, only in the deploy step. GitHub hides secret values in logs, and the scripts never print the key. The workflow shows the new deployments files in the job summary and uploads them as the `deployments-1952` artifact. Commit them in a pull request.
+The `Deploy to testnet` workflow (`.github/workflows/deploy-testnet.yml`) runs `contracts/deploy.sh testnet <script>` when a maintainer starts it by hand (`workflow_dispatch`). The job runs in the `testnet` GitHub environment, and it reads the key from the `TESTNET_DEPLOYER_KEY` secret of that environment, only in the deploy step. A maintainer protects the environment (for example with required reviewers and a branch rule), so a branch cannot read the key without that approval. GitHub hides secret values in logs, and the scripts never print the key. The workflow shows the new deployments files in the job summary and uploads them as the `deployments-1952` artifact. Commit them in a pull request.
 
 ### Mainnet
 
@@ -48,12 +50,12 @@ A maintainer runs each mainnet deploy on their own machine, with `MAINNET_DEPLOY
 
 ## Deployments files
 
+An example of the layout (the real files are in `contracts/deployments/`):
+
 ```
 contracts/deployments/
   1952/
     Sample.json
-    GhostPass.json
-  196/
     GhostPass.json
 ```
 
