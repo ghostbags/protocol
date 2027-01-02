@@ -5,6 +5,7 @@ import {
   readHttpUrl,
   readInteger,
   readOptionalInteger,
+  readOptionalString,
   readString,
   EnvVarInvalidError,
 } from "../shared/env.ts";
@@ -16,6 +17,8 @@ export const DEFAULT_LOG_RANGE = 100;
 export const MAX_LOG_RANGE = 100_000;
 export const DEFAULT_POLL_MS = 2000;
 export const MAX_POLL_MS = 600_000;
+export const DEFAULT_CONFIRMATIONS = 0;
+export const MAX_CONFIRMATIONS = 1000;
 
 export const INDEXER_ENV = {
   rpcUrl: "RPC_URL",
@@ -23,6 +26,9 @@ export const INDEXER_ENV = {
   directoryFromBlock: "INDEXER_DIRECTORY_FROM_BLOCK",
   logRange: "INDEXER_LOG_RANGE",
   pollMs: "INDEXER_POLL_MS",
+  poolAddress: "INDEXER_POOL_ADDRESS",
+  poolFromBlock: "INDEXER_POOL_FROM_BLOCK",
+  confirmations: "INDEXER_CONFIRMATIONS",
 } as const;
 
 export type ContractSource = {
@@ -33,8 +39,10 @@ export type ContractSource = {
 export type IndexerConfig = {
   readonly rpcUrl: string;
   readonly directory: ContractSource;
+  readonly pool: ContractSource | undefined;
   readonly logRange: number;
   readonly pollIntervalMs: number;
+  readonly confirmations: number;
   readonly http: ListenConfig;
 };
 
@@ -57,11 +65,31 @@ const readAddress = (env: Env, name: string): Result<Address, EnvError> =>
 const readBlock = (env: Env, name: string): Result<bigint, EnvError> =>
   readInteger(env, name, 0, Number.MAX_SAFE_INTEGER).map(BigInt);
 
+const readSource = (
+  env: Env,
+  addressName: string,
+  fromBlockName: string,
+): Result<ContractSource, EnvError> =>
+  readAddress(env, addressName).andThen((address) =>
+    readBlock(env, fromBlockName).map((fromBlock) => ({ address, fromBlock })),
+  );
+
+const isSet = (env: Env, name: string): boolean => readOptionalString(env, name, "") !== "";
+
+const readPoolSource = (env: Env): Result<ContractSource | undefined, EnvError> =>
+  isSet(env, INDEXER_ENV.poolAddress) || isSet(env, INDEXER_ENV.poolFromBlock)
+    ? readSource(env, INDEXER_ENV.poolAddress, INDEXER_ENV.poolFromBlock)
+    : Result.ok(undefined);
+
 export const loadIndexerConfig = (env: Env): Result<IndexerConfig, IndexerConfigError> =>
   Result.gen(function* () {
     const rpcUrl = yield* readHttpUrl(env, INDEXER_ENV.rpcUrl);
-    const address = yield* readAddress(env, INDEXER_ENV.directoryAddress);
-    const fromBlock = yield* readBlock(env, INDEXER_ENV.directoryFromBlock);
+    const directory = yield* readSource(
+      env,
+      INDEXER_ENV.directoryAddress,
+      INDEXER_ENV.directoryFromBlock,
+    );
+    const pool = yield* readPoolSource(env);
     const logRange = yield* readOptionalInteger(
       env,
       INDEXER_ENV.logRange,
@@ -76,6 +104,21 @@ export const loadIndexerConfig = (env: Env): Result<IndexerConfig, IndexerConfig
       MAX_POLL_MS,
       DEFAULT_POLL_MS,
     );
+    const confirmations = yield* readOptionalInteger(
+      env,
+      INDEXER_ENV.confirmations,
+      0,
+      MAX_CONFIRMATIONS,
+      DEFAULT_CONFIRMATIONS,
+    );
     const http = yield* readListenConfig(env);
-    return Result.ok({ rpcUrl, directory: { address, fromBlock }, logRange, pollIntervalMs, http });
+    return Result.ok({
+      rpcUrl,
+      directory,
+      pool,
+      logRange,
+      pollIntervalMs,
+      confirmations,
+      http,
+    });
   });

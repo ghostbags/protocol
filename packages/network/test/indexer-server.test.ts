@@ -5,6 +5,9 @@ import { startIndexer } from "../src/index.ts";
 
 const SECRET = "secret-token-1234";
 
+const EMPTY_TREE_ROOT =
+  "0xd0768e2d25370274bf2518480072d47893002c0d002cf033ae957c3dcf6b1f4bc861c043f43afe759c881a1bd9874d3d";
+
 const indexerEnv = (overrides: Readonly<Record<string, string>> = {}) => ({
   RPC_URL: `http://127.0.0.1:1/${SECRET}`,
   PORT: "0",
@@ -49,6 +52,31 @@ describe("startIndexer", () => {
       service: "indexer",
       status: "ok",
       directoryBlock: null,
+      poolBlock: null,
+      notes: null,
+    });
+  });
+
+  it("follows a Pool when it is set and starts from the root of the empty tree", async () => {
+    captureErrors();
+    const service = await started({
+      INDEXER_POOL_ADDRESS: "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      INDEXER_POOL_FROM_BLOCK: "1",
+    });
+
+    const health = await fetch(`http://127.0.0.1:${service.port}/health`);
+    const notes = await fetch(`http://127.0.0.1:${service.port}/notes`);
+
+    expect(await health.json()).toMatchObject({
+      poolBlock: null,
+      notes: { status: "synced", noteCount: 0, root: EMPTY_TREE_ROOT },
+    });
+    expect(await notes.json()).toStrictEqual({
+      from: 0,
+      noteCount: 0,
+      root: EMPTY_TREE_ROOT,
+      next: null,
+      notes: [],
     });
   });
 

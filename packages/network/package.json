@@ -26,6 +26,7 @@
     "@ghostbags/crypto": "workspace:*",
     "@hono/node-server": "2.2.0",
     "@noble/post-quantum": "0.7.1",
+    "@orbinum/crypto": "0.3.1",
     "better-result": "catalog:",
     "hono": "5.0.7",
     "viem": "catalog:"

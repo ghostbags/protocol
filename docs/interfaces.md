@@ -66,6 +66,23 @@ The **Pool** keeps the note commitments in a Merkle tree of depth 20 (2^20 leave
 
 The `empty-subtrees` test vectors hold `e_0` to `e_20`. The `note-trees` test vectors hold small trees with their roots and paths.
 
+### Committed notes
+
+The **Pool** adds leaves to the note tree only in `commitShields` and `transact`. Each call that adds leaves emits one `NotesCommitted` event. The event and the 2 reads are in `contracts/src/INoteTree.sol`, and the **Pool** implements them.
+
+| Item                                                                                                      | Value                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event NotesCommitted(uint256 indexed firstLeafIndex, bytes[] commitments, bytes[] memos, bytes newRoot)` | The leaves that one call added, in leaf order, with one memo for each leaf and the root after them. Topic 0 is `0x2211a4d44df55cbe2b153f8ecefaa27bb8ea7f0ca827c8a7faecb044036b1589` |
+| `noteCount() view returns (uint256)`                                                                      | The number of leaves in the tree                                                                                                                                                    |
+| `currentRoot() view returns (bytes)`                                                                      | The current root (48 bytes). Before the first leaf, it is `e_20`                                                                                                                    |
+
+- `firstLeafIndex` is `noteCount()` before the call. There are no gaps and no overlaps, so the leaves of all events, in log order, make the tree.
+- `commitments` has 1 or more items. Each item is a note commitment: a digest of 48 bytes, with 12 little-endian 32-bit words that are each less than 2130706433 (`KoalaBearDigest.isCanonical`).
+- `memos` has one item for each commitment, and `memos[i]` is the memo of the note `commitments[i]`. In `commitShields`, it is the `memo` of the **Shield** from its `ShieldQueued` event (101 bytes). In `transact`, it is the memo of output `i` of the proof, the same memo that the private send memo hash binds.
+- `newRoot` is the root after the leaves. It is the signed `newRoot` of the result, and `currentRoot()` gives it after the call.
+
+An **Indexer** can build the tree from these events alone, and check each `newRoot`.
+
 ## Private send memo hash
 
 A **Private send** proof (`orbinum/transfer/v1-n2` of `@orbinum/crypto` 0.3.1) has one free 32-byte public value, `memoHash`. The verifier rejects the proof when `memoHash` changes. Ghost Bags puts the proof chain domain and the 2 memos in it, so a proof is valid for one chain, one **Pool** and one pair of memos:
@@ -447,7 +464,7 @@ A token that is approved the first time gets the next asset number. A removed to
 | Committee key hashes | `committeePublicKeys(seeds)`, `committeeKeyHash(publicKey)`                                                                                      | `CommitteeVerifier.keyHash(node)`                                                               |
 | Committee signatures |                                                                                                                                                  | `CommitteeVerifier.verify(digest, signatures)`, `MlDsa65.verify(publicKey, signature, message)` |
 | App registration     | `appRegistrationDigest(fields)`, `encodeAppRegistration(fields)`                                                                                 | `GhostPass.registrationDigest(holder, appName, feeRecipient, feeBps)`                           |
-| Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           |                                                                                                 |
+| Note tree            | `emptySubtrees()`, `noteTree(leaves)`, `appendLeaves(tree, leaves)`, `noteTreeRoot(tree)`, `noteTreePath(tree, index)`                           | `INoteTree`: `NotesCommitted`, `noteCount()`, `currentRoot()`                                   |
 | Private send proof   | `privateSendMemoHash({ chainId, pool, memos })`, `provePrivateSend(parameters)`, `verifyPrivateSend({ chainId, pool, memos, statement, proof })` |                                                                                                 |
 | Admin action         | `adminActionDigest({ chainId, admin, nonce, action })`, `adminActionData(action)`, `signAdminAction(seed, fields)`, `adminPublicKey(seed)`       | `GhostAdmin.actionDigest(action, data, nonce)`, `SlhDsa.verify(publicKey, message, signature)`  |
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags)`                                              | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                    |
@@ -470,15 +487,86 @@ The ML-DSA-65 precompile call is in `contracts/src/lib/MlDsa65.sol`: `MlDsa65.ve
 
 The **Indexer** reads the chain and serves these routes over HTTP. The bodies are JSON. Block numbers are decimal strings.
 
-| Route                        | Response                                                                                                                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580" }`. `directoryBlock` is the last block of `GhostDirectory` logs that the indexer read, or `null`                |
-| `GET /bundle/{ghostAddress}` | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered` |
+| Route                               | Response                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`                       | `{ "service": "indexer", "status": "ok", "directoryBlock": "50417580", "poolBlock": "50417580", "notes": { "status": "synced", "noteCount": 5, "root": "0x…" } }`. `directoryBlock` and `poolBlock` are the last blocks of `GhostDirectory` and **Pool** logs that the indexer read, or `null`. `notes` is `null` when the indexer follows no **Pool** |
+| `GET /notes?from={leaf}`            | Up to 1000 notes from leaf index `from` (the default is 0), in leaf order, with the current root. See "Notes" below                                                                                                                                                                                                                                    |
+| `GET /shield-memos?from={shieldId}` | Up to 1000 memos of the `ShieldQueued` events from shield ID `from` (the default is 1), in shield ID order. See "Shield memos" below                                                                                                                                                                                                                   |
+| `GET /path/{leaf}`                  | The Merkle path of the leaf with this index to the current root. See "Merkle path" below                                                                                                                                                                                                                                                               |
+| `GET /bundle/{ghostAddress}`        | `{ "ghostAddress": "gb1…", "keyBundle": "0x…", "commitment": "0x…", "blockNumber": "50417577", "transactionHash": "0x…" }`: the **Key bundle** of the address from `BundleRegistered`                                                                                                                                                                  |
 
 - `ghostAddress` in the path can be all lower case or all upper case. The answer has the lower-case address.
 - A bad address gives status 400 with the code `InvalidGhostAddress` and a `reason` (as in `InvalidGhostAddressError`). An address with no bundle gives status 404 with the code `BundleNotFound`.
 - The indexer serves only a bundle that matches its address. It skips a registered bundle that has no valid address (for example an `owner` that is not canonical).
 - Do not trust the answer: check it as "GhostDirectory" above says.
+
+### Notes
+
+```json
+{
+  "from": 0,
+  "noteCount": 5,
+  "root": "0x…",
+  "next": null,
+  "notes": [
+    {
+      "leafIndex": 0,
+      "commitment": "0x…",
+      "memo": "0x…",
+      "blockNumber": "50417580",
+      "transactionHash": "0x…"
+    }
+  ]
+}
+```
+
+- `noteCount` is the number of leaves in the tree, and `root` is its root. `next` is the `from` of the next page, or `null` on the last page. A `from` at or after `noteCount` gives no notes.
+- The notes come from the `NotesCommitted` events (see "Committed notes"). A **Bag** finds its notes when it opens the memos.
+
+### Shield memos
+
+```json
+{
+  "from": "1",
+  "shieldCount": "3",
+  "next": null,
+  "memos": [
+    {
+      "shieldId": "1",
+      "memo": "0x11…",
+      "blockNumber": "50417580",
+      "transactionHash": "0x…"
+    }
+  ]
+}
+```
+
+- The memos are the `memo` of each `ShieldQueued` event, with every status (queued, approved, rejected, refunded). Shield IDs are decimal strings.
+- `shieldCount` is the highest shield ID that the indexer read. `next` is the shield ID of the next page, or `null` after the last page. Ask again with `from` = the last `shieldId` + 1 to read only new shields.
+- A bad `from` gives status 400 with the code `InvalidShieldId`. An indexer that follows no **Pool** answers 503 with the code `ShieldMemosNotIndexed`.
+- A wallet uses the memo tags to skip the message numbers of its self channel that a queued **Shield** already uses.
+
+### Merkle path
+
+```json
+{
+  "leafIndex": 3,
+  "commitment": "0x…",
+  "noteCount": 5,
+  "root": "0x…",
+  "path": [{ "sibling": "0x…", "right": true }]
+}
+```
+
+- `path` has 20 steps, from the leaf to `root`, in the format of "Note tree" above. Each `sibling` is 48 bytes. Without the `0x`, `path` is the input of the library `merkleRoot(leaf, path)`.
+- `root` is the root of the moment. A proof can use it while it is one of the last 100 roots of the **Pool**.
+
+### Note route errors
+
+- A `from` or `leaf` that is not a whole number from 0 to 1048575 gives status 400 with the code `InvalidLeafIndex`. A leaf that is not in the tree yet gives status 404 with the code `LeafNotFound` and the `noteCount`.
+- An indexer that follows no **Pool** answers `/notes` and `/path` with status 503 and the code `NotesNotIndexed`.
+- The indexer checks each `NotesCommitted` event: the `firstLeafIndex`, the number of memos, each commitment, and `newRoot` against its own tree. When a check fails, it stops adding notes and answers with status 503, the code `NotesOutOfSync`, a `reason` (`gap`, `conflict`, `shape`, `commitment`, `full` or `root`) and the `blockNumber` of the event.
+- Do not trust the answer: check that the root is a root of the **Pool**, and check each commitment against the note that its memo opens to.
 
 ## Verifier node routes
 
