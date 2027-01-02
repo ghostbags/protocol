@@ -115,3 +115,11 @@ export {
   type SeedStoreKdfCost,
   WrongPasswordError,
 } from "./bag/seed-store.ts";
+export {
+  type Bag,
+  BAG_ACCOUNT,
+  BAG_SECRET_FIELDS,
+  CryptoNotLoadedError,
+  openBag,
+  type OpenBagError,
+} from "./bag/open-bag.ts";
