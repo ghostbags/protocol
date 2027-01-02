@@ -300,6 +300,31 @@ export {
   type ShieldNoteParameters,
 } from "./shield/shield-note.ts";
 export {
+  type CommitShieldsError,
+  type CommitShieldsParameters,
+  commitShieldsProofHash,
+  type CommitShieldsPublicData,
+  CommitShieldsPublicDataError,
+  type CommitShieldsResult,
+  commitShieldsResult,
+  type CommittableShield,
+  type CommittableShieldField,
+  decodeCommitShieldsPublicData,
+  encodeCommitShieldsPublicData,
+  InvalidCommittableShieldError,
+  shieldCommitment,
+} from "./shield/commit-shields.ts";
+export {
+  COMMIT_SHIELDS_CASES,
+  COMMIT_SHIELDS_SUITE,
+  type CommitShieldsCase,
+  type CommitShieldsCaseShield,
+  type CommitShieldsVector,
+  commitShieldsVectorFile,
+  type CommitShieldsVectorShield,
+  parseCommitShieldsVectors,
+} from "./vectors/commit-shields.ts";
+export {
   parseShieldNoteVectors,
   SHIELD_NOTE_CASES,
   SHIELD_NOTES_SUITE,

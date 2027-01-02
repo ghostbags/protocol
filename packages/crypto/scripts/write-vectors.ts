@@ -20,6 +20,9 @@ import {
   BUNDLE_COMMITMENT_CASES,
   BUNDLE_COMMITMENTS_SUITE,
   bundleCommitmentVectorFile,
+  COMMIT_SHIELDS_CASES,
+  COMMIT_SHIELDS_SUITE,
+  commitShieldsVectorFile,
   COMMITTEE_SIGNATURE_CASES,
   COMMITTEE_SIGNATURES_SUITE,
   committeeSignatureVectorFile,
@@ -75,6 +78,10 @@ const files = [
   {
     name: `${BUNDLE_COMMITMENTS_SUITE}.json`,
     text: formatVectorFile(bundleCommitmentVectorFile(BUNDLE_COMMITMENT_CASES)),
+  },
+  {
+    name: `${COMMIT_SHIELDS_SUITE}.json`,
+    text: formatVectorFile(commitShieldsVectorFile(COMMIT_SHIELDS_CASES)),
   },
   {
     name: `${COMMITTEE_SIGNATURES_SUITE}.json`,
