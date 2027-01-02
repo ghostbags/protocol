@@ -825,6 +825,20 @@ Step 4 needs the **Bag seed**. A client with only the channels and the nullifier
 
 The token of a **Note** is the token whose asset in the pool settings (`tokens()` and `assetOf(token)` of `settings()`) is the asset of the note.
 
+### Sending a Private send
+
+Every SDK sends a **Private send** in these steps:
+
+1. Read the **Network fee** with `GET /network-fee` from a **Verifier node**.
+2. Pick 1 or 2 unspent **Notes** of the token that hold the amount and the **Network fee**. The change (the inputs minus the amount and the fee) is a new **Note** of the sender, in its self channel. If no 2 **Notes** hold it, the **Bag** must **Merge** first.
+3. Read all notes from `/notes`, build the note tree, check its root with `isRecentRoot(root)`, and take the Merkle path of each spent **Note** from this tree. Do not ask the indexer for the path, so that it does not learn which **Notes** are spent.
+4. Use a message number of the self channel for the change memo that no queued **Shield** (`ShieldQueued` memos) and no known **Note** of the **Bag** uses. A message number is never used for 2 different notes.
+5. Prove the send, then `POST /verify` to a node. When the node does not answer, answers with a 5xx status, `404` or `429`, send the same body to the next node. Do not make a new proof: the proof hash stays the same, and the **Leader** gives the same answer for the same proof.
+6. Read `GET /status/{proofHash}` until the status is `landed` or `rejected`. On `404 UnknownProof`, send the same body with `POST /verify` again.
+7. After `landed`, find the `NotesCommitted` event whose first commitment is the first commitment of the statement. Its transaction is the transaction of the send.
+
+The notes are spent only when the result is in a block. A refused proof or a result that reverts spends no **Note**.
+
 ## Verifier node routes
 
 Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integers that can be larger than 2^53 - 1, such as a nonce, are decimal strings.

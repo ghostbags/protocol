@@ -355,6 +355,74 @@ state = await scanBag(client, { bag, state });
 | `CryptoNotLoadedError`      | `loadCrypto` did not run                                                                                                                                                           |
 | `RpcRequestError`           | The chain RPC failed                                                                                                                                                               |
 
+## Private send
+
+`prepareSend` plans a **Private send** and shows its fees. `submitSend` proves it, sends it to a **Verifier node** and returns when the result is in a block.
+
+```ts
+import { createGhostClient, custom, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import { prepareSend, scanBag, submitSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  transport: custom(window.okxwallet),
+  verifiers: fallback([http(node1), http(node2), http(node3)]),
+  indexer: http(indexerUrl),
+});
+
+const state = await scanBag(client, { bag, state: savedState });
+try {
+  const plan = await prepareSend(client, {
+    bag,
+    state,
+    to: ghostAddress,
+    token,
+    amount: 40_000_000n,
+  });
+  saveState(plan.state);
+  if (await userAccepts(plan.amount, plan.fees.network, plan.total)) {
+    const { transactionHash } = await submitSend(client, {
+      ...plan,
+      onStatus: ({ status }) => showProgress(status),
+    });
+    showDone(transactionHash);
+  }
+} catch (error) {
+  if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
+    showError(`You need ${error.required} base units`);
+  }
+}
+```
+
+- `prepareSend` reads the **Network fee** of the nodes (`GET /network-fee`) and picks the notes: the smallest unspent **Note** of the token that holds `amount` and the fee, or else the 2 **Notes** with the smallest sum that do. `plan.fees.network` is the **Network fee**, `plan.total` is `amount` plus the fee, and `plan.change` goes back to the **Bag** as a new **Note**.
+- A send spends at most 2 **Notes**. If the **Bag balance** is enough but no 2 **Notes** are, `prepareSend` rejects with `MergeNeededError`, and `largestSend` is the largest amount that you can send now.
+- `prepareSend` reads all notes from the indexer to make the Merkle path of each spent **Note**, so the indexer does not learn which **Notes** the **Bag** spends. It checks the root against the **Pool** (`isRecentRoot`).
+- The change **Note** uses the self channel of the **Bag**, with a message number that no queued **Shield** and no known **Note** uses. `plan.state` is the **Bag** state with this message number used. Keep `plan.state` after `prepareSend`, also when you do not submit, so that the next plan uses a new message number.
+- This SDK version sends only to the same **Bag** (`to` is `bag.ghostAddress`). A send to another **Bag** rejects with `UnsupportedReceiverError`.
+- `submitSend` makes the proof with the `prover` of the client, then sends it with `POST /verify` to the first node of `verifiers`. When a node does not answer, answers with a 5xx status, or rate-limits the request, the SDK sends the same proof to the next node. It does not make a new proof.
+- Then it reads `GET /status/{proofHash}` every 500 ms until the result is `landed`, and finds the `NotesCommitted` event of the send on the chain. If the **Leader** does not know the proof (for example after a restart), the SDK sends the same proof again.
+- `onStatus` gets `{ status: "proving" }`, then `{ status, proofHash }` for each new status of the nodes: `checking`, `signed`, `landed`.
+- The notes stay unspent until the result is in a block. If the nodes refuse the proof, `submitSend` rejects with `SendRejectedError`, and no **Note** is spent. If the result is not in a block after `timeoutMs` (default 120000), it rejects with `SendNotLandedError`: a signed result can still land later, so scan the **Bag** before you spend the same **Notes** again.
+- `submitSend` returns `proofHash`, `nonce` (the **Pool** nonce of the result), `transactionHash` and `blockNumber`. Scan the **Bag** after it to see the spent **Notes** and the change **Note**.
+
+| Error                       | When                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `InvalidSendAmountError`    | `amount` is not a positive number of base units. Field: `amount`                                                  |
+| `InsufficientBalanceError`  | The **Bag** does not hold `amount` and the **Network fee**. Fields: `token`, `required`, `available`              |
+| `MergeNeededError`          | The balance is enough, but no 2 **Notes** are. Fields: `token`, `required`, `available`, `largestSend`            |
+| `UnsupportedReceiverError`  | `to` is another **Bag**. Field: `to`                                                                              |
+| `InvalidGhostAddressError`  | `to` is not a `gb1` address                                                                                       |
+| `ServiceNotConfiguredError` | The client has no `verifiers` or no `indexer`. Field: `service`                                                   |
+| `VerifierUnavailableError`  | No node gave the **Network fee**, or no node took the proof                                                       |
+| `SendRejectedError`         | The nodes refused the proof, for example because a **Note** is spent. Fields: `proofHash`, `code` (the node code) |
+| `SendNotLandedError`        | The result was not in a block after `timeoutMs`. Fields: `proofHash`, `status` (the last status), `timeoutMs`     |
+| `IndexerUnavailableError`   | No indexer URL gave the notes                                                                                     |
+| `InvalidIndexerNotesError`  | The indexer answer is wrong, or it has another commitment at the leaf of a spent **Note**. Field: `reason`        |
+| `BagStateMismatchError`     | The state is for another chain, **Pool** or **Bag**. Field: `field`                                               |
+| `ProverTimeoutError`        | The prover worker did not reply in time. Field: `timeoutMs`                                                       |
+| `RpcRequestError`           | The chain RPC failed                                                                                              |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
