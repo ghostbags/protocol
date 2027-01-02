@@ -22,16 +22,25 @@ try {
     amount,
     recipient,
   });
+  console.log(`Plan: ${plan.status}, ${plan.merges.length} Merges, Merge fees ${plan.mergeFees}`);
+  const fees = plan.networkFee + plan.mergeFees + plan.protocolFee + plan.appFee;
   console.log(
     `Unshield ${plan.amount}: Protocol fee ${plan.protocolFee}, App fee ${plan.appFee}, Network fee ${plan.networkFee}`,
   );
-  const done = await submitUnshield(client, plan);
+  console.log(
+    `All fees ${fees}, total from the Bag ${plan.total}, recipient gets ${plan.netAmount}`,
+  );
+  const done = await submitUnshield(client, {
+    ...plan,
+    onStep: ({ step, steps, action }) => console.log(`Step ${step + 1} of ${steps}: ${action}`),
+  });
+  done.merges.forEach((merge) => console.log(`Merge: ${example.explorer(merge.transactionHash)}`));
   console.log(`${done.recipient} got ${done.netAmount}: ${example.explorer(done.transactionHash)}`);
   const balance = await example.waitForBalance(client, bag, plan.state, -plan.total);
   console.log(`Bag balance: ${balance}`);
 } catch (error) {
-  if (isGhostBagsError(error) && error._tag === "NoteTooSmallError") {
-    example.stop(`No Note holds ${error.amount} and the Network fee. Merge Notes first.`);
+  if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
+    example.stop(`The Bag has ${error.available}, and the unshield needs ${error.required}.`);
   }
   example.fail(error);
 }

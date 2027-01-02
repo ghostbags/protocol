@@ -15,11 +15,16 @@ const bag = await example.loadExampleBag();
 try {
   const state = await scanBag(client, { bag });
   const plan = await prepareSend(client, { bag, state, to, token: example.token, amount });
-  console.log(`Send ${plan.amount} + Network fee ${plan.fees.network}, change ${plan.change}`);
+  const fees = plan.fees.network + plan.fees.merges;
+  console.log(`Plan: ${plan.status}, ${plan.merges.length} Merges, Merge fees ${plan.fees.merges}`);
+  console.log(`Send ${plan.amount}, Network fee ${plan.fees.network}, all fees ${fees}`);
+  console.log(`Total from the Bag: ${plan.total}, change ${plan.change}`);
   const sent = await submitSend(client, {
     ...plan,
+    onStep: ({ step, steps, action }) => console.log(`Step ${step + 1} of ${steps}: ${action}`),
     onStatus: ({ status }) => console.log(`Status: ${status}`),
   });
+  sent.merges.forEach((merge) => console.log(`Merge: ${example.explorer(merge.transactionHash)}`));
   console.log(`Private send landed: ${example.explorer(sent.transactionHash)}`);
   const balance = await example.waitForBalance(client, bag, plan.state, -plan.total);
   console.log(`Bag balance: ${balance}`);
