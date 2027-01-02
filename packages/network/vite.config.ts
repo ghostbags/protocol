@@ -22,7 +22,6 @@ export default defineConfig({
           include: ["test/chain/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30_000,
-          fileParallelism: false,
         },
       },
     ],
