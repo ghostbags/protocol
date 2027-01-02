@@ -63,6 +63,32 @@ Signatures that the X Layer post-quantum precompiles accept. Each vector is one 
 
 The TypeScript test checks each vector against the X Layer PQ SDK (`xlayer-pqc`): the key from the seed, the input encoding and the signature.
 
+## Suite `app-keys`
+
+App ML-DSA-65 keys that come from a **Bag seed**, so an **Integrator** has no extra secret to back up. Each vector is one key and one precompile call that returns 1.
+
+The key with number `n` is made in 2 steps:
+
+1. `seed = HKDF-SHA-512(ikm = bagSeed, salt = "GhostBags.v1", info = "ghostbags/app/mldsa/{n}", length = 32)` (RFC 5869). The salt and the label are UTF-8 text. `{n}` is `n` in decimal, with no leading zeros. `n` is a whole number from 0 to 4294967295.
+2. `(publicKey, secretKey) = ML-DSA-65.KeyGen(seed)` (FIPS 204, the 32-byte seed ξ).
+
+| Field        | Bytes | Value                                                                    |
+| ------------ | ----- | ------------------------------------------------------------------------ |
+| `name`       |       | A unique sentence                                                        |
+| `bagSeed`    | 32    | The **Bag seed**. It is a public test seed. Never use it for real funds. |
+| `index`      |       | The key number `n`, a JSON number                                        |
+| `salt`       | 12    | The HKDF salt: UTF-8 `GhostBags.v1`                                      |
+| `label`      |       | The HKDF info: `ghostbags/app/mldsa/{n}`                                 |
+| `seed`       | 32    | The HKDF output and ML-DSA-65 key generation seed                        |
+| `publicKey`  | 1952  | The public key                                                           |
+| `message`    | 32    | The signed message                                                       |
+| `signature`  | 3309  | A deterministic signature (FIPS 204 with an empty context)               |
+| `precompile` | 20    | `0x786c617965720000000000000000000000000100` (ML-DSA-65)                 |
+| `input`      | 5293  | The precompile input: `publicKey ‖ signature ‖ message`                  |
+| `output`     | 32    | The precompile result: `0x00…01`                                         |
+
+The TypeScript test checks each seed against the HKDF of Node.js, and each key, signature and input against the X Layer PQ SDK (`xlayer-pqc`).
+
 ## Suite `result-digests`
 
 Signed result digests and proof chain domains. [`interfaces.md`](interfaces.md) gives the formats.
