@@ -35,12 +35,14 @@ export type PrivateSendData = {
 export class TransactDataError extends TaggedError("TransactDataError")<{
   field: string;
   message: string;
+  cause?: unknown;
 }> {}
 
-const invalid = (field: string, expected: string): TransactDataError =>
+const invalid = (field: string, expected: string, cause?: unknown): TransactDataError =>
   new TransactDataError({
     field,
     message: `The "${field}" field of the transact public data must be ${expected}.`,
+    cause,
   });
 
 export const TRANSACT_DATA_PARAMETERS = [
@@ -162,12 +164,13 @@ export const encodeTransactData = (data: PrivateSendData): Result<Hex, TransactD
     ]),
   );
 
-const NOT_ABI = invalid("publicData", "the ABI encoding of (uint8 action, PrivateSendData data)");
+const notAbi = (cause: unknown): TransactDataError =>
+  invalid("publicData", "the ABI encoding of (uint8 action, PrivateSendData data)", cause);
 
 export const decodeTransactData = (publicData: Hex): Result<PrivateSendData, TransactDataError> =>
   Result.try({
     try: () => decodeAbiParameters(TRANSACT_DATA_PARAMETERS, publicData),
-    catch: () => NOT_ABI,
+    catch: notAbi,
   }).andThen(([action, data]) =>
     action === PRIVATE_SEND_ACTION
       ? checkData(data)
