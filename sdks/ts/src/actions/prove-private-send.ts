@@ -33,7 +33,7 @@ export type ProvePrivateSendErrorType =
   | RunProverError
   | ValueNotConservedError;
 
-const prove = async (
+export const provePrivateSendResult = async (
   client: GhostClientData,
   parameters: ProvePrivateSendParameters,
 ): Promise<Result<TransferProof, ProvePrivateSendErrorType>> =>
@@ -58,4 +58,4 @@ const prove = async (
 export const provePrivateSend: (
   client: GhostClientData,
   parameters: ProvePrivateSendParameters,
-) => Promise<ProvePrivateSendReturnType> = throwOnError(prove);
+) => Promise<ProvePrivateSendReturnType> = throwOnError(provePrivateSendResult);

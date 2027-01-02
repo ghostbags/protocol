@@ -1,25 +1,29 @@
-import { nextMessageNumber, randomBlinding, sealShieldNote } from "@ghostbags/crypto";
+import { randomBlinding, sealShieldNote } from "@ghostbags/crypto";
 import type { Bag, CryptoNotLoadedError } from "@ghostbags/crypto";
 import { panic, Result } from "better-result";
 import type { Hex } from "viem";
 import type { BagState } from "../bag/bag-state.ts";
+import { checkBagState } from "../bag/check-bag-state.ts";
 import type { Address, ChainContract } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { toPublicClient } from "../client/viem-clients.ts";
 import { ghostPoolAbi } from "../contracts/ghost-pool-abi.ts";
 import { ghostPoolContract } from "../contracts/ghost-pool-address.ts";
 import { revertReason } from "../contracts/revert-reason.ts";
+import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import { InvalidShieldAmountError } from "../errors/invalid-shield-amount-error.ts";
 import { ShieldRejectedError } from "../errors/shield-rejected-error.ts";
 import { toChainError } from "../errors/to-chain-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
-import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
+import { queuedSelfTags, shieldMemoCursor } from "../memos/queued-self-tags.ts";
+import type { QueuedSelfTagsError } from "../memos/queued-self-tags.ts";
+import { takeSelfMessage } from "../memos/self-message.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 
 export type PrepareShieldParameters = {
   readonly bag: Bag;
-  readonly state?: BagState;
+  readonly state: BagState;
   readonly token: Address;
   readonly amount: bigint;
   readonly account?: Address;
@@ -40,15 +44,18 @@ export type ShieldPlan = {
   readonly netAmount: bigint;
   readonly hiddenOwner: Hex;
   readonly memo: Hex;
+  readonly state: BagState;
 };
 
 export type PrepareShieldReturnType = ShieldPlan;
 
 export type PrepareShieldErrorType =
+  | BagStateMismatchError
   | ChainError
   | ContractNotDeployedError
   | CryptoNotLoadedError
   | InvalidShieldAmountError
+  | QueuedSelfTagsError
   | ShieldRejectedError;
 
 type ShieldQuote = {
@@ -105,14 +112,22 @@ const prepare = async (
   Result.gen(async function* () {
     const amount = yield* checkAmount(parameters.amount);
     const pool = yield* ghostPoolContract(client);
+    const state = yield* checkBagState(parameters.state, {
+      chainId: client.chain.id,
+      pool: pool.address,
+      owner: parameters.bag.owner,
+      action: "shield",
+      hint: "Pass the state that scanBag gave for this Bag on this Pool.",
+    });
     const appId = client.appId ?? 0;
     const quote = yield* Result.await(quoteShield(client, pool, parameters, appId));
-    const usedTags = yield* Result.await(shieldMemoTags(client, pool));
-    const messageNumber = yield* nextMessageNumber(
-      parameters.bag.selfChannel,
-      usedTags,
-      parameters.state?.channels.self.nextMessage ?? 1,
+    const queued = yield* Result.await(queuedSelfTags(client, state));
+    const { messageNumber, self } = yield* takeSelfMessage(
+      parameters.bag,
+      state.channels.self,
+      queued.tags,
     );
+    const shieldMemos = yield* shieldMemoCursor(parameters.bag, self, queued);
     const shielded = yield* sealShieldNote({
       bag: parameters.bag,
       asset: quote.asset,
@@ -139,6 +154,7 @@ const prepare = async (
       netAmount: quote.netAmount,
       hiddenOwner: shielded.hiddenOwner,
       memo: shielded.memo,
+      state: { ...state, channels: { ...state.channels, self }, shieldMemos },
     });
   });
 

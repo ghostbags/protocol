@@ -16,13 +16,14 @@ Read the SDK rules in the repository README first. This file tells you where the
 | `src/bag/<helper-name>.ts`     | One pure Bag helper, for example `src/bag/open-bag.ts`, and the seed storage adapter type                     |
 | `src/client/`                  | `createGhostClient` and the client types                                                                      |
 | `src/contracts/`               | The ABIs, the contract addresses of a chain and the revert reason of a contract call                          |
-| `src/pool/`                    | Chain reads of the **Pool** that more than one action can use, for example the memo tags of the shields       |
+| `src/pool/`                    | Chain reads of the **Pool** that more than one action can use, for example the spent nullifiers               |
 | `src/prover/`                  | `localProver`, `workerProver`, the prover worker messages, and the `@ghostbags/sdk/prover-worker` entry point |
 | `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                                              |
 | `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                                    |
 | `src/errors/registry.ts`       | Every Ghost Bags error class. `isGhostBagsError` accepts only the classes in this list                        |
-| `src/memos/`                   | The pure memo planner of a send: the payment memo, the change memo and the channel state after them           |
+| `src/memos/`                   | The memo planner of a send and the one rule for the message numbers of the self channel                       |
 | `src/scan/`                    | The pure core of `scanBag`: it opens the memos of a page of notes and adds them to the Bag state              |
+| `src/send/`                    | The parts of `prepareSend`: the note choice, the Merkle paths and the memos of the receiver                   |
 | `src/services/`                | Requests to the Ghost Bags network services, with `fallback` to the next URL                                  |
 | `src/shell/`                   | Code that reads the clock, randomness or globals, and `loadCrypto`. `throw-on-error.ts` is the only `throw`   |
 | `test/`                        | Tests of the source (`vp run test`)                                                                           |

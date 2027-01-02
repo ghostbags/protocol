@@ -1,12 +1,13 @@
 import { proveTransfer } from "@ghostbags/crypto";
 import type { TransferProof, TransferWitness } from "@ghostbags/crypto";
 import { Result } from "better-result";
+import type { ProverTimeoutError } from "../errors/prover-timeout-error.ts";
 import { ProverWorkerError } from "../errors/prover-worker-error.ts";
 import { proveInWorker } from "../shell/prove-in-worker.ts";
 import type { WorkerProveError } from "./prover-messages.ts";
 import type { Prover } from "./types.ts";
 
-export type RunProverError = WorkerProveError;
+export type RunProverError = WorkerProveError | ProverTimeoutError;
 
 export const runProver = (
   prover: Prover,

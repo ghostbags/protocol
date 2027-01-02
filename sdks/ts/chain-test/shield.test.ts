@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { setTimeout as sleep } from "node:timers/promises";
+import { startIndexer } from "@ghostbags/network";
+import type { RunningIndexer } from "@ghostbags/network";
 import { hiddenOwner, openTagged } from "@orbinum/crypto";
 import {
   concatHex,
@@ -15,7 +18,7 @@ import {
   toHex,
 } from "viem";
 import type { Address, Hex } from "viem";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   getShieldStatus,
   prepareRefund,
@@ -37,7 +40,7 @@ import {
   openBag,
 } from "../src/index.ts";
 import type { Bag, BagState, GhostBagsError, GhostClient } from "../src/index.ts";
-import { EMPTY_NOTE_FRONTIER } from "@ghostbags/crypto";
+import { emptyBagState } from "../test/empty-bag-state.ts";
 
 const RPC = process.env["LOCAL_RPC"] ?? "";
 const ML_DSA_65 = "0x786c617965720000000000000000000000000100";
@@ -49,6 +52,9 @@ const PROTOCOL_FEE_BPS = 10;
 const APP_FEE_BPS = 30;
 const SCREENER_KEY_HASH = keccak256(toHex("screener"));
 const REFUND_DELAY = 86_400;
+
+const stateOf = (client: GhostClient, pool: Address, bag: Bag): BagState =>
+  emptyBagState(client.chain.id, pool, bag);
 
 const poolAbi = parseAbi([
   "function getShield(uint256 shieldId) view returns ((address depositor, uint40 queuedAt, uint8 status, uint16 protocolFeeBps, uint16 appFeeBps, address token, uint64 amount, uint32 asset, uint256 appId))",
@@ -124,6 +130,30 @@ type Setup = {
   readonly token: Address;
   readonly holder: Address;
   readonly bag: Bag;
+  readonly indexer: RunningIndexer;
+};
+
+const startShieldIndexer = async (pool: Address): Promise<RunningIndexer> => {
+  const started = await startIndexer({
+    RPC_URL: RPC,
+    PORT: "0",
+    INDEXER_DIRECTORY_ADDRESS: pool,
+    INDEXER_DIRECTORY_FROM_BLOCK: "0",
+    INDEXER_POOL_ADDRESS: pool,
+    INDEXER_POOL_FROM_BLOCK: "0",
+    INDEXER_POLL_MS: "20",
+  });
+  return started.isOk() ? started.value : expect.fail(started.error.message);
+};
+
+const shieldsIndexed = async (indexer: RunningIndexer, count: number): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if ((indexer.shieldMemos()?.memos.length ?? 0) >= count) {
+      return;
+    }
+    await sleep(25);
+  }
+  expect.fail(`The indexer did not read ${count} queued shields.`);
 };
 
 describe("shield into the queue on a local chain", () => {
@@ -213,13 +243,24 @@ describe("shield into the queue on a local chain", () => {
       args: [user, 1_000_000_000n],
     });
     await publicClient.waitForTransactionReceipt({ hash: minted });
+    const indexer = await startShieldIndexer(pool);
     state.setup = {
-      client: createGhostClient({ chain, appId, transport: http(RPC) }),
+      client: createGhostClient({
+        chain,
+        appId,
+        transport: http(RPC),
+        indexer: http(`http://127.0.0.1:${indexer.port}`),
+      }),
       pool,
       token,
       holder: user,
       bag: openBag(new Uint8Array(32).fill(0x05)),
+      indexer,
     };
+  });
+
+  afterAll(async () => {
+    await state.setup?.indexer.close();
   });
 
   const setup = (): Setup => state.setup ?? expect.fail("no setup");
@@ -227,7 +268,12 @@ describe("shield into the queue on a local chain", () => {
   it("prepares a shield of 0.1 with the Protocol fee and the App fee of that moment", async () => {
     const { client, pool, token, bag } = setup();
 
-    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD });
+    const plan = await prepareShield(client, {
+      bag,
+      state: stateOf(client, pool, bag),
+      token,
+      amount: MIN_SHIELD,
+    });
 
     expect(plan).toMatchObject({
       pool,
@@ -250,7 +296,13 @@ describe("shield into the queue on a local chain", () => {
 
   it("submits the plan with the wallet, and the Shield waits in the queue", async () => {
     const { client, pool, token, holder, bag } = setup();
-    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD, account: holder });
+    const plan = await prepareShield(client, {
+      bag,
+      state: stateOf(client, pool, bag),
+      token,
+      amount: MIN_SHIELD,
+      account: holder,
+    });
 
     const shielded = await submitShield(client, plan);
 
@@ -285,29 +337,29 @@ describe("shield into the queue on a local chain", () => {
   });
 
   it("gives the next Shield of the same Bag the next message number of its self channel", async () => {
-    const { client, token, holder, bag } = setup();
+    const { client, pool, token, holder, bag, indexer } = setup();
+    await shieldsIndexed(indexer, 1);
 
-    const plan = await prepareShield(client, { bag, token, amount: MAX_SHIELD, account: holder });
+    const plan = await prepareShield(client, {
+      bag,
+      state: stateOf(client, pool, bag),
+      token,
+      amount: MAX_SHIELD,
+      account: holder,
+    });
     const shielded = await submitShield(client, plan);
 
     expect(shielded.shieldId).toBe(2n);
     expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(openedNote(bag, plan, 1)).toBeUndefined();
     expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
+    expect(plan.state.channels.self.nextMessage).toBe(3);
+    expect(plan.state.shieldMemos?.next).toBe(2n);
   });
 
   it("starts after the self-channel messages of the Bag state, which can hold change notes", async () => {
     const { client, pool, token, holder, bag } = setup();
-    const bagState: BagState = {
-      chainId: client.chain.id,
-      pool,
-      owner: bag.owner,
-      tree: EMPTY_NOTE_FRONTIER,
-      root: `0x${"00".repeat(48)}`,
-      channels: { self: { nextMessage: 9 }, inbound: [], outbound: [], nextOutgoingIndex: 0 },
-      tokens: [],
-      notes: [],
-    };
+    const bagState: BagState = emptyBagState(client.chain.id, pool, bag, 9);
 
     const plan = await prepareShield(client, {
       bag,
@@ -333,11 +385,16 @@ describe("shield into the queue on a local chain", () => {
   });
 
   it("refuses an amount below the minimum before any transaction", async () => {
-    const { client, token, holder, bag } = setup();
+    const { client, pool, token, holder, bag } = setup();
     const sent = await publicClient.getTransactionCount({ address: holder });
 
     const error = await rejectionOf(() =>
-      prepareShield(client, { bag, token, amount: MIN_SHIELD - 1n }),
+      prepareShield(client, {
+        bag,
+        state: stateOf(client, pool, bag),
+        token,
+        amount: MIN_SHIELD - 1n,
+      }),
     );
 
     expect(error).toMatchObject({ _tag: "ShieldRejectedError", reason: "ShieldTooSmall" });
@@ -348,7 +405,12 @@ describe("shield into the queue on a local chain", () => {
     const { client, pool, bag } = setup();
 
     const error = await rejectionOf(() =>
-      prepareShield(client, { bag, token: pool, amount: MIN_SHIELD }),
+      prepareShield(client, {
+        bag,
+        state: stateOf(client, pool, bag),
+        token: pool,
+        amount: MIN_SHIELD,
+      }),
     );
 
     expect(error).toMatchObject({ _tag: "ShieldRejectedError", reason: "TokenNotApproved" });
@@ -356,7 +418,13 @@ describe("shield into the queue on a local chain", () => {
 
   it("refuses a Refund before the refund delay, with the time it opens", async () => {
     const { client, pool, token, holder, bag } = setup();
-    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD, account: holder });
+    const plan = await prepareShield(client, {
+      bag,
+      state: stateOf(client, pool, bag),
+      token,
+      amount: MIN_SHIELD,
+      account: holder,
+    });
     const { shieldId } = await submitShield(client, plan);
     const queued = await publicClient.readContract({
       address: pool,

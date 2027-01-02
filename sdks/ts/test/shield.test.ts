@@ -6,7 +6,8 @@ import type { ShieldPlan } from "../src/actions/index.ts";
 import { xLayerTestnet } from "../src/chains/index.ts";
 import type { GhostChain } from "../src/chains/index.ts";
 import { createGhostClient, custom, isGhostBagsError, loadCrypto, openBag } from "../src/index.ts";
-import type { GhostBagsError } from "../src/index.ts";
+import type { Bag, GhostBagsError } from "../src/index.ts";
+import { emptyBagState } from "./empty-bag-state.ts";
 
 const POOL = "0x00000000000000000000000000000000000000b0";
 const TOKEN = "0x00000000000000000000000000000000000000a1";
@@ -42,7 +43,18 @@ const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> 
       isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
   );
 
-const plan: ShieldPlan = {
+beforeAll(async () => {
+  const require = createRequire(import.meta.url);
+  await loadCrypto({
+    wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
+  });
+});
+
+const bag = () => openBag(new Uint8Array(32).fill(0x05));
+
+const stateOf = (owner: Bag) => emptyBagState(1952, POOL, owner);
+
+const planOf = (): ShieldPlan => ({
   pool: POOL,
   account: undefined,
   token: TOKEN,
@@ -57,23 +69,15 @@ const plan: ShieldPlan = {
   netAmount: 99_600n,
   hiddenOwner: `0x${"00".repeat(48)}`,
   memo: `0x11${"00".repeat(100)}`,
-};
-
-beforeAll(async () => {
-  const require = createRequire(import.meta.url);
-  await loadCrypto({
-    wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
-  });
+  state: stateOf(bag()),
 });
-
-const bag = () => openBag(new Uint8Array(32).fill(0x05));
 
 describe("prepareShield", () => {
   it.each([0n, -1n])("refuses the amount %s before any RPC call", async (amount) => {
     const { calls, client } = clientWith({});
 
     const error = await rejectionOf(() =>
-      prepareShield(client, { bag: bag(), token: TOKEN, amount }),
+      prepareShield(client, { bag: bag(), state: stateOf(bag()), token: TOKEN, amount }),
     );
 
     expect(error).toMatchObject({ _tag: "InvalidShieldAmountError", amount });
@@ -84,7 +88,7 @@ describe("prepareShield", () => {
     const { client } = clientWith({}, chainWithPool(undefined));
 
     const error = await rejectionOf(() =>
-      prepareShield(client, { bag: bag(), token: TOKEN, amount: 100_000n }),
+      prepareShield(client, { bag: bag(), state: stateOf(bag()), token: TOKEN, amount: 100_000n }),
     );
 
     expect(error).toMatchObject({
@@ -94,11 +98,23 @@ describe("prepareShield", () => {
     });
   });
 
+  it("refuses the state of another Bag before it reads the Pool", async () => {
+    const { calls, client } = clientWith({});
+    const other = openBag(new Uint8Array(32).fill(0x06));
+
+    const error = await rejectionOf(() =>
+      prepareShield(client, { bag: bag(), state: stateOf(other), token: TOKEN, amount: 100_000n }),
+    );
+
+    expect(error).toMatchObject({ _tag: "BagStateMismatchError", field: "owner" });
+    expect(calls).toStrictEqual([]);
+  });
+
   it("turns an RPC failure into an RpcRequestError", async () => {
     const { client } = clientWith({ eth_call: () => Promise.reject(new Error("down")) });
 
     const error = await rejectionOf(() =>
-      prepareShield(client, { bag: bag(), token: TOKEN, amount: 100_000n }),
+      prepareShield(client, { bag: bag(), state: stateOf(bag()), token: TOKEN, amount: 100_000n }),
     );
 
     expect(error._tag).toBe("RpcRequestError");
@@ -109,7 +125,7 @@ describe("submitShield", () => {
   it("refuses a wallet with no account before it sends anything", async () => {
     const { calls, client } = clientWith({ eth_accounts: async () => [] });
 
-    const error = await rejectionOf(() => submitShield(client, plan));
+    const error = await rejectionOf(() => submitShield(client, planOf()));
 
     expect(error._tag).toBe("NoWalletAccountError");
     expect(calls).toStrictEqual(["eth_accounts"]);
@@ -119,7 +135,7 @@ describe("submitShield", () => {
     const rejected = Object.assign(new Error("User rejected the request."), { code: 4001 });
     const { client } = clientWith({ eth_accounts: () => Promise.reject(rejected) });
 
-    const error = await rejectionOf(() => submitShield(client, plan));
+    const error = await rejectionOf(() => submitShield(client, planOf()));
 
     expect(error._tag).toBe("WalletRejectedError");
   });

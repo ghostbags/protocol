@@ -196,4 +196,14 @@ export const ghostPoolAbi = [
     inputs: [],
     outputs: [{ name: "", type: "address" }],
   },
+  {
+    type: "event",
+    name: "NotesCommitted",
+    inputs: [
+      { name: "firstLeafIndex", type: "uint256", indexed: true },
+      { name: "commitments", type: "bytes[]", indexed: false },
+      { name: "memos", type: "bytes[]", indexed: false },
+      { name: "newRoot", type: "bytes", indexed: false },
+    ],
+  },
 ] as const;

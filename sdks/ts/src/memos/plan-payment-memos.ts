@@ -1,7 +1,6 @@
 import {
   checkKeyBundle,
   InvalidMemoNoteError,
-  nextMessageNumber,
   sealHandshakeMemo,
   sealTaggedMemo,
 } from "@ghostbags/crypto";
@@ -24,6 +23,7 @@ import type {
   OutboundChannel,
 } from "../bag/bag-state.ts";
 import { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
+import { takeSelfMessage } from "./self-message.ts";
 
 export type PaymentMemoKind = "handshake" | "tagged" | "self";
 
@@ -86,13 +86,9 @@ const sealInSelfChannel = (
   queuedSelfTags: ReadonlyArray<Hex>,
 ): Result<Sealed, CryptoNotLoadedError | InvalidMemoNoteError> =>
   Result.gen(function* () {
-    const messageNumber = yield* nextMessageNumber(
-      bag.selfChannel,
-      queuedSelfTags,
-      channels.self.nextMessage,
-    );
+    const { messageNumber, self } = yield* takeSelfMessage(bag, channels.self, queuedSelfTags);
     const memo = yield* sealTaggedMemo({ channel: bag.selfChannel, messageNumber, note });
-    return Result.ok({ memo, channels: { ...channels, self: { nextMessage: messageNumber + 1 } } });
+    return Result.ok({ memo, channels: { ...channels, self } });
   });
 
 const openChannelTo = (channels: BagChannels, receiver: string): OpenOutboundChannel | undefined =>

@@ -24,6 +24,8 @@ import type {
 } from "./prepare-register-bundle.ts";
 import { prepareRefund } from "./prepare-refund.ts";
 import type { PrepareRefundParameters, PrepareRefundReturnType } from "./prepare-refund.ts";
+import { prepareSend } from "./prepare-send.ts";
+import type { PrepareSendParameters, PrepareSendReturnType } from "./prepare-send.ts";
 import { prepareShield } from "./prepare-shield.ts";
 import type { PrepareShieldParameters, PrepareShieldReturnType } from "./prepare-shield.ts";
 import { provePrivateSend } from "./prove-private-send.ts";
@@ -41,6 +43,8 @@ import type {
   SubmitRegisterBundleParameters,
   SubmitRegisterBundleReturnType,
 } from "./submit-register-bundle.ts";
+import { submitSend } from "./submit-send.ts";
+import type { SubmitSendParameters, SubmitSendReturnType } from "./submit-send.ts";
 import { submitShield } from "./submit-shield.ts";
 import { submitRefund } from "./submit-refund.ts";
 import type { SubmitRefundParameters, SubmitRefundReturnType } from "./submit-refund.ts";
@@ -69,6 +73,7 @@ export type GhostActions = {
     parameters: PrepareRegisterBundleParameters,
   ) => Promise<PrepareRegisterBundleReturnType>;
   readonly prepareRefund: (parameters: PrepareRefundParameters) => Promise<PrepareRefundReturnType>;
+  readonly prepareSend: (parameters: PrepareSendParameters) => Promise<PrepareSendReturnType>;
   readonly prepareShield: (parameters: PrepareShieldParameters) => Promise<PrepareShieldReturnType>;
   readonly provePrivateSend: (
     parameters: ProvePrivateSendParameters,
@@ -82,6 +87,7 @@ export type GhostActions = {
     plan: SubmitRegisterBundleParameters,
   ) => Promise<SubmitRegisterBundleReturnType>;
   readonly submitRefund: (plan: SubmitRefundParameters) => Promise<SubmitRefundReturnType>;
+  readonly submitSend: (plan: SubmitSendParameters) => Promise<SubmitSendReturnType>;
   readonly submitShield: (plan: SubmitShieldParameters) => Promise<SubmitShieldReturnType>;
 };
 
@@ -94,6 +100,7 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   prepareRegisterApp: (parameters) => prepareRegisterApp(client, parameters),
   prepareRegisterBundle: (parameters) => prepareRegisterBundle(client, parameters),
   prepareRefund: (parameters) => prepareRefund(client, parameters),
+  prepareSend: (parameters) => prepareSend(client, parameters),
   prepareShield: (parameters) => prepareShield(client, parameters),
   provePrivateSend: (parameters) => provePrivateSend(client, parameters),
   scanBag: (parameters) => scanBag(client, parameters),
@@ -101,5 +108,6 @@ export const ghostActions = (client: GhostClientData): GhostActions => ({
   submitRegisterApp: (plan) => submitRegisterApp(client, plan),
   submitRegisterBundle: (plan) => submitRegisterBundle(client, plan),
   submitRefund: (plan) => submitRefund(client, plan),
+  submitSend: (plan) => submitSend(client, plan),
   submitShield: (plan) => submitShield(client, plan),
 });

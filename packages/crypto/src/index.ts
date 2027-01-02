@@ -240,6 +240,8 @@ export {
   openChannelNote,
   type OpenChannelNoteParameters,
   type OpenedChannelNote,
+  sealChannelNote,
+  type SealChannelNoteParameters,
 } from "./note/channel-note.ts";
 export {
   FIRST_TAGGED_MESSAGE,

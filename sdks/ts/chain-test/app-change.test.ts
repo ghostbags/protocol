@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { startIndexer } from "@ghostbags/network";
+import type { RunningIndexer } from "@ghostbags/network";
 import {
   bytesToHex,
   concatHex,
@@ -14,7 +16,7 @@ import {
   parseAbi,
 } from "viem";
 import type { Address, Hex } from "viem";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   getApp,
   getAppEarnings,
@@ -38,11 +40,13 @@ import {
   signWithAppKey,
 } from "../src/index.ts";
 import type { GhostBagsError, GhostClient } from "../src/index.ts";
+import { emptyBagState } from "../test/empty-bag-state.ts";
 
 const RPC = process.env["LOCAL_RPC"] ?? "";
 const ML_DSA_65 = "0x786c617965720000000000000000000000000100";
 const CONTRACTS_OUT = new URL("../../../contracts/out/", import.meta.url);
 const MIN_SHIELD = 100_000n;
+const shieldBag = () => openBag(new Uint8Array(32).fill(0x06));
 const SCREENER_PUBLIC_KEY: Hex = `0x${"5c".repeat(1952)}`;
 const SCREENER_SIGNATURE: Hex = `0x${"5d".repeat(3309)}`;
 const APP_SEED = new Uint8Array(32).fill(0x0b);
@@ -141,6 +145,20 @@ type Setup = {
   readonly holder: Address;
   readonly newRecipient: Address;
   readonly owner: Address;
+  readonly indexer: RunningIndexer;
+};
+
+const startShieldIndexer = async (pool: Address): Promise<RunningIndexer> => {
+  const started = await startIndexer({
+    RPC_URL: RPC,
+    PORT: "0",
+    INDEXER_DIRECTORY_ADDRESS: pool,
+    INDEXER_DIRECTORY_FROM_BLOCK: "0",
+    INDEXER_POOL_ADDRESS: pool,
+    INDEXER_POOL_FROM_BLOCK: "0",
+    INDEXER_POLL_MS: "20",
+  });
+  return started.isOk() ? started.value : expect.fail(started.error.message);
 };
 
 const submitAccepted = async (client: GhostClient, plan: AppChangePlan) => {
@@ -207,15 +225,26 @@ describe("App fee changes and earnings on a local chain", () => {
       args: [user, 1_000_000_000n],
     });
     await publicClient.waitForTransactionReceipt({ hash: minted });
+    const indexer = await startShieldIndexer(pool);
     state.setup = {
-      client: createGhostClient({ chain, appId, transport: http(RPC) }),
+      client: createGhostClient({
+        chain,
+        appId,
+        transport: http(RPC),
+        indexer: http(`http://127.0.0.1:${indexer.port}`),
+      }),
       appId,
       pool,
       token,
       holder: user,
       newRecipient,
       owner,
+      indexer,
     };
+  });
+
+  afterAll(async () => {
+    await state.setup?.indexer.close();
   });
 
   const setup = (): Setup => state.setup ?? expect.fail("no setup");
@@ -289,7 +318,7 @@ describe("App fee changes and earnings on a local chain", () => {
   });
 
   it("does not use a fee increase before 24 hours, and moves the fee recipient at once", async () => {
-    const { client, appId, holder, newRecipient, token } = setup();
+    const { client, appId, pool, holder, newRecipient, token } = setup();
     const plan = await prepareAppChange(client, {
       appKey: deriveAppKey(APP_SEED, 0),
       appId,
@@ -309,7 +338,8 @@ describe("App fee changes and earnings on a local chain", () => {
       pendingFeeIncrease: { feeBps: 20, effectiveAt: block.timestamp + BigInt(DAY) },
     });
     const shield = await prepareShield(client, {
-      bag: openBag(new Uint8Array(32).fill(0x06)),
+      bag: shieldBag(),
+      state: emptyBagState(client.chain.id, pool, shieldBag()),
       token,
       amount: MIN_SHIELD,
     });
@@ -331,7 +361,8 @@ describe("App fee changes and earnings on a local chain", () => {
   it("reads the App fee of one approved Shield as earnings, with no user address", async () => {
     const { client, appId, pool, token, holder, newRecipient, owner } = setup();
     const plan = await prepareShield(client, {
-      bag: openBag(new Uint8Array(32).fill(0x06)),
+      bag: shieldBag(),
+      state: emptyBagState(client.chain.id, pool, shieldBag()),
       token,
       amount: MIN_SHIELD,
       account: holder,

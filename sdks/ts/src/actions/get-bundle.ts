@@ -93,7 +93,7 @@ const notRegistered = (ghostAddress: string, commitment: Hex): BundleNotRegister
     message: `GhostDirectory has no key bundle with the commitment ${commitment}, so the indexer answer for ${ghostAddress} is not on the chain. Do not pay with it.`,
   });
 
-const get = async (
+export const getBundleResult = async (
   client: GhostClientData,
   parameters: GetBundleParameters,
 ): Promise<Result<GetBundleReturnType, GetBundleErrorType>> =>
@@ -120,4 +120,4 @@ const get = async (
 export const getBundle: (
   client: GhostClientData,
   parameters: GetBundleParameters,
-) => Promise<GetBundleReturnType> = throwOnError(get);
+) => Promise<GetBundleReturnType> = throwOnError(getBundleResult);

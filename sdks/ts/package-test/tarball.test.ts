@@ -137,9 +137,11 @@ import {
   ghostActions,
   prepareAppChange,
   prepareRegisterApp,
+  prepareSend,
   prepareShield,
   provePrivateSend,
   scanBag,
+  submitSend,
   submitShield,
 } from "@ghostbags/sdk/actions";
 import type {
@@ -154,8 +156,12 @@ import type {
   PrepareShieldErrorType,
   ProvePrivateSendErrorType,
   RegisterAppPlan,
+  PrepareSendErrorType,
   ScanBagErrorType,
+  SendPlan,
+  SendStatus,
   ShieldPlan,
+  SubmitSendErrorType,
   SubmitShieldErrorType,
 } from "@ghostbags/sdk/actions";
 import { serveProver } from "@ghostbags/sdk/prover-worker";
@@ -223,9 +229,10 @@ export const proveFailure = (error: ProvePrivateSendErrorType): string => error.
 
 export const serveInWorker = (): void => serveProver(self);
 
-export const shield = async (bag: Bag): Promise<bigint> => {
+export const shield = async (bag: Bag, state: BagState): Promise<bigint> => {
   const shieldPlan: ShieldPlan = await prepareShield(client, {
     bag,
+    state,
     token: "0x0000000000000000000000000000000000000002",
     amount: 100_000n,
   });
@@ -263,6 +270,23 @@ export const balance = async (bag: Bag, state?: BagState): Promise<bigint> => {
 
 export const scanFailure = (error: ScanBagErrorType): string => error._tag;
 
+export const send = async (bag: Bag, state: BagState, to: string): Promise<bigint> => {
+  const plan: SendPlan = await prepareSend(client, {
+    bag,
+    state,
+    to,
+    token: "0x0000000000000000000000000000000000000002",
+    amount: 40n,
+  });
+  const statuses: Array<SendStatus["status"]> = [];
+  const sent = await submitSend(client, { ...plan, onStatus: (status) => statuses.push(status.status) });
+  const again = await client.submitSend(await client.prepareSend({ bag, state: plan.state, to, token: plan.token, amount: 1n }));
+  return plan.fees.network + sent.blockNumber + again.nonce + BigInt(statuses.length);
+};
+
+export const sendFailure = (error: PrepareSendErrorType | SubmitSendErrorType): string =>
+  error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
@@ -286,6 +310,7 @@ export const tagOf = (error: unknown): string => {
     case "CryptoLoadError":
     case "CryptoNotLoadedError":
     case "IndexerUnavailableError":
+    case "InsufficientBalanceError":
     case "InvalidAmountTextError":
     case "InvalidAppChangeError":
     case "InvalidAppFeeError":
@@ -302,14 +327,19 @@ export const tagOf = (error: unknown): string => {
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
     case "InvalidPrivateSendError":
+    case "InvalidSendAmountError":
     case "InvalidShieldAmountError":
     case "KeyBundleMismatchError":
+    case "MergeNeededError":
     case "NoWalletAccountError":
+    case "ProverTimeoutError":
     case "ProverWorkerError":
     case "RefundFailedError":
     case "RefundNotAvailableError":
     case "RefundRejectedError":
     case "RpcRequestError":
+    case "SendNotLandedError":
+    case "SendRejectedError":
     case "ServiceNotConfiguredError":
     case "ShieldFailedError":
     case "ShieldNotFoundError":
@@ -319,6 +349,7 @@ export const tagOf = (error: unknown): string => {
     case "UnknownAssetError":
     case "UnknownShieldStatusError":
     case "ValueNotConservedError":
+    case "VerifierUnavailableError":
     case "WalletRejectedError":
     case "WrongAppKeyError":
     case "WrongPasswordError":

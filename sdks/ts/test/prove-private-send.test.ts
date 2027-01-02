@@ -101,6 +101,11 @@ const replyingWorker = (reply: unknown): Prover => {
   return workerProver(channel.port1);
 };
 
+const silentWorker = (timeoutMs: number): Prover => {
+  const channel = new MessageChannel();
+  return workerProver(channel.port1, { timeoutMs });
+};
+
 beforeAll(async () => {
   await loadCrypto({ wasm: wasm() });
   sender = openBag(new Uint8Array(32).fill(0x03));
@@ -189,5 +194,13 @@ describe("provePrivateSend with a worker prover", () => {
     );
 
     expect(error._tag).toBe("ProverWorkerError");
+  });
+
+  it("rejects with a ProverTimeoutError when the worker does not reply in time", async () => {
+    const error = await rejection(() =>
+      provePrivateSend(clientWith(silentWorker(50)), parameters()),
+    );
+
+    expect(error).toMatchObject({ _tag: "ProverTimeoutError", timeoutMs: 50 });
   });
 });

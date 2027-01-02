@@ -45,7 +45,7 @@ const withMethods = client.extend(ghostActions);
 
 - `transport` connects to the chain. `custom(provider)` takes any EIP-1193 wallet. `http(url)` takes an RPC URL.
 - `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
-- `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
+- `now`, `sleep` and `randomBytes` are optional. By default, the client uses the system clock, `setTimeout` and `crypto.getRandomValues`.
 - `prover` is optional. By default, proofs run on the calling thread (`localProver()`). `workerProver(worker)` runs them in a Web Worker (see [Private send proof](#private-send-proof)).
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
 
@@ -233,8 +233,8 @@ const bundle = await getBundle(sender, { ghostAddress: "gb1…" });
 A **Shield** moves tokens from the wallet into a new **Note** of the **Bag**. It waits in the **Shield queue** for the **Screener**. Amounts are `bigint` values in base units: the tokens have 6 decimals, so 0.1 is `100_000n`.
 
 ```ts
-import { createGhostClient, custom, loadCrypto, openBag } from "@ghostbags/sdk";
-import { prepareShield, submitShield } from "@ghostbags/sdk/actions";
+import { createGhostClient, custom, http, loadCrypto, openBag } from "@ghostbags/sdk";
+import { prepareShield, scanBag, submitShield } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 
 await loadCrypto();
@@ -243,9 +243,11 @@ const client = createGhostClient({
   chain: xLayerTestnet,
   appId,
   transport: custom(window.okxwallet),
+  indexer: http(indexerUrl),
 });
 
-const plan = await prepareShield(client, { bag, token, amount: 100_000n });
+const state = await scanBag(client, { bag, state: savedState });
+const plan = await prepareShield(client, { bag, state, token, amount: 100_000n });
 showFees(plan.protocolFee, plan.appFee, plan.netAmount);
 const { shieldId, transactionHash } = await submitShield(client, plan);
 ```
@@ -253,19 +255,23 @@ const { shieldId, transactionHash } = await submitShield(client, plan);
 - `prepareShield` reads the **Protocol fee** and the **App fee** of `client.appId` from the **Pool**, and checks the minimum (0.1), the per-shield cap (100), the pool cap (5,000 USD) and **Pause**. It makes the hidden owner and the memo of the note for the net amount, in the self channel of the **Bag**, so a restore from the 24 words finds the note. It sends no transaction. Show the fees of the plan to the user before `submitShield`.
 - The plan accepts at most the **App fee** that it shows (`maxAppFeeBps`). If the fee goes up before the transaction is in a block, the **Shield** reverts.
 - `submitShield` sends the plan from `account`, or from the first account of the wallet. If the token allowance of the **Pool** is too small, it first sends an `approve` of `amount` and waits for it. It returns when the **Shield** is in the queue, with the shield ID and the hash of each transaction.
-- To find the next free message number of the self channel, `prepareShield` reads the `ShieldQueued` events of the **Pool** in blocks of 100. Prepare the next shield of a **Bag** after the last one is in a block.
-- After a **Bag** has sent a **Private send**, give `prepareShield` the latest state from `scanBag` (`{ bag, state, token, amount }`). The change of a send is in the self channel too, and its message number is not in a `ShieldQueued` event, so the shield starts from the next message number of the state.
+- To find the next free message number of the self channel, `prepareShield` reads the memos of the queued **Shields** from the indexer (`GET /shield-memos`). `state.shieldMemos` keeps the next shield ID to read and the tags of queued **Shields** of the **Bag** that are ahead of `state.channels.self.nextMessage`, so each prepare reads only the new shields. A state with no `shieldMemos` reads from shield 1.
+- `plan.state` is the **Bag** state with the message number of this **Shield** used and the new `shieldMemos`. Keep it, also when you do not submit, and pass it to the next `prepareShield` or `prepareSend`, so that 2 plans never take the same message number.
+- `state` is the latest **Bag** state from `scanBag`, or the `plan.state` of the last `prepareShield` or `prepareSend`. The change of a send is in the self channel too, and its message number is not in a `ShieldQueued` event, so the shield starts from `state.channels.self.nextMessage`. For a new **Bag**, `scanBag(client, { bag })` gives the first state. A state of another chain, **Pool** or **Bag** rejects with `BagStateMismatchError`.
 
-| Error                      | When                                                                                                                                                                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `InvalidShieldAmountError` | The amount is not positive. Field: `amount`                                                                                                                                                                  |
-| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                                                                                  |
-| `ShieldRejectedError`      | The **Pool** refuses the **Shield**, and no transaction was sent. Field: `reason`, for example `ShieldTooSmall`, `ShieldTooLarge`, `PoolCapExceeded`, `ShieldsPaused`, `TokenNotApproved` or `AppFeeTooHigh` |
-| `ShieldFailedError`        | The approval or the shield transaction reverted, or it has no `ShieldQueued` event. Field: `transactionHash`                                                                                                 |
-| `NoWalletAccountError`     | The plan has no `account`, and the wallet has no account                                                                                                                                                     |
-| `CryptoNotLoadedError`     | `loadCrypto` did not run                                                                                                                                                                                     |
-| `WalletRejectedError`      | The wallet rejected the transaction                                                                                                                                                                          |
-| `RpcRequestError`          | The chain RPC failed                                                                                                                                                                                         |
+| Error                       | When                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `InvalidShieldAmountError`  | The amount is not positive. Field: `amount`                                                                                                                                                                  |
+| `BagStateMismatchError`     | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                                                                                          |
+| `ContractNotDeployedError`  | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                                                                                  |
+| `ShieldRejectedError`       | The **Pool** refuses the **Shield**, and no transaction was sent. Field: `reason`, for example `ShieldTooSmall`, `ShieldTooLarge`, `PoolCapExceeded`, `ShieldsPaused`, `TokenNotApproved` or `AppFeeTooHigh` |
+| `ShieldFailedError`         | The approval or the shield transaction reverted, or it has no `ShieldQueued` event. Field: `transactionHash`                                                                                                 |
+| `NoWalletAccountError`      | The plan has no `account`, and the wallet has no account                                                                                                                                                     |
+| `CryptoNotLoadedError`      | `loadCrypto` did not run                                                                                                                                                                                     |
+| `ServiceNotConfiguredError` | The client has no `indexer`. Field: `service`                                                                                                                                                                |
+| `IndexerUnavailableError`   | No indexer gave the memos of the queued **Shields**                                                                                                                                                          |
+| `WalletRejectedError`       | The wallet rejected the transaction                                                                                                                                                                          |
+| `RpcRequestError`           | The chain RPC failed                                                                                                                                                                                         |
 
 ### Shield status
 
@@ -355,6 +361,76 @@ state = await scanBag(client, { bag, state });
 | `CryptoNotLoadedError`      | `loadCrypto` did not run                                                                                                                                                           |
 | `RpcRequestError`           | The chain RPC failed                                                                                                                                                               |
 
+## Private send
+
+`prepareSend` plans a **Private send** and shows its fees. `submitSend` proves it, sends it to a **Verifier node** and returns when the result is in a block.
+
+```ts
+import { createGhostClient, custom, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import { prepareSend, scanBag, submitSend } from "@ghostbags/sdk/actions";
+import { xLayerTestnet } from "@ghostbags/sdk/chains";
+
+const client = createGhostClient({
+  chain: xLayerTestnet,
+  transport: custom(window.okxwallet),
+  verifiers: fallback([http(node1), http(node2), http(node3)]),
+  indexer: http(indexerUrl),
+});
+
+const state = await scanBag(client, { bag, state: savedState });
+try {
+  const plan = await prepareSend(client, {
+    bag,
+    state,
+    to: ghostAddress,
+    token,
+    amount: 40_000_000n,
+  });
+  saveState(plan.state);
+  if (await userAccepts(plan.amount, plan.fees.network, plan.total)) {
+    const { transactionHash } = await submitSend(client, {
+      ...plan,
+      onStatus: ({ status }) => showProgress(status),
+    });
+    showDone(transactionHash);
+  }
+} catch (error) {
+  if (isGhostBagsError(error) && error._tag === "InsufficientBalanceError") {
+    showError(`You need ${error.required} base units`);
+  }
+}
+```
+
+- `prepareSend` reads the **Network fee** of the nodes (`GET /network-fee`) and picks the notes: the smallest unspent **Note** of the token that holds `amount` and the fee, or else the 2 **Notes** with the smallest sum that do. `plan.fees.network` is the **Network fee**, `plan.total` is `amount` plus the fee, and `plan.change` goes back to the **Bag** as a new **Note**.
+- A send spends at most 2 **Notes**. If the **Bag balance** is enough but no 2 **Notes** are, `prepareSend` rejects with `MergeNeededError`, and `largestSend` is the largest amount that you can send now.
+- `prepareSend` reads all notes from the indexer to make the Merkle path of each spent **Note**, so the indexer does not learn which **Notes** the **Bag** spends. It checks the root against the **Pool** (`isRecentRoot`).
+- For another **Bag**, `prepareSend` reads the **Key bundle** of `to` from the indexer and checks it against `GhostDirectory` (as `getBundle` does). The first payment to that **Bag** has a handshake memo. After `scanBag` has found that handshake in a leaf, the next payments to the same **Bag** have tagged memos in its channel. A send to `bag.ghostAddress` uses the self channel and reads no **Key bundle**.
+- The change **Note** uses the self channel of the **Bag**, with the first message number from `state.channels.self.nextMessage` that no queued **Shield** uses. `prepareShield` uses the same rule. `plan.state` is the **Bag** state with this message number and the channel changes used. Keep `plan.state` after `prepareSend`, also when you do not submit, so that the next plan uses a new message number.
+- `submitSend` makes the proof with the `prover` of the client, then sends it with `POST /verify` to the first node of `verifiers`. When a node does not answer, answers with a 5xx status, or rate-limits the request, the SDK sends the same proof to the next node. It does not make a new proof.
+- Then it reads `GET /status/{proofHash}` every 500 ms until the result is `landed`, and finds the `NotesCommitted` event of the send on the chain. If the **Leader** does not know the proof (for example after a restart), or refuses it for a short time (`PreviousResultNotLanded`, `NotEnoughSignatures`, `ChainUnavailable`, `LeaderUnavailable`, `NotLeader` or `Unavailable`), the SDK sends the same proof again until `timeoutMs`.
+- `onStatus` gets `{ status: "proving" }`, then `{ status, proofHash }` for each new status of the nodes: `checking`, `signed`, `landed`.
+- The notes stay unspent until the result is in a block. If the nodes refuse the proof, `submitSend` rejects with `SendRejectedError`, and no **Note** is spent. If the result is not in a block after `timeoutMs` (default 120000), it rejects with `SendNotLandedError`: a signed result can still land later, so scan the **Bag** before you spend the same **Notes** again.
+- `submitSend` returns `proofHash`, `nonce` (the **Pool** nonce of the result), `transactionHash` and `blockNumber`. Scan the **Bag** after it to see the spent **Notes** and the change **Note**.
+
+| Error                       | When                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `InvalidSendAmountError`    | `amount` is not a positive number of base units. Field: `amount`                                                  |
+| `InsufficientBalanceError`  | The **Bag** does not hold `amount` and the **Network fee**. Fields: `token`, `required`, `available`              |
+| `MergeNeededError`          | The balance is enough, but no 2 **Notes** are. Fields: `token`, `required`, `available`, `largestSend`            |
+| `BundleNotFoundError`       | `to` has no registered **Key bundle**. Field: `ghostAddress`                                                      |
+| `BundleNotRegisteredError`  | The indexer gave a **Key bundle** that is not in `GhostDirectory`. Fields: `ghostAddress`, `commitment`           |
+| `KeyBundleMismatchError`    | The indexer gave a **Key bundle** that is not the bundle of `to`. Do not pay. Field: `ghostAddress`               |
+| `InvalidGhostAddressError`  | `to` is not a `gb1` address                                                                                       |
+| `ServiceNotConfiguredError` | The client has no `verifiers` or no `indexer`. Field: `service`                                                   |
+| `VerifierUnavailableError`  | No node gave the **Network fee**, or no node took the proof                                                       |
+| `SendRejectedError`         | The nodes refused the proof, for example because a **Note** is spent. Fields: `proofHash`, `code` (the node code) |
+| `SendNotLandedError`        | The result was not in a block after `timeoutMs`. Fields: `proofHash`, `status` (the last status), `timeoutMs`     |
+| `IndexerUnavailableError`   | No indexer URL gave the notes                                                                                     |
+| `InvalidIndexerNotesError`  | The indexer answer is wrong, or it has another commitment at the leaf of a spent **Note**. Field: `reason`        |
+| `BagStateMismatchError`     | The state is for another chain, **Pool** or **Bag**. Field: `field`                                               |
+| `ProverTimeoutError`        | The prover worker did not reply in time. Field: `timeoutMs`                                                       |
+| `RpcRequestError`           | The chain RPC failed                                                                                              |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.
@@ -400,7 +476,7 @@ serveProver(self);
 - The SDK pads a send with 1 input or 1 output with a value-0 dummy **Note**, so each proof has 2 inputs and 2 outputs.
 - The proof is valid for one chain and one **Pool**. Its `memoHash` is `keccak256(domain ‖ keccak256(memos[0]) ‖ keccak256(memos[1]))`, where `domain` comes from the chain ID and the `ghostPool` address of the client's chain. A proof for one **Pool** does not verify for another.
 - `proofHash` is `keccak256(proof)`.
-- `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file.
+- `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file. If the worker does not reply in `timeoutMs` (default 120000), the action rejects with `ProverTimeoutError`; start a new worker then.
 - In a browser on a server CPU, one proof takes about 185 ms, on the main thread or in a worker. A phone is slower.
 
 | Error                      | When                                                                                        |
@@ -412,6 +488,7 @@ serveProver(self);
 | `CryptoNotLoadedError`     | `loadCrypto()` was not called                                                               |
 | `CryptoLoadError`          | The worker cannot load the WASM module                                                      |
 | `ProverWorkerError`        | The worker reply is not a proof, for example because the worker runs another SDK version    |
+| `ProverTimeoutError`       | The worker did not reply in `timeoutMs`, for example because it stopped. Field: `timeoutMs` |
 
 ## Errors
 

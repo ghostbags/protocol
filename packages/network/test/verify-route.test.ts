@@ -256,3 +256,16 @@ describe("GET /status/{proofHash}", () => {
     expect(field(reply.body, "error")).toBe("InvalidProofHash");
   }, 30_000);
 });
+
+describe("GET /network-fee", () => {
+  it("gives the Network fee of the node on every node", async () => {
+    const committee = await startVerifyCommittee(fakeTransactChain(sends), {
+      VERIFIER_NETWORK_FEE: "2500",
+    });
+    for (const url of committee.urls) {
+      const response = await fetch(`${url}/network-fee`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ networkFee: "2500" });
+    }
+  }, 30_000);
+});
