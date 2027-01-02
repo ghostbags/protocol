@@ -22,7 +22,8 @@
     "test": "vp test run",
     "vectors": "node scripts/write-vectors.ts",
     "sample-proofs": "node scripts/write-sample-proofs.ts",
-    "committee-keys": "node scripts/write-committee-keys.ts"
+    "committee-keys": "node scripts/write-committee-keys.ts",
+    "screener-key": "node scripts/write-screener-key.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",

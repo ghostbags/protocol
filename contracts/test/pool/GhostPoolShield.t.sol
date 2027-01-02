@@ -7,7 +7,7 @@ import {GhostPool} from "../../src/GhostPool.sol";
 import {IProofVerifier} from "../../src/IProofVerifier.sol";
 import {FixedPoolSettings} from "../../src/pool/FixedPoolSettings.sol";
 import {PoolBase} from "../../src/pool/PoolBase.sol";
-import {IPoolSettings, PoolSettings} from "../../src/pool/PoolSettings.sol";
+import {IPoolSettings, PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {ShieldQueue} from "../../src/pool/ShieldQueue.sol";
 import {AppRegistrationVector, AppRegistrationVectors} from "../utils/AppRegistrationVectors.sol";
 import {ChangeablePoolSettings} from "../utils/ChangeablePoolSettings.sol";
@@ -301,7 +301,19 @@ contract GhostPoolShieldTest is Test {
         address[] memory tokens = new address[](2);
         tokens[0] = address(first);
         tokens[1] = address(second);
-        return new FixedPoolSettings(tokens, MIN_SHIELD, MAX_SHIELD, POOL_CAP, PROTOCOL_FEE_BPS, shieldsPaused);
+        return new FixedPoolSettings(
+            tokens,
+            MIN_SHIELD,
+            MAX_SHIELD,
+            POOL_CAP,
+            PROTOCOL_FEE_BPS,
+            shieldsPaused,
+            ScreeningSettings({
+                screenerKeyHash: keccak256("screener"),
+                refundDelay: 24 hours,
+                protocolFeeRecipient: makeAddr("treasury")
+            })
+        );
     }
 
     function settingsOf(uint32 asset, uint16 protocolFeeBps, bool shieldsPaused)
