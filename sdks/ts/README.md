@@ -236,6 +236,31 @@ const { status } = await getShieldStatus(client, { shieldId });
 | `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                 |
 | `RpcRequestError`          | The chain RPC failed                                                                                        |
 
+### Refund
+
+```ts
+import { prepareRefund, submitRefund } from "@ghostbags/sdk/actions";
+
+const plan = await prepareRefund(client, { shieldId });
+showRefund(plan.token, plan.amount);
+const { amount, transactionHash } = await submitRefund(client, plan);
+```
+
+- `prepareRefund` reads the **Shield** and checks with the **Pool** that the depositor can take the **Refund** now. It sends no transaction. The plan holds the token and the whole amount of the **Shield**. Fees are paid only on an **Approve**, so a **Refund** gives back the full amount.
+- Only the depositor gets the **Refund**. `account` is the depositor. With no `account`, the action uses the first account of the wallet.
+- `submitRefund` sends the **Refund** and returns when it is in a block, with the refunded amount and the transaction hash.
+
+| Error                      | When                                                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `RefundNotAvailableError`  | The **Shield** waits in the queue, and the refund delay has not ended. Fields: `shieldId`, `availableAt` (Unix seconds)    |
+| `RefundRejectedError`      | The **Pool** refuses the **Refund**, and no transaction was sent. Fields: `shieldId`, `reason`, for example `NotDepositor` |
+| `RefundFailedError`        | The transaction reverted or has no `ShieldRefunded` event. Fields: `shieldId`, `transactionHash`                           |
+| `ShieldNotFoundError`      | The **Pool** has no shield with this ID, or the ID is below 1. Field: `shieldId`                                           |
+| `NoWalletAccountError`     | The parameters have no `account`, and the wallet has no account                                                            |
+| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                |
+| `WalletRejectedError`      | The wallet rejected the transaction                                                                                        |
+| `RpcRequestError`          | The chain RPC failed                                                                                                       |
+
 ## Private send proof
 
 A **Private send** spends 1 or 2 **Notes** of a **Bag** and makes 1 or 2 new **Notes**. The SDK makes its STARK proof on the device with `@orbinum/crypto` 0.3.1 (`orbinum/transfer/v1-n2`). The proof is about 175 to 180 KB.

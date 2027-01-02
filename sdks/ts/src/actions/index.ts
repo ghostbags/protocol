@@ -23,6 +23,13 @@ export type {
   PrepareRegisterBundleReturnType,
   RegisterBundlePlan,
 } from "./prepare-register-bundle.ts";
+export { prepareRefund } from "./prepare-refund.ts";
+export type {
+  PrepareRefundErrorType,
+  PrepareRefundParameters,
+  PrepareRefundReturnType,
+  RefundPlan,
+} from "./prepare-refund.ts";
 export { prepareShield } from "./prepare-shield.ts";
 export type {
   PrepareShieldErrorType,
@@ -48,6 +55,12 @@ export type {
   SubmitRegisterBundleParameters,
   SubmitRegisterBundleReturnType,
 } from "./submit-register-bundle.ts";
+export { submitRefund } from "./submit-refund.ts";
+export type {
+  SubmitRefundErrorType,
+  SubmitRefundParameters,
+  SubmitRefundReturnType,
+} from "./submit-refund.ts";
 export { submitShield } from "./submit-shield.ts";
 export type {
   SubmitShieldErrorType,

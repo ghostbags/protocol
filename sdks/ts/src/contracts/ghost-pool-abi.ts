@@ -123,4 +123,45 @@ export const ghostPoolAbi = [
     ],
   },
   { type: "error", name: "UnknownShield", inputs: [{ name: "shieldId", type: "uint256" }] },
+  {
+    type: "function",
+    name: "refund",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "shieldId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    type: "event",
+    name: "ShieldRefunded",
+    inputs: [
+      { name: "shieldId", type: "uint256", indexed: true },
+      { name: "depositor", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "error",
+    name: "NotDepositor",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "caller", type: "address" },
+    ],
+  },
+  {
+    type: "error",
+    name: "RefundNotAvailable",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "availableAt", type: "uint256" },
+    ],
+  },
+  {
+    type: "error",
+    name: "ShieldNotRefundable",
+    inputs: [
+      { name: "shieldId", type: "uint256" },
+      { name: "status", type: "uint8" },
+    ],
+  },
 ] as const;

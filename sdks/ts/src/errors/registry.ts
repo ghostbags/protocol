@@ -30,6 +30,9 @@ import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
+import { RefundFailedError } from "./refund-failed-error.ts";
+import { RefundNotAvailableError } from "./refund-not-available-error.ts";
+import { RefundRejectedError } from "./refund-rejected-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
 import { ServiceNotConfiguredError } from "./service-not-configured-error.ts";
 import { ShieldFailedError } from "./shield-failed-error.ts";
@@ -74,6 +77,9 @@ export const GHOST_BAGS_ERRORS = {
   KeyBundleMismatchError,
   NoWalletAccountError,
   ProverWorkerError,
+  RefundFailedError,
+  RefundNotAvailableError,
+  RefundRejectedError,
   RpcRequestError,
   ServiceNotConfiguredError,
   ShieldFailedError,

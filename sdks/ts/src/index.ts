@@ -64,6 +64,9 @@ export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.t
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
 export { ProverWorkerError } from "./errors/prover-worker-error.ts";
+export { RefundFailedError } from "./errors/refund-failed-error.ts";
+export { RefundNotAvailableError } from "./errors/refund-not-available-error.ts";
+export { RefundRejectedError } from "./errors/refund-rejected-error.ts";
 export { RpcRequestError } from "./errors/rpc-request-error.ts";
 export { ServiceNotConfiguredError } from "./errors/service-not-configured-error.ts";
 export { ShieldFailedError } from "./errors/shield-failed-error.ts";

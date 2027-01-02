@@ -260,6 +260,9 @@ export const tagOf = (error: unknown): string => {
     case "KeyBundleMismatchError":
     case "NoWalletAccountError":
     case "ProverWorkerError":
+    case "RefundFailedError":
+    case "RefundNotAvailableError":
+    case "RefundRejectedError":
     case "RpcRequestError":
     case "ServiceNotConfiguredError":
     case "ShieldFailedError":
