@@ -34,12 +34,26 @@ export const packAddress = (field: string, value: Hex): Result<string, DigestFie
     ? Result.ok(hexBody(value).toLowerCase())
     : Result.err(fieldError(field, "a 20-byte address (lowercase or EIP-55 checksum)"));
 
-const packChain = (chain: ProofChain): Result<string, DigestFieldError> =>
-  packUint256("chainId", chain.chainId).andThen((chainId) =>
-    packAddress("pool", chain.pool).map(
-      (pool) => `${hexBody(stringToHex(PROOF_CHAIN_TAG))}${chainId}${pool}`,
+const packContract = (
+  field: string,
+  chainId: bigint,
+  contract: Hex,
+): Result<string, DigestFieldError> =>
+  packUint256("chainId", chainId).andThen((chain) =>
+    packAddress(field, contract).map(
+      (address) => `${hexBody(stringToHex(PROOF_CHAIN_TAG))}${chain}${address}`,
     ),
   );
+
+export const contractDomain = (
+  field: string,
+  chainId: bigint,
+  contract: Hex,
+): Result<string, DigestFieldError> =>
+  packContract(field, chainId, contract).map((packed) => hexBody(keccak256(`0x${packed}`)));
+
+const packChain = (chain: ProofChain): Result<string, DigestFieldError> =>
+  packContract("pool", chain.chainId, chain.pool);
 
 export const encodeProofChainDomain = (chain: ProofChain): Result<Hex, DigestFieldError> =>
   packChain(chain).map((packed): Hex => `0x${packed}`);

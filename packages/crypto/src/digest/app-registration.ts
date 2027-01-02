@@ -2,7 +2,7 @@ import { Result } from "better-result";
 import { keccak256, stringToHex } from "viem";
 import type { Hex } from "../vectors/file.ts";
 import type { DigestFieldError } from "./result-digest.ts";
-import { fieldError, hexBody, packAddress, packUint256, PROOF_CHAIN_TAG } from "./result-digest.ts";
+import { contractDomain, fieldError, hexBody, packAddress, packUint256 } from "./result-digest.ts";
 
 export const APP_REGISTRATION_TAG = "GhostBags.v1.registerApp";
 
@@ -23,20 +23,13 @@ const packUint16 = (field: string, value: number): Result<string, DigestFieldErr
     ? Result.ok(value.toString(16).padStart(4, "0"))
     : Result.err(fieldError(field, `an integer from 0 to ${UINT16_MAX}`));
 
-const ghostPassDomain = (chainId: bigint, ghostPass: Hex): Result<string, DigestFieldError> =>
-  packUint256("chainId", chainId).andThen((chain) =>
-    packAddress("ghostPass", ghostPass).map((address) =>
-      hexBody(keccak256(`${stringToHex(PROOF_CHAIN_TAG)}${chain}${address}`)),
-    ),
-  );
-
 const nameHash = (name: string): string => hexBody(keccak256(stringToHex(name)));
 
 export const encodeAppRegistration = (
   fields: AppRegistrationFields,
 ): Result<Hex, DigestFieldError> =>
   Result.gen(function* () {
-    const domain = yield* ghostPassDomain(fields.chainId, fields.ghostPass);
+    const domain = yield* contractDomain("ghostPass", fields.chainId, fields.ghostPass);
     const holder = yield* packAddress("holder", fields.holder);
     const feeRecipient = yield* packAddress("feeRecipient", fields.feeRecipient);
     const feeBps = yield* packUint16("feeBps", fields.feeBps);
