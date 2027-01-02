@@ -829,12 +829,13 @@ The token of a **Note** is the token whose asset in the pool settings (`tokens()
 
 Each **Verifier node** serves these routes over HTTP. The bodies are JSON. Integers that can be larger than 2^53 - 1, such as a nonce, are decimal strings.
 
-| Route                     | Response                                                                                                                                                          |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null` |
-| `GET /pending`            | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below          |
-| `POST /verify`            | Takes the proof of a **Private send** and gives back the signed `transact` result. See "Verify route" below                                                       |
-| `GET /status/{proofHash}` | The state of a proof. See "Verify route" below                                                                                                                    |
+| Route                     | Response                                                                                                                                                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`             | `{ "service": "verifier", "status": "ok", "nodeId": 1, "lastNonce": "12" }`. `nodeId` is 1, 2 or 3. `lastNonce` is the last nonce that the node signed, or `null`                                                     |
+| `GET /pending`            | The **Pending feed**: a stream of server-sent events (`text/event-stream`) with the signed results that wait for a **Relayer**. See "Pending feed" below                                                              |
+| `POST /verify`            | Takes the proof of a **Private send** and gives back the signed `transact` result. See "Verify route" below                                                                                                           |
+| `GET /status/{proofHash}` | The state of a proof. See "Verify route" below                                                                                                                                                                        |
+| `GET /network-fee`        | `{ "networkFee": "2000" }`: the **Network fee** that this node takes, in base units of the token, as a decimal string (`VERIFIER_NETWORK_FEE`). A node with no **Pool** gives status 503 and the code `NotConfigured` |
 
 The verifier `status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root. A node with no **Pool** says `ok`.
 

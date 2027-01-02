@@ -30,6 +30,7 @@ import {
 
 export const VERIFY_PATH = "/verify";
 export const STATUS_PATH = "/status";
+export const NETWORK_FEE_PATH = "/network-fee";
 export const FORWARD_TAG = "GhostBags.v1.forward";
 export const FORWARDED_BY_HEADER = "x-ghostbags-forwarded-by";
 export const FORWARD_SIGNATURE_HEADER = "x-ghostbags-forward-signature";
@@ -400,6 +401,11 @@ const handleStatus = async (deps: VerifyRouteDeps, value: string): Promise<Reply
     : { status: 200, body: wireProofStatus(proofHash, status) };
 };
 
+const networkFeeReply = (deps: VerifyRouteDeps): Reply =>
+  deps.transact === undefined
+    ? NOT_CONFIGURED
+    : { status: 200, body: { networkFee: deps.transact.networkFee.toString() } };
+
 export const maxVerifyBodyBytes = (maxProofBytes: number): number => 2 * maxProofBytes + 64 * 1024;
 
 export const maxInternalBodyBytes = (maxProofBytes: number): number =>
@@ -415,5 +421,9 @@ export const verifyRoutes = (deps: VerifyRouteDeps, maxBodyBytes: number) =>
     })
     .get(`${STATUS_PATH}/:proofHash`, async (c) => {
       const reply = await handleStatus(deps, c.req.param("proofHash"));
+      return c.json(reply.body, reply.status);
+    })
+    .get(NETWORK_FEE_PATH, (c) => {
+      const reply = networkFeeReply(deps);
       return c.json(reply.body, reply.status);
     });

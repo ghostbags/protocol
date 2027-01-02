@@ -87,6 +87,7 @@ For X Layer testnet, use the seed of the node (for example `TESTNET_VERIFIER_1_M
 | `POST /internal/pending`  | Node to node: the **Leader** gives a signed result to the other nodes for their feeds                                         |
 | `POST /verify`            | Takes the proof of a **Private send** and answers with the signed `transact` result. See [Verify route](#verify-route)        |
 | `GET /status/{proofHash}` | The state of a proof: `checking`, `signed`, `landed` or `rejected`                                                            |
+| `GET /network-fee`        | `{ "networkFee": "2000" }`: the lowest fee that this node takes for a **Private send**, in base units                         |
 
 `status` is `degraded` when the last read of the **Pool** logs failed or when the notes of the node do not match the chain root.
 
