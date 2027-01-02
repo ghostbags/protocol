@@ -1,8 +1,8 @@
 {
   "contract": "CommitteeVerifier",
   "chainId": 1952,
-  "address": "0x8a158afF17a6beC471192d3Dba7dFeF2C3082741",
-  "transactionHash": "0xd58c12a333a0a49ab3020d9d3e083db1136834b1866c11c9ed031063ef6c182f",
-  "blockNumber": 50412310,
+  "address": "0xbB1Ac018E64896dA1659Ce3aefbD7Dbf46853bCa",
+  "transactionHash": "0x261fa9f1a0e103780757ae4f45c6af5586ad221900aac7846f4b40544fa65915",
+  "blockNumber": 50417618,
   "deployer": "0xd49B620418D774b15A6b7bA86c3802682e6fBDe2"
 }
