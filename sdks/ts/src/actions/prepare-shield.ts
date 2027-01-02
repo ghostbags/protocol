@@ -16,8 +16,9 @@ import { InvalidShieldAmountError } from "../errors/invalid-shield-amount-error.
 import { ShieldRejectedError } from "../errors/shield-rejected-error.ts";
 import { toChainError } from "../errors/to-chain-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
+import { queuedSelfTags, shieldMemoCursor } from "../memos/queued-self-tags.ts";
+import type { QueuedSelfTagsError } from "../memos/queued-self-tags.ts";
 import { takeSelfMessage } from "../memos/self-message.ts";
-import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
 import { throwOnError } from "../shell/throw-on-error.ts";
 
 export type PrepareShieldParameters = {
@@ -43,6 +44,7 @@ export type ShieldPlan = {
   readonly netAmount: bigint;
   readonly hiddenOwner: Hex;
   readonly memo: Hex;
+  readonly state: BagState;
 };
 
 export type PrepareShieldReturnType = ShieldPlan;
@@ -53,6 +55,7 @@ export type PrepareShieldErrorType =
   | ContractNotDeployedError
   | CryptoNotLoadedError
   | InvalidShieldAmountError
+  | QueuedSelfTagsError
   | ShieldRejectedError;
 
 type ShieldQuote = {
@@ -118,8 +121,13 @@ const prepare = async (
     });
     const appId = client.appId ?? 0;
     const quote = yield* Result.await(quoteShield(client, pool, parameters, appId));
-    const usedTags = yield* Result.await(shieldMemoTags(client, pool));
-    const { messageNumber } = yield* takeSelfMessage(parameters.bag, state.channels.self, usedTags);
+    const queued = yield* Result.await(queuedSelfTags(client, state));
+    const { messageNumber, self } = yield* takeSelfMessage(
+      parameters.bag,
+      state.channels.self,
+      queued.tags,
+    );
+    const shieldMemos = yield* shieldMemoCursor(parameters.bag, self, queued);
     const shielded = yield* sealShieldNote({
       bag: parameters.bag,
       asset: quote.asset,
@@ -146,6 +154,7 @@ const prepare = async (
       netAmount: quote.netAmount,
       hiddenOwner: shielded.hiddenOwner,
       memo: shielded.memo,
+      state: { ...state, channels: { ...state.channels, self }, shieldMemos },
     });
   });
 

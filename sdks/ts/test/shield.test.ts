@@ -43,7 +43,18 @@ const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> 
       isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
   );
 
-const plan: ShieldPlan = {
+beforeAll(async () => {
+  const require = createRequire(import.meta.url);
+  await loadCrypto({
+    wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
+  });
+});
+
+const bag = () => openBag(new Uint8Array(32).fill(0x05));
+
+const stateOf = (owner: Bag) => emptyBagState(1952, POOL, owner);
+
+const planOf = (): ShieldPlan => ({
   pool: POOL,
   account: undefined,
   token: TOKEN,
@@ -58,18 +69,8 @@ const plan: ShieldPlan = {
   netAmount: 99_600n,
   hiddenOwner: `0x${"00".repeat(48)}`,
   memo: `0x11${"00".repeat(100)}`,
-};
-
-beforeAll(async () => {
-  const require = createRequire(import.meta.url);
-  await loadCrypto({
-    wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
-  });
+  state: stateOf(bag()),
 });
-
-const bag = () => openBag(new Uint8Array(32).fill(0x05));
-
-const stateOf = (owner: Bag) => emptyBagState(1952, POOL, owner);
 
 describe("prepareShield", () => {
   it.each([0n, -1n])("refuses the amount %s before any RPC call", async (amount) => {
@@ -124,7 +125,7 @@ describe("submitShield", () => {
   it("refuses a wallet with no account before it sends anything", async () => {
     const { calls, client } = clientWith({ eth_accounts: async () => [] });
 
-    const error = await rejectionOf(() => submitShield(client, plan));
+    const error = await rejectionOf(() => submitShield(client, planOf()));
 
     expect(error._tag).toBe("NoWalletAccountError");
     expect(calls).toStrictEqual(["eth_accounts"]);
@@ -134,7 +135,7 @@ describe("submitShield", () => {
     const rejected = Object.assign(new Error("User rejected the request."), { code: 4001 });
     const { client } = clientWith({ eth_accounts: () => Promise.reject(rejected) });
 
-    const error = await rejectionOf(() => submitShield(client, plan));
+    const error = await rejectionOf(() => submitShield(client, planOf()));
 
     expect(error._tag).toBe("WalletRejectedError");
   });

@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { setTimeout as sleep } from "node:timers/promises";
+import { startIndexer } from "@ghostbags/network";
+import type { RunningIndexer } from "@ghostbags/network";
 import { hiddenOwner, openTagged } from "@orbinum/crypto";
 import {
   concatHex,
@@ -15,7 +18,7 @@ import {
   toHex,
 } from "viem";
 import type { Address, Hex } from "viem";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   getShieldStatus,
   prepareRefund,
@@ -127,6 +130,30 @@ type Setup = {
   readonly token: Address;
   readonly holder: Address;
   readonly bag: Bag;
+  readonly indexer: RunningIndexer;
+};
+
+const startShieldIndexer = async (pool: Address): Promise<RunningIndexer> => {
+  const started = await startIndexer({
+    RPC_URL: RPC,
+    PORT: "0",
+    INDEXER_DIRECTORY_ADDRESS: pool,
+    INDEXER_DIRECTORY_FROM_BLOCK: "0",
+    INDEXER_POOL_ADDRESS: pool,
+    INDEXER_POOL_FROM_BLOCK: "0",
+    INDEXER_POLL_MS: "20",
+  });
+  return started.isOk() ? started.value : expect.fail(started.error.message);
+};
+
+const shieldsIndexed = async (indexer: RunningIndexer, count: number): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if ((indexer.shieldMemos()?.memos.length ?? 0) >= count) {
+      return;
+    }
+    await sleep(25);
+  }
+  expect.fail(`The indexer did not read ${count} queued shields.`);
 };
 
 describe("shield into the queue on a local chain", () => {
@@ -216,13 +243,24 @@ describe("shield into the queue on a local chain", () => {
       args: [user, 1_000_000_000n],
     });
     await publicClient.waitForTransactionReceipt({ hash: minted });
+    const indexer = await startShieldIndexer(pool);
     state.setup = {
-      client: createGhostClient({ chain, appId, transport: http(RPC) }),
+      client: createGhostClient({
+        chain,
+        appId,
+        transport: http(RPC),
+        indexer: http(`http://127.0.0.1:${indexer.port}`),
+      }),
       pool,
       token,
       holder: user,
       bag: openBag(new Uint8Array(32).fill(0x05)),
+      indexer,
     };
+  });
+
+  afterAll(async () => {
+    await state.setup?.indexer.close();
   });
 
   const setup = (): Setup => state.setup ?? expect.fail("no setup");
@@ -299,7 +337,8 @@ describe("shield into the queue on a local chain", () => {
   });
 
   it("gives the next Shield of the same Bag the next message number of its self channel", async () => {
-    const { client, pool, token, holder, bag } = setup();
+    const { client, pool, token, holder, bag, indexer } = setup();
+    await shieldsIndexed(indexer, 1);
 
     const plan = await prepareShield(client, {
       bag,
@@ -314,6 +353,8 @@ describe("shield into the queue on a local chain", () => {
     expect(shielded.approvalTransactionHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(openedNote(bag, plan, 1)).toBeUndefined();
     expect(openedNote(bag, plan, 2)).toMatchObject({ value: "99600000", asset: 1 });
+    expect(plan.state.channels.self.nextMessage).toBe(3);
+    expect(plan.state.shieldMemos?.next).toBe(2n);
   });
 
   it("starts after the self-channel messages of the Bag state, which can hold change notes", async () => {
@@ -377,7 +418,13 @@ describe("shield into the queue on a local chain", () => {
 
   it("refuses a Refund before the refund delay, with the time it opens", async () => {
     const { client, pool, token, holder, bag } = setup();
-    const plan = await prepareShield(client, { bag, token, amount: MIN_SHIELD, account: holder });
+    const plan = await prepareShield(client, {
+      bag,
+      state: stateOf(client, pool, bag),
+      token,
+      amount: MIN_SHIELD,
+      account: holder,
+    });
     const { shieldId } = await submitShield(client, plan);
     const queued = await publicClient.readContract({
       address: pool,

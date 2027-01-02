@@ -9,7 +9,8 @@ import type { GhostClientData } from "../client/create-ghost-client.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import { planPaymentMemos } from "../memos/plan-payment-memos.ts";
 import type { PaymentMemoPlan, PlanPaymentMemosError } from "../memos/plan-payment-memos.ts";
-import { shieldMemoTags } from "../pool/shield-memo-tags.ts";
+import { queuedSelfTags, shieldMemoCursor } from "../memos/queued-self-tags.ts";
+import type { QueuedSelfTagsError } from "../memos/queued-self-tags.ts";
 
 export type SendMemoRequest = {
   readonly bag: Bag;
@@ -25,7 +26,11 @@ export type PlanSendMemos<E> = (
   request: SendMemoRequest,
 ) => Promise<Result<PaymentMemoPlan, E>>;
 
-export type BagSendMemosError = ChainError | GetBundleErrorType | PlanPaymentMemosError;
+export type BagSendMemosError =
+  | ChainError
+  | GetBundleErrorType
+  | PlanPaymentMemosError
+  | QueuedSelfTagsError;
 
 const receiverOf = async (
   client: GhostClientData,
@@ -44,13 +49,15 @@ const receiverOf = async (
 export const bagSendMemos: PlanSendMemos<BagSendMemosError> = async (client, pool, request) =>
   Result.gen(async function* () {
     const receiver = yield* Result.await(receiverOf(client, request.bag, request.to));
-    const queuedSelfTags = yield* Result.await(shieldMemoTags(client, pool));
-    return planPaymentMemos({
+    const queued = yield* Result.await(queuedSelfTags(client, request.state));
+    const plan = yield* planPaymentMemos({
       bag: request.bag,
       state: request.state,
       receiver,
       payment: request.payment,
       change: request.change,
-      queuedSelfTags,
+      queuedSelfTags: queued.tags,
     });
+    const shieldMemos = yield* shieldMemoCursor(request.bag, plan.state.channels.self, queued);
+    return Result.ok({ ...plan, state: { ...plan.state, shieldMemos } });
   });

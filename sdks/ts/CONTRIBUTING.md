@@ -16,7 +16,7 @@ Read the SDK rules in the repository README first. This file tells you where the
 | `src/bag/<helper-name>.ts`     | One pure Bag helper, for example `src/bag/open-bag.ts`, and the seed storage adapter type                     |
 | `src/client/`                  | `createGhostClient` and the client types                                                                      |
 | `src/contracts/`               | The ABIs, the contract addresses of a chain and the revert reason of a contract call                          |
-| `src/pool/`                    | Chain reads of the **Pool** that more than one action can use, for example the memo tags of the shields       |
+| `src/pool/`                    | Chain reads of the **Pool** that more than one action can use, for example the spent nullifiers               |
 | `src/prover/`                  | `localProver`, `workerProver`, the prover worker messages, and the `@ghostbags/sdk/prover-worker` entry point |
 | `src/transports/`              | `http`, `custom`, `fallback`, and the adapter to viem transports                                              |
 | `src/errors/<error-name>.ts`   | One Ghost Bags error class                                                                                    |

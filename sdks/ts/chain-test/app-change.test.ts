@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { startIndexer } from "@ghostbags/network";
+import type { RunningIndexer } from "@ghostbags/network";
 import {
   bytesToHex,
   concatHex,
@@ -14,7 +16,7 @@ import {
   parseAbi,
 } from "viem";
 import type { Address, Hex } from "viem";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   getApp,
   getAppEarnings,
@@ -143,6 +145,20 @@ type Setup = {
   readonly holder: Address;
   readonly newRecipient: Address;
   readonly owner: Address;
+  readonly indexer: RunningIndexer;
+};
+
+const startShieldIndexer = async (pool: Address): Promise<RunningIndexer> => {
+  const started = await startIndexer({
+    RPC_URL: RPC,
+    PORT: "0",
+    INDEXER_DIRECTORY_ADDRESS: pool,
+    INDEXER_DIRECTORY_FROM_BLOCK: "0",
+    INDEXER_POOL_ADDRESS: pool,
+    INDEXER_POOL_FROM_BLOCK: "0",
+    INDEXER_POLL_MS: "20",
+  });
+  return started.isOk() ? started.value : expect.fail(started.error.message);
 };
 
 const submitAccepted = async (client: GhostClient, plan: AppChangePlan) => {
@@ -209,15 +225,26 @@ describe("App fee changes and earnings on a local chain", () => {
       args: [user, 1_000_000_000n],
     });
     await publicClient.waitForTransactionReceipt({ hash: minted });
+    const indexer = await startShieldIndexer(pool);
     state.setup = {
-      client: createGhostClient({ chain, appId, transport: http(RPC) }),
+      client: createGhostClient({
+        chain,
+        appId,
+        transport: http(RPC),
+        indexer: http(`http://127.0.0.1:${indexer.port}`),
+      }),
       appId,
       pool,
       token,
       holder: user,
       newRecipient,
       owner,
+      indexer,
     };
+  });
+
+  afterAll(async () => {
+    await state.setup?.indexer.close();
   });
 
   const setup = (): Setup => state.setup ?? expect.fail("no setup");

@@ -59,6 +59,11 @@ export type TokenAsset = {
   readonly asset: number;
 };
 
+export type ShieldMemoCursor = {
+  readonly next: bigint;
+  readonly selfTags: ReadonlyArray<Hex>;
+};
+
 export type BagState = {
   readonly chainId: number;
   readonly pool: Address;
@@ -68,4 +73,5 @@ export type BagState = {
   readonly channels: BagChannels;
   readonly tokens: ReadonlyArray<TokenAsset>;
   readonly notes: ReadonlyArray<BagNote>;
+  readonly shieldMemos?: ShieldMemoCursor;
 };

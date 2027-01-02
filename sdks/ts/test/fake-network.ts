@@ -50,6 +50,7 @@ const chainAbi = parseAbi([
   "function tokens() view returns (address[])",
   "function assetOf(address token) view returns (uint32)",
   "function registeredBlock(bytes32 commitment) view returns (uint256)",
+  "function quoteShield(address token, uint256 amount, uint256 appId) view returns ((uint32 asset, uint16 protocolFeeBps, uint16 appFeeBps, uint256 protocolFee, uint256 appFee, uint256 netAmount))",
 ]);
 
 const notesCommitted = parseAbiItem(
@@ -67,6 +68,10 @@ export type CommittedLog = {
 };
 
 export type FakePool = {
+  readonly shieldMemos: () => ReadonlyArray<Hex>;
+  readonly queueShield: (memo: Hex) => bigint;
+  readonly shieldMemoReads: () => ReadonlyArray<string>;
+  readonly readShieldMemos: (from: string) => void;
   readonly leaves: () => ReadonlyArray<Leaf>;
   readonly isSpent: (nullifier: Hex) => boolean;
   readonly logs: () => ReadonlyArray<CommittedLog>;
@@ -78,8 +83,19 @@ export const fakePool = (initial: ReadonlyArray<Leaf>): FakePool => {
   const leaves = [...initial];
   const spent = new Set<string>();
   const logs: Array<CommittedLog> = [];
+  const shieldMemos: Array<Hex> = [];
+  const shieldMemoReads: Array<string> = [];
   let block = FIRST_BLOCK + 10n;
   return {
+    shieldMemos: () => shieldMemos,
+    queueShield: (memo) => {
+      shieldMemos.push(memo);
+      return BigInt(shieldMemos.length);
+    },
+    shieldMemoReads: () => shieldMemoReads,
+    readShieldMemos: (from) => {
+      shieldMemoReads.push(from);
+    },
     leaves: () => leaves,
     isSpent: (nullifier) => spent.has(nullifier.toLowerCase()),
     logs: () => logs,
@@ -176,6 +192,19 @@ const answerCall = (pool: FakePool, bundles: ReadonlyArray<Bag>, data: Hex): Hex
           ? BUNDLE_BLOCK
           : 0n,
       });
+    case "quoteShield":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "quoteShield",
+        result: {
+          asset: 1,
+          protocolFeeBps: 10,
+          appFeeBps: 0,
+          protocolFee: call.args[1] / 1000n,
+          appFee: 0n,
+          netAmount: call.args[1] - call.args[1] / 1000n,
+        },
+      });
     default: {
       const unreachable: never = call;
       return unreachable;
@@ -264,6 +293,24 @@ const wireNote = (leaf: Leaf, leafIndex: number) => ({
 });
 
 const BUNDLE_PATH = "/bundle/";
+const SHIELD_MEMOS_PATH = "/shield-memos";
+
+const shieldMemosReply = (pool: FakePool, from: string): Response => {
+  pool.readShieldMemos(from);
+  const first = Number(from);
+  const memos = pool.shieldMemos();
+  return Response.json({
+    from,
+    shieldCount: String(memos.length),
+    next: null,
+    memos: memos.slice(Math.max(first - 1, 0)).map((memo, at) => ({
+      shieldId: String(Math.max(first, 1) + at),
+      memo,
+      blockNumber: String(FIRST_BLOCK),
+      transactionHash: TX_HASH,
+    })),
+  });
+};
 
 const bundleReply = (bundles: ReadonlyArray<Bag>, ghostAddress: string): Response => {
   const bag = bundles.find((known) => known.ghostAddress === ghostAddress);
@@ -276,6 +323,9 @@ export const indexerFetch =
   (pool: FakePool, bundles: ReadonlyArray<Bag> = []): Fetch =>
   async (input) => {
     const url = new URL(String(input));
+    if (url.pathname === SHIELD_MEMOS_PATH) {
+      return shieldMemosReply(pool, url.searchParams.get("from") ?? "1");
+    }
     if (url.pathname.startsWith(BUNDLE_PATH)) {
       return bundleReply(bundles, url.pathname.slice(BUNDLE_PATH.length));
     }
