@@ -41,14 +41,14 @@ describe("stepService", () => {
       name: "relayer",
       url: "http://relayer.example",
       state: "unknown",
-      reason: null,
+      reason: undefined,
       failures: 0,
       healthAlert: false,
-      health: null,
-      address: null,
-      balance: null,
+      health: undefined,
+      address: undefined,
+      balance: undefined,
       lowBalance: false,
-      checkedAt: null,
+      checkedAt: undefined,
     });
   });
 
@@ -62,7 +62,7 @@ describe("stepService", () => {
       address: ADDRESS,
       balance: 5000n,
       checkedAt: AT,
-      health: OK.status === "up" ? OK.health : null,
+      health: OK.status === "up" ? OK.health : undefined,
     });
   });
 
@@ -131,7 +131,7 @@ describe("stepService", () => {
       state: "down",
       reason: "The health route does not answer.",
       address: ADDRESS,
-      health: OK.status === "up" ? OK.health : null,
+      health: OK.status === "up" ? OK.health : undefined,
     });
   });
 

@@ -37,14 +37,14 @@ export type ServiceState = "unknown" | "ok" | "degraded" | "down";
 
 export type ServiceView = MonitorTarget & {
   readonly state: ServiceState;
-  readonly reason: string | null;
+  readonly reason: string | undefined;
   readonly failures: number;
   readonly healthAlert: boolean;
-  readonly health: ObservedHealth | null;
-  readonly address: Address | null;
-  readonly balance: bigint | null;
+  readonly health: ObservedHealth | undefined;
+  readonly address: Address | undefined;
+  readonly balance: bigint | undefined;
   readonly lowBalance: boolean;
-  readonly checkedAt: string | null;
+  readonly checkedAt: string | undefined;
 };
 
 type AlertBase = {
@@ -80,27 +80,27 @@ export const initialView = (target: MonitorTarget): ServiceView => ({
   name: target.name,
   url: target.url,
   state: "unknown",
-  reason: null,
+  reason: undefined,
   failures: 0,
   healthAlert: false,
-  health: null,
-  address: null,
-  balance: null,
+  health: undefined,
+  address: undefined,
+  balance: undefined,
   lowBalance: false,
-  checkedAt: null,
+  checkedAt: undefined,
 });
 
 type HealthOutcome = {
   readonly state: Exclude<ServiceState, "unknown">;
-  readonly reason: string | null;
-  readonly health: ObservedHealth | null;
+  readonly reason: string | undefined;
+  readonly health: ObservedHealth | undefined;
 };
 
-const healthOutcome = (check: HealthCheck, last: ObservedHealth | null): HealthOutcome => {
+const healthOutcome = (check: HealthCheck, last: ObservedHealth | undefined): HealthOutcome => {
   switch (check.status) {
     case "up":
       return check.health.status === "ok"
-        ? { state: "ok", reason: null, health: check.health }
+        ? { state: "ok", reason: undefined, health: check.health }
         : { state: "degraded", reason: DEGRADED_REASON, health: check.health };
     case "down":
       return { state: "down", reason: check.reason, health: last };

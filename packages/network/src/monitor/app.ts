@@ -41,11 +41,11 @@ const wireView = (view: ServiceView): WireServiceView => ({
   name: view.name,
   url: view.url,
   state: view.state,
-  reason: view.reason,
-  checkedAt: view.checkedAt,
+  reason: view.reason ?? null,
+  checkedAt: view.checkedAt ?? null,
   health: view.health?.body ?? null,
-  address: view.address,
-  balance: view.balance === null ? null : view.balance.toString(),
+  address: view.address ?? null,
+  balance: view.balance === undefined ? null : view.balance.toString(),
   lowBalance: view.lowBalance,
 });
 
@@ -57,7 +57,8 @@ export const monitorStatus = (views: ReadonlyArray<ServiceView>): WireStatus => 
   services: views.map(wireView),
 });
 
-const reasonText = (view: ServiceView): string => (view.reason === null ? "" : ` (${view.reason})`);
+const reasonText = (view: ServiceView): string =>
+  view.reason === undefined ? "" : ` (${view.reason})`;
 
 const balanceText = (view: ServiceView): string => (view.lowBalance ? ", low balance" : "");
 
