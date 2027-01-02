@@ -398,6 +398,21 @@ The vectors for seed `0x03` to seed `0x7f` are one handshake and 2 tagged memos 
 
 The TypeScript test opens each handshake with `openHandshake(receiverSeed, 0, memo)` and `openOutgoing(senderSeed, 0, outgoingIndex, memo)`, and each tagged memo with `openTagged(channel, messageNumber, memo)`. It also checks the tags, the ghost address and the commitment.
 
+## Suite `view-keys`
+
+**View keys** of **Bags**, encoded and decoded. [`interfaces.md`](interfaces.md#view-key) gives the format. Each vector is a valid **View key** (`valid` is `true`) or a string that a reader must refuse (`valid` is `false`).
+
+| Field     | Value                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`    | A unique sentence                                                                                                                                                        |
+| `valid`   | `true` or `false`                                                                                                                                                        |
+| `text`    | The **View key** string, `gbview1.` and URL-safe base64                                                                                                                  |
+| `bagSeed` | Valid only: the **Bag seed** (32 bytes) that gives `owner`, the self channel and the nullifiers. It is a public test seed.                                               |
+| `viewKey` | Valid only: the decoded fields `chainId`, `pool` (lowercase), `owner`, `selfChannel`, `channels` (`self`, `inbound`, `outbound`) and `notes` (`commitment`, `nullifier`) |
+| `reason`  | Invalid only: `format`, `version`, `length` or `field`                                                                                                                   |
+
+The TypeScript test decodes each valid `text` to `viewKey`, encodes it to the same `text`, and checks `owner`, the self channel and each nullifier against the library with `bagSeed`. It checks that each invalid `text` is refused with its `reason`.
+
 ## Suite `commit-shields`
 
 `commitShields` results of the **Committee**, in order, for chain 31337 and a **Pool** at `0x5eed0000000000000000000000000000000000b1`. The first result commits shields 1 and 2 to the empty tree with nonce 0. The second commits shield 3 after them with nonce 1. The shields use the hidden owners, memos, assets and net amounts of the `shield-notes` vectors. [`interfaces.md`](interfaces.md#commit-shields) gives the formats.

@@ -361,6 +361,49 @@ state = await scanBag(client, { bag, state });
 | `CryptoNotLoadedError`      | `loadCrypto` did not run                                                                                                                                                           |
 | `RpcRequestError`           | The chain RPC failed                                                                                                                                                               |
 
+## View key
+
+A **View key** gives an auditor read-only access to a **Bag**. `exportViewKey(bag, state)` gives the **View key** as one string, and `scanViewKey` lists the **Notes** that the **Bag** received and sent, and which of them are spent.
+
+```ts
+import { exportViewKey } from "@ghostbags/sdk";
+import { scanBag, scanViewKey } from "@ghostbags/sdk/actions";
+
+const state = await scanBag(client, { bag, state: savedState });
+const viewKey = exportViewKey(bag, state);
+
+let view = await scanViewKey(auditorClient, { viewKey });
+view = await scanViewKey(auditorClient, { viewKey, state: view });
+```
+
+- The **View key** is `gbview1.` and then URL-safe base64. It holds the chain ID and the **Pool**, the owner of the **Bag**, the key of its self channel, the keys and the message counters of its payment channels (to and from other **Bags**), and the nullifier of each **Note** in the state. It does not hold the **Bag seed** or the spending key. `docs/interfaces.md` in the repository gives the byte format.
+- Scan the **Bag** with `scanBag` just before the export, so that the **View key** has the latest channels and nullifiers.
+- The **View key** cannot spend or sign. It has no key that makes a proof, a memo of a new payment or an App signature. `prepareSend`, `prepareUnshield` and `provePrivateSend` reject with `NoSpendingKeyError` for a **Bag** whose spending key is not the key of its owner, for example a **Bag** made from the values of a **View key**.
+- Treat the **View key** as secret. It shows every **Note** and value that it can find to anyone who has it. You cannot revoke it: it also shows later **Notes** in the channels that it holds.
+- `scanViewKey` works like `scanBag`: it reads all notes from the indexer, checks the root, and returns a new state that you give to the next call. With no state, it reads every note of the **Pool**. The client must be on the chain and the **Pool** of the **View key**.
+- `view.notes` lists each **Note** in leaf order with `direction`: `received` (shields, change and payments to the **Bag**) or `sent` (payments from the **Bag** to another **Bag**, with `receiver`, the owner of the receiver). Each **Note** also has `leafIndex`, `commitment`, `token`, `asset`, `value`, `blinding`, `channel`, `messageNumber`, `blockNumber`, `transactionHash` and `spent`.
+- `spent` is `spent` or `unspent` for a received **Note** that was in the state at the export: `scanViewKey` reads `nullifierSpent` of the **Pool** with its nullifier. It is `unknown` for every other **Note**.
+
+What a **View key** cannot see:
+
+- **Spent status of later Notes.** The nullifier of a **Note** needs the spending key. A **Note** that the **Bag** gets after the export (a **Shield**, a change, a payment) shows `spent: "unknown"`. A sent **Note** belongs to the receiver, so its status is always `unknown`.
+- **New channels.** A payment from a **Bag** that pays this **Bag** for the first time after the export opens a new channel, and only the **Bag seed** opens it. The **View key** does not show that payment or the later payments in that channel. In the same way, it does not show the payments that this **Bag** sends to a new receiver after the export.
+- Export a new **View key** to include the new channels and nullifiers.
+
+What a **View key** sees: every **Note** of the self channel (shields and change, also after the export), and every payment in the channels that it holds, before and after the export, in both directions. This includes the first payment of each channel (the handshake). A channel to a receiver that was still `pending` at the export opens when its handshake is in a leaf.
+
+| Error                                                 | When                                                                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `InvalidViewKeyError`                                 | The string is not a **View key**. Field: `reason`: `format`, `version` (a later version), `length` or `field` (a bad value)               |
+| `ViewKeyMismatchError`                                | The **View key** is for another chain or **Pool** than the client. Field: `field`                                                         |
+| `BagStateMismatchError`                               | `exportViewKey`: the state is of another **Bag**. `scanViewKey`: the state is for another chain, **Pool** or **View key**. Field: `field` |
+| `ServiceNotConfiguredError`                           | The client has no `indexer`. Field: `service`                                                                                             |
+| `IndexerUnavailableError`, `InvalidIndexerNotesError` | As in `scanBag`                                                                                                                           |
+| `UnknownAssetError`                                   | A **Note** has an asset that the pool settings do not have. Field: `asset`                                                                |
+| `ContractNotDeployedError`                            | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                               |
+| `CryptoNotLoadedError`                                | `loadCrypto` did not run                                                                                                                  |
+| `RpcRequestError`                                     | The chain RPC failed                                                                                                                      |
+
 ## Private send
 
 `prepareSend` plans a **Private send** and shows its fees. `submitSend` proves it, sends it to a **Verifier node** and returns when the result is in a block.
@@ -427,6 +470,7 @@ try {
 | `IndexerUnavailableError`   | No indexer URL gave the notes                                                                                     |
 | `InvalidIndexerNotesError`  | The indexer answer is wrong, or it has another commitment at the leaf of a spent **Note**. Field: `reason`        |
 | `BagStateMismatchError`     | The state is for another chain, **Pool** or **Bag**. Field: `field`                                               |
+| `NoSpendingKeyError`        | The spending key of `bag` is not the key of its owner, for example values from a **View key**                     |
 | `ProverTimeoutError`        | The prover worker did not reply in time. Field: `timeoutMs`                                                       |
 | `RpcRequestError`           | The chain RPC failed                                                                                              |
 
@@ -478,16 +522,17 @@ serveProver(self);
 - `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file. If the worker does not reply in `timeoutMs` (default 120000), the action rejects with `ProverTimeoutError`; start a new worker then.
 - In a browser on a server CPU, one proof takes about 185 ms, on the main thread or in a worker. A phone is slower.
 
-| Error                      | When                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------- |
-| `InvalidPrivateSendError`  | A field is bad, for example 3 inputs, a bad digest or a bad path. Field: `field`            |
-| `ValueNotConservedError`   | The inputs are not the outputs and the fee. Fields: `inputTotal`, `outputTotal`, `fee`      |
-| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                 |
-| `TransferProveError`       | `@orbinum/crypto` refused the witness, for example because the same **Note** is spent twice |
-| `CryptoNotLoadedError`     | `loadCrypto()` was not called                                                               |
-| `CryptoLoadError`          | The worker cannot load the WASM module                                                      |
-| `ProverWorkerError`        | The worker reply is not a proof, for example because the worker runs another SDK version    |
-| `ProverTimeoutError`       | The worker did not reply in `timeoutMs`, for example because it stopped. Field: `timeoutMs` |
+| Error                      | When                                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `InvalidPrivateSendError`  | A field is bad, for example 3 inputs, a bad digest or a bad path. Field: `field`              |
+| `ValueNotConservedError`   | The inputs are not the outputs and the fee. Fields: `inputTotal`, `outputTotal`, `fee`        |
+| `ContractNotDeployedError` | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                   |
+| `TransferProveError`       | `@orbinum/crypto` refused the witness, for example because the same **Note** is spent twice   |
+| `CryptoNotLoadedError`     | `loadCrypto()` was not called                                                                 |
+| `NoSpendingKeyError`       | The spending key of `bag` is not the key of its owner, for example values from a **View key** |
+| `CryptoLoadError`          | The worker cannot load the WASM module                                                        |
+| `ProverWorkerError`        | The worker reply is not a proof, for example because the worker runs another SDK version      |
+| `ProverTimeoutError`       | The worker did not reply in `timeoutMs`, for example because it stopped. Field: `timeoutMs`   |
 
 ## Unshield
 
@@ -535,6 +580,7 @@ const { transactionHash } = await submitUnshield(client, plan);
 | `UnshieldProveError`                                  | `@orbinum/crypto` refused the witness                                                                                                                 |
 | `ServiceNotConfiguredError`                           | The client has no `indexer` or no `verifiers`. Field: `service`                                                                                       |
 | `BagStateMismatchError`                               | The state is for another chain, **Pool** or **Bag**. Field: `field`                                                                                   |
+| `NoSpendingKeyError`                                  | The spending key of `bag` is not the key of its owner, for example values from a **View key**                                                         |
 | `IndexerUnavailableError`, `InvalidIndexerNotesError` | As in `scanBag`                                                                                                                                       |
 | `ContractNotDeployedError`                            | The chain has no `GhostPool`. Fields: `contract`, `chainId`                                                                                           |
 | `CryptoNotLoadedError`                                | `loadCrypto` did not run                                                                                                                              |

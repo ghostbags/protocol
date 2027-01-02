@@ -106,6 +106,36 @@ tagged    = 0x11 ‖ tag (16 bytes) ‖ note ciphertext (84 bytes)
 - Every memo in the self channel (a **Shield**, the change of a send or an **Unshield**, a payment to the **Bag** itself) takes its number with one rule: the first number from the next number of the **Bag** state whose tag is not in a `ShieldQueued` memo. The next number of the state is then that number plus 1. A **Shield** always starts from the state, so it does not use the number of a change note, and a change does not use the number of a queued **Shield**.
 - The receiver opens a handshake with `openHandshake(receiverSeed, 0, memo)` and gets the channel and the note. It keeps the note and the channel only when the note commitment is the leaf. Then it watches the tags of the channel from message 1.
 
+## View key
+
+A **View key** is read-only access to a **Bag**. It is one string: `gbview1.` and then the bytes below in URL-safe base64 with no padding. The `1` is the version. A reader refuses another version.
+
+| Bytes | Field                                                               |
+| ----- | ------------------------------------------------------------------- |
+| 8     | `chainId`, big-endian                                               |
+| 20    | `pool`, the `GhostPool` address                                     |
+| 48    | `owner`, the owner digest of the **Bag**                            |
+| 32    | The key of the self channel, `selfChannel(seed, 0)`                 |
+| 4     | The next message number of the self channel, from 1                 |
+| 4     | The count of inbound channels, then for each one the 40 bytes below |
+| 32    | The channel key                                                     |
+| 4     | The next message number, from 1                                     |
+| 4     | `openedAt`, the leaf of the handshake that opened it                |
+| 4     | The count of outbound channels, then for each one the bytes below   |
+| 1     | The status: 0 is pending, 1 is open                                 |
+| 48    | `receiver`, the owner digest of the receiver                        |
+| 32    | The channel key                                                     |
+| 4     | The outgoing index of its handshake                                 |
+| 4     | Only when open: the next message number, from 1                     |
+| 4     | Only when open: `openedAt`                                          |
+| 4     | The count of notes, then for each one the 96 bytes below            |
+| 48    | The note commitment                                                 |
+| 48    | Its nullifier, `nullifier(commitment, spendingKey)`                 |
+
+All numbers are big-endian. Every digest must be canonical. A reader refuses a wrong prefix or base64 (`format`), another version (`version`), too few or too many bytes (`length`), and a bad digest, a message number of 0 or an unknown status (`field`).
+
+The **View key** holds no **Bag seed** and no spending key. With `@orbinum/crypto` 0.3.1, the nullifier of a note needs the spending key, and opening a new handshake needs the **Bag seed**. So the **View key** carries the nullifiers of the notes that the **Bag** knows at the export, and the keys of the channels that it knows. It cannot find the status of later notes or the channels that open after the export.
+
 ## Private send memo hash
 
 A **Private send** proof (`orbinum/transfer/v1-n2` of `@orbinum/crypto` 0.3.1) has one free 32-byte public value, `memoHash`. The verifier rejects the proof when `memoHash` changes. Ghost Bags puts the proof chain domain and the 2 memos in it, so a proof is valid for one chain, one **Pool** and one pair of memos:
@@ -813,6 +843,7 @@ A token that is approved the first time gets the next asset number. A removed to
 | Shield note and memo | `sealShieldNote(parameters)`, `randomBlinding(randomBytes)`, `nextMessageNumber(channel, usedTags, first)`                                                                                                          | `GhostPool.shield(...)`, `ShieldMemo`, `KoalaBearDigest.isCanonical(digest)`                          |
 | Channel notes        | `openChannelNote({ owner, channel, messageNumber, memo, commitment })`, `channelTagWindow(channel, from, count)`, `noteNullifier(commitment, spendingKey)`                                                          |                                                                                                       |
 | Payment memos        | `sealHandshakeMemo(parameters)`, `sealTaggedMemo(parameters)`, `openHandshakeMemo(parameters)`, `outgoingMemoTag(bag, index)`, `openSentHandshake(parameters)`                                                      |                                                                                                       |
+| View key             | `encodeViewKey(viewKey)`, `decodeViewKey(text)`, `openHandshakeNote({ owner, channel, memo, commitment })`, `isSpendingKeyOf(spendingKey, owner)`                                                                   |                                                                                                       |
 | Key bundle directory | `checkKeyBundle({ ghostAddress, keyBundle })`, `keyBundleCommitment(keyBundle)`                                                                                                                                     | `GhostDirectory.registerBundle(keyBundle)`, `GhostDirectory.registeredBlock(commitment)`              |
 | Screening digest     | `screeningDigest({ chainId, pool, decision, shieldIds })`, `encodeScreeningBatch(batch)`, `screenerPublicKey(seed)`                                                                                                 | `GhostPool.screeningDigest(decision, batch)`, `GhostPool.approve`, `reject`, `refund`                 |
 | Commit shields       | `commitShieldsResult({ chainId, pool, nonce, tree, shields })`, `shieldCommitment(shield)`, `encodeCommitShieldsPublicData(data)`, `decodeCommitShieldsPublicData(publicData)`, `commitShieldsProofHash(shieldIds)` | `GhostPool.commitShields(result, signatures)`, `GhostPool.resultDigest(kind, result)`, `SignedResult` |
@@ -928,16 +959,23 @@ The **Indexer** reads the chain and serves these routes over HTTP. The bodies ar
 A client finds the **Notes** of a **Bag** from `/notes` alone, so the indexer does not learn which notes belong to the **Bag**. Every SDK does these steps, in leaf order, from the first leaf that it has not read:
 
 1. Add each commitment to its own copy of the note tree. It needs only the right edge of the tree: one node for each of the 20 levels.
-2. For a tagged memo (101 bytes, format byte `0x11`), take the tag (bytes 1 to 16) and look for it in the tags of each known channel: the self channel, each inbound channel (opened by a handshake to the **Bag**) and each open outbound channel (opened by a handshake of the **Bag**). The tags of a channel are `channelTags(channel, 1, count)`, for the message numbers from 1 to 256 past the next number of the channel. Skip a memo with no known tag. A tag of an outbound channel only moves the next number of that channel: the note belongs to the receiver.
+2. For a tagged memo (101 bytes, format byte `0x11`), take the tag (bytes 1 to 16) and look for it in the tags of each known channel: the self channel, each inbound channel (opened by a handshake to the **Bag**) and each open outbound channel (opened by a handshake of the **Bag**). The tags of a channel are `channelTags(channel, 1, count)`, for the message numbers from 1 to 256 past the next number of the channel. Skip a memo with no known tag. The note of a tag of an outbound channel belongs to the receiver: it is a sent note, and its owner is the receiver of the channel.
 3. Open the memo with `openTagged(channel, n, memo)`. Keep the note only when `noteCommitment(value, asset, owner, blinding)` is the commitment of the leaf. A note whose commitment is another one is fake, and the client drops it. Its message number still counts as used.
 4. For a handshake memo (1317 bytes, format byte `0x12`), try `openHandshake(seed, 0, memo)`. When it opens and the note commitment is the leaf, keep the note (message 0) and add its channel as an inbound channel with next number 1. When the commitment is another one, drop the note and the channel. When it does not open, compare the outgoing tag (bytes 1121 to 1136) with `outgoingTag(seed, 0, i)` for `i` from 0 to 64 past the next outgoing index. On a match, `openOutgoing(seed, 0, i, memo)` gives the channel and the receiver's owner: mark that outbound channel open, and set the next outgoing index past `i`.
 5. The nullifier of the note is `nullifier(commitment, spendingKey)`. Two leaves with the same commitment have the same nullifier, and only one of them can be spent, so the client keeps the first one.
 6. At the last page, the root of its tree must be the `root` of the answer, and `isRecentRoot(root)` of the **Pool** must be true. Else the answer is wrong.
 7. A **Note** is spent when `nullifierSpent(nullifier)` of the **Pool** is true.
 
-Step 4 needs the **Bag seed**. A client with only the channels and the nullifiers of a **Bag** can do the other steps for the channels that it knows, but it cannot find a new handshake.
+Step 4 needs the **Bag seed**, and step 5 needs the spending key. A client with a **View key** does the steps in "Reading a Bag with a View key".
 
 The token of a **Note** is the token whose asset in the pool settings (`tokens()` and `assetOf(token)` of `settings()`) is the asset of the note.
+
+### Reading a Bag with a View key
+
+A client with a **View key** does steps 1 to 3, 6 and 7 of "Finding the notes of a Bag" with the channels of the **View key**. It keeps the first of 2 leaves with the same commitment. It does these steps in place of steps 4 and 5:
+
+- For a handshake memo, it opens message 0 of each channel that it knows. The message key is `mk0 = SHAKE256(len(label) ‖ label ‖ channel)`, 32 bytes, with the label `orbinum/v1/message-key` and a one-byte length. The note is ChaCha20-Poly1305 with the key `mk0`, a zero nonce and the additional data `memo[0..1137]` (the format byte, the X-Wing ciphertext and the outgoing tag), over `memo[1233..1317]`. The plaintext is the value (16 bytes, little-endian), the asset (4 bytes, little-endian) and the blinding (48 bytes). The note counts only when its commitment with the owner of the channel is the leaf: the **Bag** owner for an inbound channel, the receiver for an outbound channel. A pending outbound channel becomes open at that leaf.
+- A received note in the **View key** list has its nullifier from the list, and step 7 gives its spent status. Every other note has an unknown spent status. A sent note belongs to the receiver, so its spent status is unknown.
 
 ### Sending a Private send
 
