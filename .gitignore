@@ -18,3 +18,4 @@ contracts/deployments/31337/
 
 packages/network/env/*.env
 packages/network/locks/
+packages/examples/*.seed

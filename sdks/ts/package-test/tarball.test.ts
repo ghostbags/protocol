@@ -417,17 +417,19 @@ export const tagOf = (error: unknown): string => {
     case "InvalidMemoNoteError":
     case "InvalidMnemonicError":
     case "InvalidPasswordError":
+    case "InvalidPrivateKeyError":
     case "InvalidPrivateSendError":
     case "InvalidSendAmountError":
     case "InvalidShieldAmountError":
     case "InvalidUnshieldError":
     case "InvalidViewKeyError":
+    case "InvalidWalletRequestError":
     case "KeyBundleMismatchError":
     case "MergedNoteNotFoundError":
     case "NoSpendingKeyError":
-    case "NoWalletAccountError":
     case "NoteNotInTreeError":
     case "NoteTooSmallError":
+    case "NoWalletAccountError":
     case "ProverTimeoutError":
     case "ProverWorkerError":
     case "RefundFailedError":

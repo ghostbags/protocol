@@ -11,7 +11,7 @@ export default defineConfig({
     dts: {
       generator: "tsrs",
     },
-    exports: true,
+    exports: { devExports: true },
     tsconfig: "tsconfig.build.json",
     deps: {
       alwaysBundle: [/^@ghostbags\//],

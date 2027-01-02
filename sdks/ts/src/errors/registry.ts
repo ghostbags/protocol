@@ -39,11 +39,13 @@ import { InvalidKeyBundleError } from "./invalid-key-bundle-error.ts";
 import { InvalidMemoNoteError } from "./invalid-memo-note-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
+import { InvalidPrivateKeyError } from "./invalid-private-key-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
 import { InvalidSendAmountError } from "./invalid-send-amount-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { InvalidUnshieldError } from "./invalid-unshield-error.ts";
 import { InvalidViewKeyError } from "./invalid-view-key-error.ts";
+import { InvalidWalletRequestError } from "./invalid-wallet-request-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { MergedNoteNotFoundError } from "./merged-note-not-found-error.ts";
 import { NoSpendingKeyError } from "./no-spending-key-error.ts";
@@ -118,11 +120,13 @@ export const GHOST_BAGS_ERRORS = {
   InvalidMemoNoteError,
   InvalidMnemonicError,
   InvalidPasswordError,
+  InvalidPrivateKeyError,
   InvalidPrivateSendError,
   InvalidSendAmountError,
   InvalidShieldAmountError,
   InvalidUnshieldError,
   InvalidViewKeyError,
+  InvalidWalletRequestError,
   KeyBundleMismatchError,
   MergedNoteNotFoundError,
   NoSpendingKeyError,

@@ -22,13 +22,20 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./dist/index.mjs",
-    "./actions": "./dist/actions.mjs",
-    "./chains": "./dist/chains.mjs",
-    "./prover-worker": "./dist/prover-worker.mjs",
+    ".": "./src/index.ts",
+    "./actions": "./src/actions/index.ts",
+    "./chains": "./src/chains/index.ts",
+    "./prover-worker": "./src/prover/prover-worker.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
+    "exports": {
+      ".": "./dist/index.mjs",
+      "./actions": "./dist/actions.mjs",
+      "./chains": "./dist/chains.mjs",
+      "./prover-worker": "./dist/prover-worker.mjs",
+      "./package.json": "./package.json"
+    },
     "access": "public"
   },
   "scripts": {
