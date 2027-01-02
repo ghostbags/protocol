@@ -30,6 +30,20 @@ library PrecompileVectors {
         }
     }
 
+    function concat(PrecompileVector[] memory a, PrecompileVector[] memory b)
+        internal
+        pure
+        returns (PrecompileVector[] memory all)
+    {
+        all = new PrecompileVector[](a.length + b.length);
+        for (uint256 i = 0; i < a.length; i++) {
+            all[i] = a[i];
+        }
+        for (uint256 i = 0; i < b.length; i++) {
+            all[a.length + i] = b[i];
+        }
+    }
+
     function requireEnvelope(string memory json) private pure {
         require(sameString(VM.parseJsonString(json, ".format"), FORMAT), "vectors: unknown format");
         require(VM.parseJsonUint(json, ".version") == VERSION, "vectors: unknown version");

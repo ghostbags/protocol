@@ -9,9 +9,11 @@ import {FixedPoolSettings} from "../../src/pool/FixedPoolSettings.sol";
 import {PoolBase} from "../../src/pool/PoolBase.sol";
 import {IPoolSettings, PoolSettings, ScreeningSettings} from "../../src/pool/PoolSettings.sol";
 import {ShieldQueue} from "../../src/pool/ShieldQueue.sol";
+import {AppChangeVector, AppChangeVectors} from "../utils/AppChangeVectors.sol";
 import {AppRegistrationVector, AppRegistrationVectors} from "../utils/AppRegistrationVectors.sol";
 import {ChangeablePoolSettings} from "../utils/ChangeablePoolSettings.sol";
 import {PrecompileStubs} from "../utils/PrecompileStub.sol";
+import {PrecompileVectors} from "../utils/PrecompileVectors.sol";
 import {ShieldNoteVector, ShieldNoteVectors} from "../utils/ShieldNoteVectors.sol";
 import {ShieldTestToken} from "../utils/ShieldTestTokens.sol";
 
@@ -44,7 +46,12 @@ contract GhostPoolShieldTest is Test {
 
     function setUp() public {
         AppRegistrationVector[] memory apps = AppRegistrationVectors.read();
-        PrecompileStubs.install(AppRegistrationVectors.asPrecompileVectors(apps));
+        PrecompileStubs.install(
+            PrecompileVectors.concat(
+                AppRegistrationVectors.asPrecompileVectors(apps),
+                AppChangeVectors.asPrecompileVectors(AppChangeVectors.read())
+            )
+        );
         deployCodeTo("GhostPass.sol:GhostPass", apps[0].ghostPass);
         pass = GhostPass(apps[0].ghostPass);
         vm.prank(apps[0].holder);
@@ -141,6 +148,24 @@ contract GhostPoolShieldTest is Test {
         assertEq(changeable.getShield(later).appFeeBps, 5);
         assertEq(changeable.getShield(shieldId).protocolFeeBps, 10);
         assertEq(changeable.getShield(shieldId).appFeeBps, 30);
+    }
+
+    function test_AShieldUsesTheAppFeeThatGhostPassUsesNow() public {
+        AppChangeVector[] memory changes = AppChangeVectors.read();
+        uint256 changedAt = block.timestamp;
+        changeApp(changes[0]);
+        assertEq(pool.quoteShield(address(token), MIN_SHIELD, APP_ID).appFeeBps, 10);
+
+        changeApp(changes[1]);
+        vm.warp(changedAt + 24 hours - 1);
+        assertEq(pool.quoteShield(address(token), MIN_SHIELD, APP_ID).appFeeBps, 10);
+        uint256 early = shieldAs(depositor, token, MIN_SHIELD, APP_ID, 10);
+        assertEq(pool.getShield(early).appFeeBps, 10);
+
+        vm.warp(changedAt + 24 hours);
+        assertEq(pool.quoteShield(address(token), MIN_SHIELD, APP_ID).appFeeBps, 20);
+        vm.expectRevert(abi.encodeWithSelector(ShieldQueue.AppFeeTooHigh.selector, 20, 10));
+        shieldAs(depositor, token, MIN_SHIELD, APP_ID, 10);
     }
 
     function test_AnAmountBelowTheMinimumReverts() public {
@@ -343,6 +368,12 @@ contract GhostPoolShieldTest is Test {
     {
         vm.prank(from);
         return pool.shield(address(shieldToken), amount, note.hiddenOwner, appId, maxAppFeeBps, note.memo);
+    }
+
+    function changeApp(AppChangeVector memory change) private {
+        pass.changeApp(
+            change.appId, change.nonce, change.feeRecipient, change.feeBps, change.publicKey, change.signature
+        );
     }
 
     function expectShieldRevert(bytes memory reason, uint256 amount) private {
