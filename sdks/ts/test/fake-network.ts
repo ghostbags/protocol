@@ -1,0 +1,368 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { noteTree, noteTreeRoot, sealShieldNote } from "@ghostbags/crypto";
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeEventTopics,
+  encodeFunctionResult,
+  getAddress,
+  parseAbi,
+  parseAbiItem,
+  toHex,
+} from "viem";
+import type { Hex } from "viem";
+import { expect } from "vite-plus/test";
+import { xLayerTestnet } from "../src/chains/index.ts";
+import type { GhostChain } from "../src/chains/index.ts";
+import {
+  createGhostClient,
+  custom,
+  fallback,
+  http,
+  isGhostBagsError,
+  loadCrypto,
+} from "../src/index.ts";
+import type { Bag, Fetch, GhostBagsError, GhostClient } from "../src/index.ts";
+
+export const POOL = getAddress("0x00000000000000000000000000000000000000b0");
+export const SETTINGS = getAddress("0x00000000000000000000000000000000000000c0");
+export const TOKEN = getAddress("0x00000000000000000000000000000000000000a1");
+export const OTHER_TOKEN = getAddress("0x00000000000000000000000000000000000000a2");
+export const NETWORK_FEE = 2000n;
+export const INDEXER_URL = "https://indexer.example";
+export const NODE_URLS = [
+  "https://node1.example",
+  "https://node2.example",
+  "https://node3.example",
+] as const;
+export const TX_HASH: Hex = `0x${"ab".repeat(32)}`;
+export const BLINDING = "07000000".repeat(12);
+export const FIRST_BLOCK = 100n;
+
+const chainAbi = parseAbi([
+  "function isRecentRoot(bytes root) view returns (bool)",
+  "function nullifierSpent(bytes nullifier) view returns (bool)",
+  "function settings() view returns (address)",
+  "function tokens() view returns (address[])",
+  "function assetOf(address token) view returns (uint32)",
+]);
+
+const notesCommitted = parseAbiItem(
+  "event NotesCommitted(uint256 indexed firstLeafIndex, bytes[] commitments, bytes[] memos, bytes newRoot)",
+);
+
+export type Leaf = { readonly commitment: string; readonly memo: Hex };
+
+export type CommittedLog = {
+  readonly firstLeafIndex: number;
+  readonly commitments: ReadonlyArray<string>;
+  readonly memos: ReadonlyArray<Hex>;
+  readonly blockNumber: bigint;
+  readonly transactionHash: Hex;
+};
+
+export type FakePool = {
+  readonly leaves: () => ReadonlyArray<Leaf>;
+  readonly isSpent: (nullifier: Hex) => boolean;
+  readonly logs: () => ReadonlyArray<CommittedLog>;
+  readonly block: () => bigint;
+  readonly commit: (leaves: ReadonlyArray<Leaf>, nullifiers: ReadonlyArray<Hex>) => CommittedLog;
+};
+
+export const fakePool = (initial: ReadonlyArray<Leaf>): FakePool => {
+  const leaves = [...initial];
+  const spent = new Set<string>();
+  const logs: Array<CommittedLog> = [];
+  let block = FIRST_BLOCK + 10n;
+  return {
+    leaves: () => leaves,
+    isSpent: (nullifier) => spent.has(nullifier.toLowerCase()),
+    logs: () => logs,
+    block: () => {
+      block += 1n;
+      return block;
+    },
+    commit: (added, nullifiers) => {
+      block += 1n;
+      const log: CommittedLog = {
+        firstLeafIndex: leaves.length,
+        commitments: added.map((leaf) => leaf.commitment),
+        memos: added.map((leaf) => leaf.memo),
+        blockNumber: block,
+        transactionHash: `0x${block.toString(16).padStart(64, "0")}`,
+      };
+      leaves.push(...added);
+      nullifiers.forEach((nullifier) => spent.add(nullifier.toLowerCase()));
+      logs.push(log);
+      return log;
+    },
+  };
+};
+
+export const loadTestCrypto = async (): Promise<void> => {
+  const require = createRequire(import.meta.url);
+  await loadCrypto({
+    wasm: readFileSync(require.resolve("@orbinum/crypto/orbinum_crypto_bg.wasm")),
+  });
+};
+
+export const shieldLeaf = (owner: Bag, messageNumber: number, value: bigint): Leaf =>
+  sealShieldNote({ bag: owner, asset: 1, value, messageNumber, blinding: BLINDING }).match({
+    ok: (note) => ({ commitment: note.commitment, memo: note.memo }),
+    err: (error) => expect.fail(error.message),
+  });
+
+export const rootOf = (leaves: ReadonlyArray<Leaf>): string =>
+  noteTree(leaves.map((leaf) => leaf.commitment))
+    .andThen(noteTreeRoot)
+    .match({ ok: (root) => root, err: (error) => expect.fail(error.message) });
+
+type RpcCall = { readonly method: string; readonly params?: unknown };
+
+const firstParam = (params: unknown): object | undefined => {
+  const first: unknown = Array.isArray(params) ? params.at(0) : undefined;
+  return typeof first === "object" && first !== null ? first : undefined;
+};
+
+const callData = (params: unknown): Hex => {
+  const call = firstParam(params);
+  return typeof call === "object" &&
+    call !== null &&
+    "data" in call &&
+    typeof call.data === "string"
+    ? `0x${call.data.slice(2)}`
+    : expect.fail("eth_call without data");
+};
+
+const answerCall = (pool: FakePool, data: Hex): Hex => {
+  const call = decodeFunctionData({ abi: chainAbi, data });
+  switch (call.functionName) {
+    case "isRecentRoot":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "isRecentRoot",
+        result: call.args[0].slice(2) === rootOf(pool.leaves()),
+      });
+    case "nullifierSpent":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "nullifierSpent",
+        result: pool.isSpent(call.args[0]),
+      });
+    case "settings":
+      return encodeFunctionResult({ abi: chainAbi, functionName: "settings", result: SETTINGS });
+    case "tokens":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "tokens",
+        result: [TOKEN, OTHER_TOKEN],
+      });
+    case "assetOf":
+      return encodeFunctionResult({
+        abi: chainAbi,
+        functionName: "assetOf",
+        result: call.args[0] === TOKEN ? 1 : 2,
+      });
+    default: {
+      const unreachable: never = call;
+      return unreachable;
+    }
+  }
+};
+
+const blockOf = (value: unknown): bigint | undefined =>
+  typeof value === "string" && value.startsWith("0x") ? BigInt(value) : undefined;
+
+const logFilter = (params: unknown) => {
+  const filter = firstParam(params);
+  return filter !== undefined
+    ? {
+        fromBlock: "fromBlock" in filter ? blockOf(filter.fromBlock) : undefined,
+        toBlock: "toBlock" in filter ? blockOf(filter.toBlock) : undefined,
+        topics: "topics" in filter ? filter.topics : undefined,
+      }
+    : { fromBlock: undefined, toBlock: undefined, topics: undefined };
+};
+
+const NOTES_COMMITTED_TOPIC = encodeEventTopics({ abi: [notesCommitted] })[0];
+
+type WireLog = ReturnType<typeof wireLog>;
+
+const wireLog = (log: CommittedLog) => ({
+  address: POOL,
+  topics: encodeEventTopics({
+    abi: [notesCommitted],
+    args: { firstLeafIndex: BigInt(log.firstLeafIndex) },
+  }),
+  data: encodeAbiParameters(
+    [{ type: "bytes[]" }, { type: "bytes[]" }, { type: "bytes" }],
+    [log.commitments.map((commitment): Hex => `0x${commitment}`), [...log.memos], "0x01"],
+  ),
+  blockNumber: toHex(log.blockNumber),
+  transactionHash: log.transactionHash,
+  transactionIndex: "0x0",
+  blockHash: `0x${"cd".repeat(32)}`,
+  logIndex: "0x0",
+  removed: false,
+});
+
+const answerLogs = (pool: FakePool, params: unknown): ReadonlyArray<WireLog> => {
+  const filter = logFilter(params);
+  const topics: ReadonlyArray<unknown> = Array.isArray(filter.topics) ? filter.topics : [];
+  if (topics[0] !== NOTES_COMMITTED_TOPIC) {
+    return [];
+  }
+  return pool
+    .logs()
+    .filter(
+      (log) =>
+        (filter.fromBlock === undefined || log.blockNumber >= filter.fromBlock) &&
+        (filter.toBlock === undefined || log.blockNumber <= filter.toBlock),
+    )
+    .map(wireLog);
+};
+
+export const rpcOf = (pool: FakePool) => {
+  const calls: Array<string> = [];
+  const request = ({ method, params }: RpcCall): Promise<Hex | ReadonlyArray<WireLog>> => {
+    calls.push(method);
+    switch (method) {
+      case "eth_call":
+        return Promise.resolve(answerCall(pool, callData(params)));
+      case "eth_blockNumber":
+        return Promise.resolve(toHex(pool.block()));
+      case "eth_getLogs":
+        return Promise.resolve(answerLogs(pool, params));
+      case "eth_chainId":
+        return Promise.resolve(toHex(xLayerTestnet.id));
+      default:
+        return Promise.reject(new Error(`unexpected ${method}`));
+    }
+  };
+  return { calls, transport: custom({ request }) };
+};
+
+const wireNote = (leaf: Leaf, leafIndex: number) => ({
+  leafIndex,
+  commitment: `0x${leaf.commitment}`,
+  memo: leaf.memo,
+  blockNumber: String(FIRST_BLOCK + BigInt(leafIndex)),
+  transactionHash: TX_HASH,
+});
+
+export const indexerFetch =
+  (pool: FakePool): Fetch =>
+  async (input) => {
+    const url = new URL(String(input));
+    const from = Number(url.searchParams.get("from") ?? "0");
+    const leaves = pool.leaves();
+    return Response.json({
+      from,
+      noteCount: leaves.length,
+      root: `0x${rootOf(leaves)}`,
+      next: null,
+      notes: leaves.slice(from).map((leaf, at) => wireNote(leaf, from + at)),
+    });
+  };
+
+export type NodeReply = { readonly status: number; readonly body: unknown } | "down";
+
+export type NodeCall = {
+  readonly method: string;
+  readonly path: string;
+  readonly body: string | undefined;
+};
+
+export type FakeNode = (request: NodeCall) => NodeReply;
+
+export type NodeRequest = NodeCall & { readonly node: number };
+
+export const nodeFetches = (
+  nodes: ReadonlyArray<FakeNode>,
+  onRequest: (request: NodeRequest) => void,
+) =>
+  nodes.map((node, index): Fetch => async (input, init) => {
+    const url = new URL(String(input));
+    const request = {
+      method: init?.method ?? "GET",
+      path: url.pathname,
+      body: typeof init?.body === "string" ? init.body : undefined,
+    };
+    onRequest({ node: index + 1, ...request });
+    const reply = node(request);
+    return reply === "down"
+      ? Promise.reject(new TypeError("fetch failed: connection refused"))
+      : Response.json(reply.body, { status: reply.status });
+  });
+
+export const networkFeeNode =
+  (fee: bigint = NETWORK_FEE): FakeNode =>
+  (request) =>
+    request.path === "/network-fee"
+      ? { status: 200, body: { networkFee: fee.toString() } }
+      : { status: 404, body: { error: "NotFound", message: "no route" } };
+
+const testChain: GhostChain = {
+  ...xLayerTestnet,
+  contracts: {
+    multicall3: xLayerTestnet.contracts.multicall3,
+    ghostPool: { address: POOL, blockCreated: Number(FIRST_BLOCK) },
+  },
+};
+
+export type TestClock = {
+  readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+export const testClock = (start = 1_800_000_000_000): TestClock => {
+  let now = start;
+  return {
+    now: () => now,
+    sleep: async (ms) => {
+      now += ms;
+    },
+  };
+};
+
+export type TestClientOptions = {
+  readonly nodes?: ReadonlyArray<FakeNode>;
+  readonly onRequest?: (request: NodeRequest) => void;
+  readonly clock?: TestClock;
+};
+
+export const counterRandom = () => {
+  let next = 0;
+  return (length: number): Uint8Array => {
+    next += 1;
+    return Uint8Array.from({ length }, (_, at) => (next * 53 + at) % 256);
+  };
+};
+
+export const testClient = (
+  pool: FakePool,
+  options: Readonly<TestClientOptions> = {},
+): GhostClient => {
+  const nodes = options.nodes ?? [networkFeeNode(), networkFeeNode(), networkFeeNode()];
+  const fetches = nodeFetches(nodes, options.onRequest ?? (() => undefined));
+  const clock = options.clock ?? testClock();
+  return createGhostClient({
+    chain: testChain,
+    transport: rpcOf(pool).transport,
+    indexer: http(INDEXER_URL, { fetch: indexerFetch(pool) }),
+    verifiers: fallback(
+      fetches.map((fetch, at) => http(NODE_URLS[at] ?? "https://node.example", { fetch })),
+    ),
+    now: clock.now,
+    sleep: clock.sleep,
+    randomBytes: counterRandom(),
+  });
+};
+
+export const rejectionOf = <Value>(run: () => Promise<Value>): Promise<GhostBagsError> =>
+  run().then(
+    () => expect.fail("the action should reject"),
+    (error: unknown) =>
+      isGhostBagsError(error) ? error : expect.fail(`not a Ghost Bags error: ${String(error)}`),
+  );

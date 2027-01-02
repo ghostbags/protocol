@@ -45,7 +45,7 @@ const withMethods = client.extend(ghostActions);
 
 - `transport` connects to the chain. `custom(provider)` takes any EIP-1193 wallet. `http(url)` takes an RPC URL.
 - `verifiers` and `indexer` connect to the Ghost Bags network services. `fallback([...])` tries the next URL when one fails.
-- `now` and `randomBytes` are optional. By default, the client uses the system clock and `crypto.getRandomValues`.
+- `now`, `sleep` and `randomBytes` are optional. By default, the client uses the system clock, `setTimeout` and `crypto.getRandomValues`.
 - `prover` is optional. By default, proofs run on the calling thread (`localProver()`). `workerProver(worker)` runs them in a Web Worker (see [Private send proof](#private-send-proof)).
 - The client is a plain record. To replace a transport, spread it: `{ ...client, indexer: http(myIndexer) }`.
 

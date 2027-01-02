@@ -16,6 +16,7 @@ import { ContractNotDeployedError } from "./contract-not-deployed-error.ts";
 import { CryptoLoadError } from "./crypto-load-error.ts";
 import { CryptoNotLoadedError } from "./crypto-not-loaded-error.ts";
 import { IndexerUnavailableError } from "./indexer-unavailable-error.ts";
+import { InsufficientBalanceError } from "./insufficient-balance-error.ts";
 import { InvalidAmountTextError } from "./invalid-amount-text-error.ts";
 import { InvalidAppChangeError } from "./invalid-app-change-error.ts";
 import { InvalidAppFeeError } from "./invalid-app-fee-error.ts";
@@ -32,8 +33,10 @@ import { InvalidMemoNoteError } from "./invalid-memo-note-error.ts";
 import { InvalidMnemonicError } from "./invalid-mnemonic-error.ts";
 import { InvalidPasswordError } from "./invalid-password-error.ts";
 import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
+import { InvalidSendAmountError } from "./invalid-send-amount-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
+import { MergeNeededError } from "./merge-needed-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
 import { ProverTimeoutError } from "./prover-timeout-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
@@ -41,6 +44,8 @@ import { RefundFailedError } from "./refund-failed-error.ts";
 import { RefundNotAvailableError } from "./refund-not-available-error.ts";
 import { RefundRejectedError } from "./refund-rejected-error.ts";
 import { RpcRequestError } from "./rpc-request-error.ts";
+import { SendNotLandedError } from "./send-not-landed-error.ts";
+import { SendRejectedError } from "./send-rejected-error.ts";
 import { ServiceNotConfiguredError } from "./service-not-configured-error.ts";
 import { ShieldFailedError } from "./shield-failed-error.ts";
 import { ShieldNotFoundError } from "./shield-not-found-error.ts";
@@ -49,7 +54,9 @@ import { TransferProveError } from "./transfer-prove-error.ts";
 import { UnknownAppError } from "./unknown-app-error.ts";
 import { UnknownAssetError } from "./unknown-asset-error.ts";
 import { UnknownShieldStatusError } from "./unknown-shield-status-error.ts";
+import { UnsupportedReceiverError } from "./unsupported-receiver-error.ts";
 import { ValueNotConservedError } from "./value-not-conserved-error.ts";
+import { VerifierUnavailableError } from "./verifier-unavailable-error.ts";
 import { WalletRejectedError } from "./wallet-rejected-error.ts";
 import { WrongAppKeyError } from "./wrong-app-key-error.ts";
 import { WrongPasswordError } from "./wrong-password-error.ts";
@@ -73,6 +80,7 @@ export const GHOST_BAGS_ERRORS = {
   CryptoLoadError,
   CryptoNotLoadedError,
   IndexerUnavailableError,
+  InsufficientBalanceError,
   InvalidAmountTextError,
   InvalidAppChangeError,
   InvalidAppFeeError,
@@ -89,8 +97,10 @@ export const GHOST_BAGS_ERRORS = {
   InvalidMnemonicError,
   InvalidPasswordError,
   InvalidPrivateSendError,
+  InvalidSendAmountError,
   InvalidShieldAmountError,
   KeyBundleMismatchError,
+  MergeNeededError,
   NoWalletAccountError,
   ProverTimeoutError,
   ProverWorkerError,
@@ -98,6 +108,8 @@ export const GHOST_BAGS_ERRORS = {
   RefundNotAvailableError,
   RefundRejectedError,
   RpcRequestError,
+  SendNotLandedError,
+  SendRejectedError,
   ServiceNotConfiguredError,
   ShieldFailedError,
   ShieldNotFoundError,
@@ -106,7 +118,9 @@ export const GHOST_BAGS_ERRORS = {
   UnknownAppError,
   UnknownAssetError,
   UnknownShieldStatusError,
+  UnsupportedReceiverError,
   ValueNotConservedError,
+  VerifierUnavailableError,
   WalletRejectedError,
   WrongAppKeyError,
   WrongPasswordError,

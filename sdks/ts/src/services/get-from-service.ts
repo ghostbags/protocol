@@ -15,29 +15,42 @@ const failed = (transport: HttpTransport, cause: unknown): ServiceRequestFailedE
     cause,
   });
 
+export type ServiceRequest = {
+  readonly path: string;
+  readonly method: "GET" | "POST";
+  readonly body?: string;
+  readonly timeoutMs?: number;
+  readonly tryNextOn: (status: number) => boolean;
+};
+
 const FIRST_SERVER_ERROR = 500;
+
+const isServerError = (status: number): boolean => status >= FIRST_SERVER_ERROR;
 
 const serviceUrl = (base: string, path: string): string =>
   new URL(path.replace(/^\//, ""), base.endsWith("/") ? base : `${base}/`).toString();
 
 const fetchOnce = (
   transport: HttpTransport,
-  path: string,
+  request: ServiceRequest,
 ): Promise<Result<Response, ServiceRequestFailedError>> =>
   Result.tryPromise({
     try: () =>
       fetchFromTransport(transport, {
-        url: serviceUrl(transport.url, path),
-        headers: { accept: "application/json" },
+        url: serviceUrl(transport.url, request.path),
+        method: request.method,
+        body: request.body,
+        timeoutMs: request.timeoutMs,
       }),
     catch: (cause) => failed(transport, cause),
   });
 
 const readBody = (
   transport: HttpTransport,
+  request: ServiceRequest,
   response: Readonly<Pick<Response, "status" | "json">>,
 ): Promise<Result<ServiceResponse, ServiceRequestFailedError>> =>
-  response.status >= FIRST_SERVER_ERROR
+  request.tryNextOn(response.status)
     ? Promise.resolve(Result.err(failed(transport, `The service answered ${response.status}.`)))
     : Result.tryPromise({
         try: async (): Promise<ServiceResponse> => {
@@ -47,25 +60,25 @@ const readBody = (
         catch: (cause) => failed(transport, cause),
       });
 
-const getOnce = async (
+const requestOnce = async (
   transport: HttpTransport,
-  path: string,
+  request: ServiceRequest,
 ): Promise<Result<ServiceResponse, ServiceRequestFailedError>> =>
   Result.gen(async function* () {
-    const response = yield* Result.await(fetchOnce(transport, path));
-    return readBody(transport, response);
+    const response = yield* Result.await(fetchOnce(transport, request));
+    return readBody(transport, request, response);
   });
 
 const transportsOf = (transport: ServiceTransport): ReadonlyArray<HttpTransport> =>
   transport.type === "http" ? [transport] : transport.transports;
 
-export const getFromService = async (
+export const requestService = async (
   transport: ServiceTransport,
-  path: string,
+  request: ServiceRequest,
 ): Promise<Result<ServiceResponse, ServiceRequestsFailedError>> => {
   const failures: Array<ServiceRequestFailedError> = [];
   for (const one of transportsOf(transport)) {
-    const answer = await getOnce(one, path);
+    const answer = await requestOnce(one, request);
     if (answer.isOk()) {
       return Result.ok(answer.value);
     }
@@ -78,3 +91,9 @@ export const getFromService = async (
     }),
   );
 };
+
+export const getFromService = (
+  transport: ServiceTransport,
+  path: string,
+): Promise<Result<ServiceResponse, ServiceRequestsFailedError>> =>
+  requestService(transport, { path, method: "GET", tryNextOn: isServerError });

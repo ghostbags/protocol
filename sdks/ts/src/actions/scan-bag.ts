@@ -8,23 +8,23 @@ import {
 } from "@ghostbags/crypto";
 import type { Bag, CryptoNotLoadedError } from "@ghostbags/crypto";
 import { Result } from "better-result";
-import type { Hex } from "viem";
 import type { BagNote, BagState, TokenAsset } from "../bag/bag-state.ts";
+import { checkBagState } from "../bag/check-bag-state.ts";
 import type { Address } from "../chains/types.ts";
 import type { GhostClientData } from "../client/create-ghost-client.ts";
 import { ghostPoolAddress } from "../contracts/ghost-pool-address.ts";
-import { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
+import type { BagStateMismatchError } from "../errors/bag-state-mismatch-error.ts";
 import type { ContractNotDeployedError } from "../errors/contract-not-deployed-error.ts";
 import type { IndexerUnavailableError } from "../errors/indexer-unavailable-error.ts";
-import { InvalidIndexerNotesError } from "../errors/invalid-indexer-notes-error.ts";
+import type { InvalidIndexerNotesError } from "../errors/invalid-indexer-notes-error.ts";
 import type { ServiceNotConfiguredError } from "../errors/service-not-configured-error.ts";
 import type { ChainError } from "../errors/to-chain-error.ts";
 import { UnknownAssetError } from "../errors/unknown-asset-error.ts";
-import { isRecentRoot } from "../pool/recent-root.ts";
 import { poolSpentNullifiers } from "../pool/spent-nullifiers.ts";
 import type { SpentNullifiers } from "../pool/spent-nullifiers.ts";
 import { tokenAssets } from "../pool/token-assets.ts";
 import { addNotes } from "../scan/add-notes.ts";
+import { checkRecentRoot, checkRootOfNotes } from "../scan/check-root.ts";
 import type { FoundNote, ScanKeys } from "../scan/add-notes.ts";
 import { getNotes } from "../services/get-notes.ts";
 import type { NotesSnapshot } from "../services/get-notes.ts";
@@ -75,29 +75,6 @@ const emptyState = (
     notes: [],
   }));
 
-const mismatch = (field: BagStateMismatchError["field"], found: string, expected: string) =>
-  new BagStateMismatchError({
-    field,
-    message: `The Bag state has ${field} ${found}, but this scan is for ${field} ${expected}. Pass the state that scanBag gave for this Bag on this Pool, or no state.`,
-  });
-
-const checkState = (
-  state: BagState,
-  chainId: number,
-  pool: Address,
-  owner: string,
-): Result<BagState, BagStateMismatchError> => {
-  if (state.chainId !== chainId) {
-    return Result.err(mismatch("chainId", String(state.chainId), String(chainId)));
-  }
-  if (state.pool.toLowerCase() !== pool.toLowerCase()) {
-    return Result.err(mismatch("pool", state.pool, pool));
-  }
-  return state.owner === owner
-    ? Result.ok(state)
-    : Result.err(mismatch("owner", "of another Bag", "of this Bag"));
-};
-
 const startState = (
   client: GhostClientData,
   pool: Address,
@@ -105,39 +82,16 @@ const startState = (
 ): Result<BagState, BagStateMismatchError | CryptoNotLoadedError> =>
   parameters.state === undefined
     ? emptyState(client.chain.id, pool, parameters.bag.owner)
-    : checkState(parameters.state, client.chain.id, pool, parameters.bag.owner);
+    : checkBagState(parameters.state, {
+        chainId: client.chain.id,
+        pool,
+        owner: parameters.bag.owner,
+        action: "scan",
+        hint: "Pass the state that scanBag gave for this Bag on this Pool, or no state.",
+      });
 
 const isBehind = (state: BagState, snapshot: NotesSnapshot): boolean =>
   snapshot.noteCount < state.tree.size;
-
-const checkRootOfNotes = (
-  root: string,
-  snapshot: NotesSnapshot,
-): Result<Hex, InvalidIndexerNotesError> =>
-  `0x${root}` === snapshot.root.toLowerCase()
-    ? Result.ok(snapshot.root)
-    : Result.err(
-        new InvalidIndexerNotesError({
-          reason: "root",
-          message: `The notes of the indexer make the root 0x${root}, but the indexer says the root is ${snapshot.root}. Use another indexer.`,
-        }),
-      );
-
-const checkRecentRoot = async (
-  client: GhostClientData,
-  pool: Address,
-  root: Hex,
-): Promise<Result<Hex, ChainError | InvalidIndexerNotesError>> =>
-  (await isRecentRoot(client, pool, root)).andThen((recent) =>
-    recent
-      ? Result.ok(root)
-      : Result.err(
-          new InvalidIndexerNotesError({
-            reason: "unknown-root",
-            message: `The root ${root} of the indexer notes is not one of the recent roots of the Pool ${pool}. The indexer or the RPC can be behind; try again, or use another indexer.`,
-          }),
-        ),
-  );
 
 const hasAllAssets = (
   tokens: ReadonlyArray<TokenAsset>,

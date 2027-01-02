@@ -52,6 +52,15 @@ export type {
   PrepareRefundReturnType,
   RefundPlan,
 } from "./prepare-refund.ts";
+export { prepareSend } from "./prepare-send.ts";
+export type {
+  PrepareSendErrorType,
+  PrepareSendParameters,
+  PrepareSendReturnType,
+  SendFees,
+  SendInput,
+  SendPlan,
+} from "./prepare-send.ts";
 export { prepareShield } from "./prepare-shield.ts";
 export type {
   PrepareShieldErrorType,

@@ -52,6 +52,26 @@ describe("createGhostClient", () => {
     expect(Math.abs(client.now() - Date.now())).toBeLessThan(1000);
   });
 
+  it("waits with the sleep of the config, or with a timer by default", async () => {
+    const waits: Array<number> = [];
+    const client = createGhostClient({
+      chain: xLayerTestnet,
+      transport: http("https://rpc.example"),
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    const started = Date.now();
+
+    await client.sleep(5000);
+    await createGhostClient({ chain: xLayerTestnet, transport: http("https://rpc.example") }).sleep(
+      20,
+    );
+
+    expect(waits).toStrictEqual([5000]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15);
+  });
+
   it("lets the caller replace a transport with a spread", () => {
     const client = { ...testClient(), indexer: http("https://my-indexer.example") };
 
