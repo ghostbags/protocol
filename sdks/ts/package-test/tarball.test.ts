@@ -81,8 +81,9 @@ console.log(JSON.stringify({ names, chainId: client.chain.id }));
 `;
 
 const consumerTypes = `
-import { createGhostClient, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
-import { ghostActions } from "@ghostbags/sdk/actions";
+import { createGhostClient, deriveAppKey, fallback, http, isGhostBagsError } from "@ghostbags/sdk";
+import { ghostActions, prepareRegisterApp } from "@ghostbags/sdk/actions";
+import type { PrepareRegisterAppErrorType, RegisterAppPlan } from "@ghostbags/sdk/actions";
 import { xLayerTestnet } from "@ghostbags/sdk/chains";
 
 const client = createGhostClient({
@@ -94,12 +95,32 @@ const client = createGhostClient({
 
 export const chainId: number = client.chain.id;
 
+export const plan = (bagSeed: Uint8Array): Promise<RegisterAppPlan> =>
+  prepareRegisterApp(client, {
+    appKey: deriveAppKey(bagSeed, 0),
+    account: "0x0000000000000000000000000000000000000001",
+    name: "Consumer Wallet",
+    feeRecipient: "0x0000000000000000000000000000000000000001",
+    feeBps: 30,
+  });
+
+export const prepareFailure = (error: PrepareRegisterAppErrorType): string => error._tag;
+
 export const tagOf = (error: unknown): string => {
   if (!isGhostBagsError(error)) {
     return "other";
   }
   switch (error._tag) {
+    case "AppKeyAlreadyRegisteredError":
+    case "AppRegistrationFailedError":
+    case "AppRegistrationRejectedError":
+    case "ContractNotDeployedError":
     case "InvalidAmountTextError":
+    case "InvalidAppFeeError":
+    case "InvalidAppKeyError":
+    case "InvalidAppKeyIndexError":
+    case "InvalidAppRegistrationError":
+    case "InvalidBagSeedError":
     case "InvalidDecimalsError":
     case "RpcRequestError":
     case "WalletRejectedError":
