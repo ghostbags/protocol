@@ -278,6 +278,25 @@ contract GhostPoolUnshieldTest is Test {
         assertEq(token.balanceOf(relayer), 2000);
     }
 
+    function test_AnUnshieldOfARemovedTokenStillPaysTheRecipient() public {
+        PoolSettings memory removed = settings.poolSettings(address(token));
+        removed.asset = 0;
+        vm.mockCall(
+            address(settings), abi.encodeCall(IPoolSettings.poolSettings, (address(token))), abi.encode(removed)
+        );
+        vm.expectRevert(abi.encodeWithSelector(ShieldQueue.TokenNotApproved.selector, address(token)));
+        vm.prank(depositor);
+        pool.shield(address(token), SHIELD_AMOUNT, SHIELD_OWNER, 0, 0, dataOf(PARTIAL).changeMemo);
+
+        SignedResult memory result = unshieldOf(PARTIAL);
+        bytes memory signatures = signAll(result);
+        vm.prank(relayer);
+        pool.transact(result, signatures);
+
+        assertEq(token.balanceOf(dataOf(PARTIAL).recipient), 598_200);
+        assertEq(token.balanceOf(relayer), 2000);
+    }
+
     function test_QuoteUnshieldShowsTheFeesTheRecipientsAndTheNetAmount() public view {
         UnshieldQuote memory quote = pool.quoteUnshield(address(token), 600_000, 1);
 

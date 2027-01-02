@@ -136,7 +136,7 @@ abstract contract Transact is FeePayments, SignedResults {
         if (quote.appFeeBps > data.maxAppFeeBps) revert AppFeeTooHigh(quote.appFeeBps, data.maxAppFeeBps);
         acceptSignatures(ResultKind.Transact, result, signatures);
         if (data.changeCommitment.length != 0) {
-            commitNotes(one(data.changeCommitment), one(data.changeMemo), result.newRoot);
+            commitNotes(singleton(data.changeCommitment), singleton(data.changeMemo), result.newRoot);
         }
         totalValue -= data.amount + data.fee;
         emit Unshielded(keccak256(data.nullifier), data.recipient, data.token, data.amount, quote.netAmount);
@@ -196,7 +196,7 @@ abstract contract Transact is FeePayments, SignedResults {
         items[1] = pair[1];
     }
 
-    function one(bytes memory item) private pure returns (bytes[] memory items) {
+    function singleton(bytes memory item) private pure returns (bytes[] memory items) {
         items = new bytes[](1);
         items[0] = item;
     }
