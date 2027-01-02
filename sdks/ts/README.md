@@ -400,7 +400,7 @@ serveProver(self);
 - The SDK pads a send with 1 input or 1 output with a value-0 dummy **Note**, so each proof has 2 inputs and 2 outputs.
 - The proof is valid for one chain and one **Pool**. Its `memoHash` is `keccak256(domain ‖ keccak256(memos[0]) ‖ keccak256(memos[1]))`, where `domain` comes from the chain ID and the `ghostPool` address of the client's chain. A proof for one **Pool** does not verify for another.
 - `proofHash` is `keccak256(proof)`.
-- `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file.
+- `workerProver(worker)` sends the witness to the worker and gets the proof back, so the page stays responsive. The worker loads the WASM module itself. Pass `workerProver(worker, { wasm })` to give it the location or the bytes of the `.wasm` file. If the worker does not reply in `timeoutMs` (default 120000), the action rejects with `ProverTimeoutError`; start a new worker then.
 - In a browser on a server CPU, one proof takes about 185 ms, on the main thread or in a worker. A phone is slower.
 
 | Error                      | When                                                                                        |
@@ -412,6 +412,7 @@ serveProver(self);
 | `CryptoNotLoadedError`     | `loadCrypto()` was not called                                                               |
 | `CryptoLoadError`          | The worker cannot load the WASM module                                                      |
 | `ProverWorkerError`        | The worker reply is not a proof, for example because the worker runs another SDK version    |
+| `ProverTimeoutError`       | The worker did not reply in `timeoutMs`, for example because it stopped. Field: `timeoutMs` |
 
 ## Errors
 

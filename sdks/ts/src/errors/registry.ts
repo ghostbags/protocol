@@ -35,6 +35,7 @@ import { InvalidPrivateSendError } from "./invalid-private-send-error.ts";
 import { InvalidShieldAmountError } from "./invalid-shield-amount-error.ts";
 import { KeyBundleMismatchError } from "./key-bundle-mismatch-error.ts";
 import { NoWalletAccountError } from "./no-wallet-account-error.ts";
+import { ProverTimeoutError } from "./prover-timeout-error.ts";
 import { ProverWorkerError } from "./prover-worker-error.ts";
 import { RefundFailedError } from "./refund-failed-error.ts";
 import { RefundNotAvailableError } from "./refund-not-available-error.ts";
@@ -91,6 +92,7 @@ export const GHOST_BAGS_ERRORS = {
   InvalidShieldAmountError,
   KeyBundleMismatchError,
   NoWalletAccountError,
+  ProverTimeoutError,
   ProverWorkerError,
   RefundFailedError,
   RefundNotAvailableError,

@@ -84,6 +84,7 @@ export { InvalidShieldAmountError } from "./errors/invalid-shield-amount-error.t
 export { isGhostBagsError } from "./errors/is-ghost-bags-error.ts";
 export { KeyBundleMismatchError } from "./errors/key-bundle-mismatch-error.ts";
 export { NoWalletAccountError } from "./errors/no-wallet-account-error.ts";
+export { ProverTimeoutError } from "./errors/prover-timeout-error.ts";
 export { ProverWorkerError } from "./errors/prover-worker-error.ts";
 export { RefundFailedError } from "./errors/refund-failed-error.ts";
 export { RefundNotAvailableError } from "./errors/refund-not-available-error.ts";
