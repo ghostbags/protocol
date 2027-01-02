@@ -541,3 +541,25 @@ export {
   type S3StoreConfig,
   s3Store,
 } from "./archive/s3-store.ts";
+export {
+  ARCHIVE_COPIES,
+  ARCHIVE_ENV,
+  type ArchiveConfig,
+  type ArchiveConfigError,
+  type CopyConfig,
+  copyEnv,
+  type CopyLocation,
+  DEFAULT_S3_TIMEOUT_MS,
+  loadArchiveConfig,
+  MAX_ARCHIVE_PROOF_BYTES,
+  MAX_S3_TIMEOUT_MS,
+} from "./archive/config.ts";
+export {
+  type ArchiveCopyHealth,
+  type ArchiveHealth,
+  archiveHealth,
+  type ArchiveHealthDeps,
+  archiveHealthRoutes,
+  type PublicCopy,
+} from "./archive/health.ts";
+export { type ArchiveStartError, startArchive } from "./archive/start.ts";

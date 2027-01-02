@@ -31,8 +31,9 @@ const fakeRoles = (
 
 describe("the role registry", () => {
   it("has the services of the image in name order", () => {
-    expect(roleNames(ROLES)).toStrictEqual(["indexer", "relayer", "screener", "verifier"]);
-    expect(Object.keys(ROLES)).toStrictEqual(["indexer", "relayer", "screener", "verifier"]);
+    const names = ["archive", "indexer", "relayer", "screener", "verifier"];
+    expect(roleNames(ROLES)).toStrictEqual(names);
+    expect(Object.keys(ROLES)).toStrictEqual(names);
   });
 });
 
@@ -61,11 +62,11 @@ describe("startRole", () => {
   });
 
   it("refuses an unknown ROLE and names the roles", async () => {
-    const started = await startRole({ ROLE: "archive" }, fakeRoles());
+    const started = await startRole({ ROLE: "gamma" }, fakeRoles());
 
     expect(started.isErr() && started.error._tag).toBe("UnknownRoleError");
     expect(started.isErr() && started.error.message).toBe(
-      'The role "archive" is unknown. Set ROLE to one of: alpha, beta.',
+      'The role "gamma" is unknown. Set ROLE to one of: alpha, beta.',
     );
   });
 

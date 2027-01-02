@@ -1,6 +1,8 @@
 import { Result, TaggedError } from "better-result";
 import type { Env } from "./shared/env.ts";
 import type { RunningService } from "./shared/http.ts";
+import type { ArchiveStartError } from "./archive/start.ts";
+import { startArchive } from "./archive/start.ts";
 import type { IndexerStartError } from "./indexer/start.ts";
 import { startIndexer } from "./indexer/start.ts";
 import type { RelayerStartError } from "./relayer/start.ts";
@@ -11,6 +13,7 @@ import type { PoolVerifierStartError } from "./verifier/start-pool.ts";
 import { startPoolVerifier } from "./verifier/start-pool.ts";
 
 export type ServiceStartError =
+  | ArchiveStartError
   | IndexerStartError
   | RelayerStartError
   | ScreenerStartError
@@ -21,6 +24,7 @@ export type RoleStart = (env: Env) => Promise<Result<RunningService, ServiceStar
 export type RoleRegistry = Readonly<Record<string, RoleStart>>;
 
 export const ROLES = {
+  archive: (env) => startArchive(env),
   indexer: (env) => startIndexer(env),
   relayer: (env) => startRelayer(env),
   screener: (env) => startScreener(env),
